@@ -29,6 +29,7 @@ interface SeasonHistoryExplorerProps {
   unassignedLogCount: number;
   today: string;
   dailyLogs: SeasonHistoryDailyLog[];
+  careerWeights?: SeasonHistoryDailyLog[];
 }
 
 function formatWeight(value: number | null): string {
@@ -53,6 +54,7 @@ export function SeasonHistoryExplorer({
   unassignedLogCount,
   today,
   dailyLogs,
+  careerWeights = [],
 }: SeasonHistoryExplorerProps) {
   const [showOlderSeasons, setShowOlderSeasons] = useState(false);
   const defaultRecord =
@@ -222,6 +224,7 @@ export function SeasonHistoryExplorer({
                 key={selected.season.id}
                 season={selected.season}
                 dailyLogs={dailyLogs}
+                careerWeights={careerWeights}
                 nextSeasonStartDate={nextSeasonStartDate}
                 today={today}
               />
