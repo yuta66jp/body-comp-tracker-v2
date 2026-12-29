@@ -141,14 +141,27 @@ RHR は `daily-resting-heart-rate` の `list` を使う。
 
 分析でまず使う値は `beatsPerMinute`。`calculationMethod` は `WITH_SLEEP` / `ONLY_WITH_AWAKE_DATA` などの算出方法差を持つため、保存候補に含める。
 
-## 使い方
+## 開発時の確認手順
 
-1. Google Cloud で Google Health API を有効化し、OAuth 2.0 Web client を作成する。
-2. OAuth 同意時に以下の scope を付与して access token を取得する。
-3. ローカルで PoC を有効化して dev server を起動する。
-4. `Authorization: Bearer <access_token>` 付きで PoC API を呼び出す。
+まず以下のテストを実行する。認証と外部通信をモックするため、アカウントや実データは不要。環境別の許可・拒否と、通常同期が保存済みの認証情報だけを使うことを確認できる。
 
-必要 scope:
+```bash
+npm test -- --runInBand --runTestsByPath src/app/api/google-health/poc/route.test.ts src/app/api/google-health/daily-metrics/route.test.ts
+```
+
+両スイートの全テストが成功すれば確認完了。手動で開発サーバーを使う場合は、以下の条件を満たすこと。
+
+1. ローカルのテスト用 Supabase を使い、サーバー専用の `ALLOWED_AUTH_EMAIL` にテスト用ユーザーを指定する。未設定や空白の場合は開発中も拒否する。
+2. 下記のコマンドでループバックに限定して起動する。Vercel の環境を示す `VERCEL`、`VERCEL_ENV`、`VERCEL_TARGET_ENV` が設定されている場合は利用できない。
+3. 同じローカルのアプリで許可済みユーザーとしてログインする。PoC の GET にはアプリのセッション Cookie と、Google Health 用の `Authorization: Bearer <access_token>` の両方が必要。トークンや Cookie を URL、コマンド履歴、ログに残さない。
+
+```bash
+GOOGLE_HEALTH_POC_ENABLED=true npm run dev -- --hostname 127.0.0.1
+```
+
+起動ログでローカルの接続先を確認する。フラグはこの起動時だけ指定し、検証後はサーバーを停止する。認証後の取得処理は Google Health API に通信するため、実データを使わない動作確認には上記のモックテストを使う。
+
+### Google Health の読み取りスコープ
 
 ```text
 https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly
@@ -161,19 +174,7 @@ https://www.googleapis.com/auth/googlehealth.sleep.readonly
 https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly
 ```
 
-起動コマンド:
-
-```bash
-GOOGLE_HEALTH_POC_ENABLED=true npm run dev
-```
-
-確認コマンド:
-
-```bash
-curl 'http://localhost:3000/api/google-health/poc?start=2026-05-01&end=2026-05-31' -H "Authorization: Bearer $GOOGLE_HEALTH_ACCESS_TOKEN"
-```
-
-成功条件:
+### 取得結果の確認
 
 - HTTP 200 が返る。
 - `results[].ok` が対象 dataType ごとに `true` になる。
@@ -201,8 +202,9 @@ Query:
 - 最大取得範囲は90日。
 - `end` は利用者向けには含む日付として扱い、Google Health API には翌日未満の closed-open range として渡す。
 - Google Health API の dataType はエンドポイントでは kebab case、filter では snake case で指定する。
-- `GOOGLE_HEALTH_POC_ENABLED=true` がない場合は 403 を返す。
-- access token は `Authorization: Bearer ...` を優先し、なければ `GOOGLE_HEALTH_ACCESS_TOKEN` 環境変数を使う。
+- ローカル開発での明示的な有効化、ループバックのホスト、許可メールの設定が揃わない場合は 403 を返す。本番・プレビューではフラグにかかわらず、Supabase や Google への通信前に拒否する。
+- 未ログイン、許可対象外、または Bearer トークンの欠落・形式不正の場合は 401 を返す。PoC は環境変数や通常同期の保存済みトークンを代用しない。
+- 通常同期の `POST /api/google-health/daily-metrics` は、ログイン中のユーザーに紐づく保存済み OAuth 連携を使う。PoC の有効化や検証用の認証情報は不要。
 
 ## 参考
 
