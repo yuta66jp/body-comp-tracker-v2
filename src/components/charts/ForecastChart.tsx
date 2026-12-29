@@ -82,15 +82,16 @@ export function ForecastChart({
   const forecastMap = buildForecastMap(predictions, latestLogDate);
 
   // EW Linear Trend: SMA7 ベース指数加重線形回帰の短期補助線 (最終実測日翌日〜30日先)
-  // #155 の predict_ew_linear() と同一設計 (SMA7入力 + alpha=0.9)
-  const ewForecastPoints = calcEwLinearForecast(sma7, latestLogDate, 30);
+  // 体重未入力日の移動平均を追加の観測として数えない。
+  const observedSma7 = sma7.filter(({ date }) => actualMap.has(date));
+  const ewForecastPoints = calcEwLinearForecast(observedSma7, latestLogDate, 30);
   const ewTrendMap = new Map(ewForecastPoints.map((p) => [p.date, p.value]));
 
   // タブごとの表示範囲
   const lastForecastDate = predictions.length > 0
     ? [...predictions].sort((a, b) => b.ds.localeCompare(a.ds))[0]!.ds
     : today;
-  // EW 補助線の最終日 (latestLogDate + 14 日、点がなければ今日)
+  // EW 補助線の最終日 (latestLogDate + 30 日、点がなければ今日)
   const lastEwDate = ewForecastPoints.at(-1)?.date ?? today;
 
   let viewStartStr: string;

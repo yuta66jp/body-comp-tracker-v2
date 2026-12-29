@@ -5,7 +5,7 @@
  * Recharts / React に依存しないため単体テストが容易。
  */
 
-import { addDaysStr } from "./date";
+import { addDaysStr, daysBetween } from "./date";
 
 /**
  * buildForecastMap
@@ -29,11 +29,11 @@ import { addDaysStr } from "./date";
  * latestLogDate 翌日から horizonDays 日先までの予測系列を返す。
  *
  * #155 の Python predict_ew_linear() と同一の設計方針:
- *   - 入力: SMA7 系列（生体重ではなく平滑化済み）→ 単日ノイズ (水分変動) を除去
+ *   - 入力: SMA7 系列（実測日における当日含む7暦日の平均、最低1件）
  *   - 加重: alpha=0.9/日。直近ほど重み大 (最新=1.0, 1日前=0.9, ..., 29日前≈0.05)
  *   - 外挿: 加重最小二乗線形回帰の slope から horizon 日先を線形延長
  *
- * ForecastChart での用途: 短期補助線（14日先まで）
+ * ForecastChart での用途: 短期補助線（30日先まで）
  *   - NeuralProphet (中期主線) とは役割が異なる
  *   - 直近の体重変化方向・加速度を直感的に可視化する
  *
@@ -49,24 +49,26 @@ export function calcEwLinearForecast(
 ): Array<{ date: string; value: number }> {
   // SMA7 を日付昇順でソートし直近30件を使う (Python の train.tail(30) に相当)
   const sorted = [...sma7]
+    .filter((d) => d.date <= latestLogDate)
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(-30);
   const n = sorted.length;
   if (n < 2) return [];
 
-  const alpha = 0.9;
-  const ys = sorted.map((d) => d.value);
-
-  // 加重最小二乗回帰 (正規方程式)
-  // w_i = alpha^(n-1-i): i=0 (最古) が最小, i=n-1 (最新) = 1.0
+  // 件数上限は30点。横軸は最終有効点からの暦日差、重みは残差二乗に掛ける。
+  const lastPoint = sorted[n - 1]!.date;
+  const offset = daysBetween(lastPoint, latestLogDate);
+  if (offset === null) return [];
   let sw = 0, swx = 0, swy = 0, swxx = 0, swxy = 0;
-  for (let i = 0; i < n; i++) {
-    const w = Math.pow(alpha, n - 1 - i);
+  for (const { date, value } of sorted) {
+    const x = daysBetween(lastPoint, date);
+    if (x === null) return [];
+    const w = 0.9 ** (-x);
     sw   += w;
-    swx  += w * i;
-    swy  += w * ys[i]!;
-    swxx += w * i * i;
-    swxy += w * i * ys[i]!;
+    swx  += w * x;
+    swy  += w * value;
+    swxx += w * x * x;
+    swxy += w * x * value;
   }
 
   const denom = sw * swxx - swx * swx;
@@ -77,12 +79,12 @@ export function calcEwLinearForecast(
   if (!Number.isFinite(slope) || !Number.isFinite(intercept)) return [];
 
   // latestLogDate 翌日から horizonDays 日先まで外挿
-  // x = n-1 が直近 SMA7 点に対応するため、h 日後は x = n-1+h
+  // バッチの最終有効点が最終実測日より前なら、その日数も進める。
   const result: Array<{ date: string; value: number }> = [];
   for (let h = 1; h <= horizonDays; h++) {
     const date = addDaysStr(latestLogDate, h);
     if (!date) continue;
-    result.push({ date, value: slope * (n - 1 + h) + intercept });
+    result.push({ date, value: slope * (offset + h) + intercept });
   }
   return result;
 }

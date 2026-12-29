@@ -16,6 +16,8 @@ supabase / neuralprophet 不要。入出力は合成データとモックで検�
 """
 
 import argparse
+import json
+from pathlib import Path
 from datetime import date, timedelta
 
 import numpy as np
@@ -448,8 +450,7 @@ class TestBaselinePredictors:
 
     def test_ew_linear_single_row_fallback(self):
         """データが少なく SMA7 が 2 件未満の場合は生体重の最終値を返す。"""
-        # 3行では min_periods=4 が満たされず SMA7 が全て NaN → フォールバック
-        train = make_df(3, weight_start=72.0)
+        train = make_df(1, weight_start=72.0)
         pred = predict_ew_linear(train, 7)
         assert abs(pred - train["weight"].iloc[-1]) < 1e-6
 
@@ -1087,3 +1088,12 @@ def test_backtest_saves_only_owner_period_and_metrics(batch_client, monkeypatch,
     assert metrics and all(m["mae"] == 0 and m["run_id"] == run["id"] for m in metrics)
     assert predictions and all(p["actual_weight"] == p["predicted_weight"] == 70 for p in predictions)
     assert all("user_id" not in row for row in [run, *metrics, *predictions])
+
+@pytest.mark.parametrize("case", json.loads(
+    (Path(__file__).resolve().parents[1] / "src/test/ewTrendCases.json").read_text(encoding="utf-8")
+))
+def test_ew_linear_shared_cases(case):
+    train = make_df(len(case["weights"]), start=case["start"])
+    train["weight"] = case["weights"]
+    for horizon, expected in zip((7, 14), case["expected"]):
+        assert predict_ew_linear(train, horizon) == pytest.approx(expected, abs=1e-6)
