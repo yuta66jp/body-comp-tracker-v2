@@ -25,6 +25,9 @@ import type { ForecastBacktestMetric } from "@/lib/supabase/types";
 import { MODEL_DESCRIPTIONS, ModelInfoTooltip } from "./ModelInfoTooltip";
 
 interface BacktestComparisonProps {
+  dailyTime?: string | null;
+  sma7Time?: string | null;
+  comparisonReason?: string | null;
   dailyMetrics: ForecastBacktestMetric[];
   sma7Metrics: ForecastBacktestMetric[];
   prevDailyMetrics?: ForecastBacktestMetric[];
@@ -133,6 +136,9 @@ function noiseReductionColor(pct: number | null): string {
 // ─── メインコンポーネント ────────────────────────────────────────────────────
 
 export function BacktestComparison({
+  dailyTime,
+  sma7Time,
+  comparisonReason,
   dailyMetrics,
   sma7Metrics,
   prevDailyMetrics   = [],
@@ -151,6 +157,7 @@ export function BacktestComparison({
   const hasSma7Data = sma7All.length > 0;
 
   if (!hasDailyData && !hasSma7Data) return null;
+  const reason = comparisonReason ?? (!hasDailyData || !hasSma7Data ? "片方の評価指標を取得できません。" : null);
 
   const dailyMap = buildMaeMap(dailyAll);
   const sma7Map  = buildMaeMap(sma7All);
@@ -185,43 +192,38 @@ export function BacktestComparison({
           <div className="flex items-center gap-2">
             <TrendingDown size={15} className="text-emerald-600" />
             <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
-              評価方式比較: 単日体重 vs 7日平均体重
+              {reason ? "評価方式別の結果" : "単日体重と7日平均体重の比較"}
             </span>
           </div>
-          <div className="flex gap-3 text-xs">
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
             <span className="flex items-center gap-1.5">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-blue-500" />
-              単日評価
+              単日評価 {dailyTime ?? "—"}
             </span>
             <span className="flex items-center gap-1.5">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />
-              7日平均評価
+              7日平均評価 {sma7Time ?? "—"}
             </span>
           </div>
         </div>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          単日評価の MAE には水分変動 (±0.5〜1.5 kg) 由来のノイズが含まれます。
-          7日平均評価でこのノイズを除いた精度を確認できます。
-        </p>
+        {reason ? (
+          <p className="mt-2 flex items-center gap-2 text-xs text-amber-700 dark:text-amber-400">
+            <AlertCircle size={13} className="shrink-0" />
+            {reason} 単日と7日平均の差は表示していません。
+          </p>
+        ) : (
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            同じ条件で評価した単日体重と7日平均体重の平均絶対誤差を比較できます。
+          </p>
+        )}
       </div>
-
-      {!hasSma7Data && (
-        <div className="flex items-center gap-2 border-b border-amber-100 bg-amber-50 px-5 py-2.5 text-xs text-amber-700 dark:border-amber-700/50 dark:bg-amber-900/30 dark:text-amber-400">
-          <AlertCircle size={13} />
-          7日平均評価がまだ実行されていません。
-          <code className="rounded bg-amber-100 px-1 dark:bg-amber-800/50">
-            python ml-pipeline/backtest.py --series-type sma7
-          </code>
-          を実行してください。
-        </div>
-      )}
 
       {/* ── モバイル: horizon 別サマリーカード (md 未満) ── */}
       <div className="md:hidden p-4 space-y-3">
         {horizons.map((h) => {
           const dBest = dailyBest[h];
           const sBest = sma7Best[h];
-          const nrPct = noiseReductionPct(dBest?.mae ?? null, sBest?.mae ?? null);
+          const nrPct = reason ? null : noiseReductionPct(dBest?.mae ?? null, sBest?.mae ?? null);
           const prevDailyMaeBest = dBest ? (prevDailyMap.get(`${dBest.model}:${h}`) ?? null) : null;
           const prevSma7MaeBest  = sBest ? (prevSma7Map.get(`${sBest.model}:${h}`) ?? null) : null;
           return (
@@ -259,7 +261,7 @@ export function BacktestComparison({
           );
         })}
         <p className="text-[10px] text-slate-400 dark:text-slate-500">
-          ★ = ホライズン別最良モデル / ▲▼ = 今回のホライズン別最良モデルの自己前回比 / ノイズ除去率 = (1 − 7日均MAE ÷ 単日MAE) × 100%
+          ★ = ホライズン別最良モデル / ▲▼ = 今回のホライズン別最良モデルの自己前回比{!reason && " / ノイズ除去率 = (1 − 7日均MAE ÷ 単日MAE) × 100%"}
         </p>
         {showAnyConditionNote && (
           <p className="text-[10px] text-amber-600 dark:text-amber-400">
@@ -355,7 +357,7 @@ export function BacktestComparison({
           </tbody>
 
           {/* ── ノイズ除去率行 ── */}
-          {hasDailyData && hasSma7Data && (
+          {!reason && (
             <tfoot>
               <tr className="border-t-2 border-slate-200 bg-slate-50 dark:border-slate-600 dark:bg-slate-800">
                 <td className="px-4 py-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -386,7 +388,7 @@ export function BacktestComparison({
       {/* ── フッター注記（デスクトップのみ）── */}
       <div className="hidden md:block border-t border-slate-50 bg-slate-50 px-5 py-2.5 text-[11px] text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
         <span>
-          ★ = ホライズン別最良モデル / ▲▼ = モデル別自己前回比 / MAE: 平均絶対誤差 (kg) / ノイズ除去率 = (1 − 7日均MAE ÷ 単日MAE) × 100%
+          ★ = ホライズン別最良モデル / ▲▼ = モデル別自己前回比 / MAE: 平均絶対誤差 (kg){!reason && " / ノイズ除去率 = (1 − 7日均MAE ÷ 単日MAE) × 100%"}
         </span>
         <span className="ml-3 text-slate-300 dark:text-slate-600">
           リークなし保証: horizon ≥ 7 のため SMA7 評価ウィンドウは訓練期間と重複しない

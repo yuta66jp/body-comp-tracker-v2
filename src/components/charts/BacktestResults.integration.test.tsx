@@ -45,6 +45,7 @@ jest.mock("lucide-react", () => ({
 }));
 
 import { BacktestResults } from "@/components/charts/BacktestResults";
+import { comparisonBlockReason, formatRunTime } from "@/lib/utils/backtestComparison";
 import { BacktestComparison } from "@/components/charts/BacktestComparison";
 
 // ─── テストフィクスチャ ─────────────────────────────────────────────────────
@@ -177,6 +178,59 @@ const SMA7_METRICS: ForecastBacktestMetric[] = [
   makeMetric("NeuralProphet",   30, 0.320),
   makeMetric("LinearTrend30d",  30, 0.300),
 ];
+
+describe("系列間の比較条件", () => {
+  const config = {
+    series_type: "daily", target_type: "daily", feature_set: "baseline", origin_step_days: 7,
+    max_origins: 15, np_epochs: 100, min_train_rows_np: 30, min_train_rows_baseline: 7,
+    eval_policies: ["all_days", "exclude_long_event_blocks"], manual_event_periods: [],
+    recovery_days: 2, long_event_threshold: 5, long_event_recovery_days: 5,
+  };
+  const daily = { ...MOCK_RUN, created_at: "2026-03-01T14:55:00Z", config };
+  const sma7 = {
+    ...MOCK_RUN, created_at: "2026-03-02T00:05:00+09:00", horizons: [14, 7, 30],
+    config: { ...config, series_type: "sma7", target_type: "sma7", sma7_min_periods: 4,
+      eval_policies: [...config.eval_policies].reverse() },
+  };
+
+  it("日付をまたぐ連続実行で方式固有の設定と順序の差を許容する", () => {
+    expect(comparisonBlockReason(daily, sma7)).toBeNull();
+    expect(formatRunTime(daily.created_at)).toBe("2026/03/01 23:55 JST");
+    expect(formatRunTime(sma7.created_at)).toBe("2026/03/02 00:05 JST");
+  });
+
+  it.each([
+    { train_min_date: "2025-01-02" }, { train_max_date: "2026-02-27" }, { n_source_rows: 199 },
+    { horizons: [7] }, { config: {} }, { config: { ...config, feature_set: "other" } },
+    { config: { ...config, recovery_days: 3 } }, { config: { ...config, eval_policies: ["all_days"] } },
+    { config: { ...config, manual_event_periods: [{ start: "2026-02-10", end: "2026-02-12" }] } },
+    { config: { ...config, origin_step_days: 14 } }, { config: { ...config, workflow_execution: "123:1" } },
+  ])("異なる期間・実行・評価条件なら比較しない %#", changes => {
+    expect(comparisonBlockReason(daily, { ...sma7, ...changes })).toBeTruthy();
+  });
+
+  it("単日の失敗で一週間ずれた場合は両方の前回比を残し、方式間の差を隠す", () => {
+    const old = { ...daily, created_at: "2026-02-22T14:55:00Z" };
+    const reason = comparisonBlockReason(old, sma7);
+    render(<BacktestComparison dailyMetrics={DAILY_METRICS} sma7Metrics={SMA7_METRICS} horizons={[7]}
+      dailyTime={formatRunTime(old.created_at)} sma7Time={formatRunTime(sma7.created_at)}
+      comparisonReason={reason} prevDailyMetrics={DAILY_METRICS} prevSma7Metrics={SMA7_METRICS} />);
+    expect(screen.getByText(/実行時点が異なる/)).toBeTruthy();
+    expect(screen.getByText(/2026\/02\/22 23:55 JST/)).toBeTruthy();
+    expect(screen.getByText(/2026\/03\/02 00:05 JST/)).toBeTruthy();
+    expect(screen.queryByText(/ノイズ除去率/)).toBeNull();
+    expect(screen.getAllByText("±0").length).toBeGreaterThan(1);
+  });
+
+  it("7日平均だけでも個別の指標と前回比を表示する", () => {
+    render(<BacktestComparison dailyMetrics={[]} sma7Metrics={SMA7_METRICS} horizons={[7]}
+      comparisonReason={comparisonBlockReason(null, sma7)} prevSma7Metrics={SMA7_METRICS} />);
+    expect(screen.getByText(/片方の評価結果/)).toBeTruthy();
+    expect(screen.getByText("7日平均評価 ★")).toBeTruthy();
+    expect(screen.getAllByText("±0").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/ノイズ除去率/)).toBeNull();
+  });
+});
 
 describe("BacktestComparison", () => {
   it("dailyMetrics も sma7Metrics も空のときは null をレンダリングする", () => {

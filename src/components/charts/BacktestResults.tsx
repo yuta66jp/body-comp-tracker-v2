@@ -12,6 +12,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { AlertTriangle, TrendingUp, TrendingDown, Minus, Info } from "lucide-react";
+import { formatRunTime } from "@/lib/utils/backtestComparison";
 import type { ForecastBacktestRun, ForecastBacktestMetric } from "@/lib/supabase/types";
 import { makeTooltipFormatter, buildTooltipStyle } from "@/lib/utils/rechartsFormatter";
 import { MODEL_DESCRIPTIONS, ModelInfoTooltip } from "./ModelInfoTooltip";
@@ -44,10 +45,6 @@ interface Props {
 function fmt(v: number | null | undefined, digits = 3): string {
   if (v == null) return "—";
   return v.toFixed(digits);
-}
-
-function fmtDate(iso: string): string {
-  return iso.slice(0, 10);
 }
 
 /**
@@ -116,7 +113,7 @@ export function BacktestResults({ run, metrics, horizons }: Props) {
       <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
         <h2 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">バックテスト実行情報</h2>
         <div className="grid grid-cols-2 gap-x-8 gap-y-1 text-xs text-slate-500 dark:text-slate-400 sm:grid-cols-4">
-          <div><span className="font-medium text-slate-600 dark:text-slate-300">実行日時:</span> {fmtDate(run.created_at)}</div>
+          <div><span className="font-medium text-slate-600 dark:text-slate-300">実行日時:</span> {formatRunTime(run.created_at)}</div>
           <div><span className="font-medium text-slate-600 dark:text-slate-300">データ期間:</span> {run.train_min_date ?? "—"} → {run.train_max_date ?? "—"}</div>
           <div><span className="font-medium text-slate-600 dark:text-slate-300">ログ日数:</span> {run.n_source_rows} 日（訓練データの実日数）</div>
           <div><span className="font-medium text-slate-600 dark:text-slate-300">メモ:</span> {run.notes ?? "—"}</div>

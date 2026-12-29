@@ -1117,6 +1117,8 @@ def test_backtest_saves_only_owner_period_and_metrics(batch_client, monkeypatch,
     import sys
     import backtest
 
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
     monkeypatch.setattr(sys, "argv", ["backtest", "--series-type", series])
     monkeypatch.setattr(backtest, "build_models", lambda config: {"Naive": backtest.predict_naive})
     backtest.main()
@@ -1128,6 +1130,7 @@ def test_backtest_saves_only_owner_period_and_metrics(batch_client, monkeypatch,
         "2026-01-01", "2026-03-11", 70,
     )
     assert run["config"]["series_type"] == series
+    assert run["config"]["workflow_execution"] == "123:2"
     assert metrics and all(m["mae"] == 0 and m["run_id"] == run["id"] for m in metrics)
     assert predictions and all(p["actual_weight"] == p["predicted_weight"] == 70 for p in predictions)
     assert all("user_id" not in row for row in [run, *metrics, *predictions])

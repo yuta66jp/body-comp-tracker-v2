@@ -61,6 +61,7 @@ backtest.py — 体重予測モデルの walk-forward 精度評価
 import argparse
 import logging
 import math
+import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -876,6 +877,11 @@ def save_results(
             "long_event_recovery_days": config.long_event_recovery_days,
         },
     }
+
+    # 同じワークフローで順に実行した単日・7日平均だけを比較する。
+    workflow_id = os.environ.get("GITHUB_RUN_ID")
+    if workflow_id:
+        run_row["config"]["workflow_execution"] = f"{workflow_id}:{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
 
     # 2. metrics テーブルに集計結果を挿入 (policy ごとに 1 行)
     metric_rows = []
