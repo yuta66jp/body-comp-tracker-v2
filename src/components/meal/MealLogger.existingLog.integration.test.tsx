@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MealLogger } from "./MealLogger";
 import { saveDailyLog } from "@/app/actions/saveDailyLog";
 import { toJstDateStr } from "@/lib/utils/date";
@@ -132,4 +132,72 @@ it("未登録と確定した日は通常の保存ができる", async () => {
   edit("体重 (kg)", "68");
   fireEvent.click(button("保存"));
   await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ weight: 68 })));
+});
+
+describe("保存応答と次の編集", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockList.data = [existing];
+    mockDay.data = null;
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  function delaySave() {
+    let finish!: () => void;
+    (saveDailyLog as jest.Mock).mockImplementationOnce(() =>
+      new Promise((resolve) => { finish = () => resolve({ ok: true }); })
+    );
+    return () => act(async () => { finish(); });
+  }
+
+  it.each([existing.log_date, "2020-01-01"])("保存中に始めた %s の編集を保持する", async (date) => {
+    const close = jest.fn();
+    const finish = delaySave();
+    render(<MealLogger sidebar onSaveSuccess={close} />);
+    edit("メモ", "保存対象");
+    fireEvent.click(button("保存"));
+    edit("日付", date);
+    edit("メモ", "次の編集");
+    await finish();
+    act(() => jest.advanceTimersByTime(2000));
+    expect(screen.getByLabelText("メモ")).toHaveValue("次の編集");
+    expect(button("保存")).toBeEnabled();
+    expect(close).not.toHaveBeenCalled();
+    expect(mockList.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("保存通知後に再表示した画面を古いタイマーで閉じない", async () => {
+    const close = jest.fn();
+    const view = render(<MealLogger onSaveSuccess={close} />);
+    edit("メモ", "保存対象");
+    await act(async () => { fireEvent.click(button("保存")); });
+    expect(screen.getByText("保存しました")).toBeVisible();
+    view.unmount();
+    render(<MealLogger onSaveSuccess={close} />);
+    act(() => jest.advanceTimersByTime(800));
+    expect(close).not.toHaveBeenCalled();
+    edit("メモ", "再表示");
+    await act(async () => { fireEvent.click(button("保存")); });
+    act(() => jest.advanceTimersByTime(800));
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("失敗後の再送中は前回の通知期限を過ぎても二重送信しない", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    (saveDailyLog as jest.Mock).mockResolvedValueOnce({ ok: false, message: "保存失敗" });
+    const finish = delaySave();
+    render(<MealLogger sidebar />);
+    edit("メモ", "再送");
+    await act(async () => { fireEvent.click(button("保存")); });
+    expect(screen.getByText("保存失敗")).toBeVisible();
+    fireEvent.click(button("保存"));
+    act(() => jest.advanceTimersByTime(5000));
+    expect(button("保存中...")).toBeDisabled();
+    fireEvent.click(button("保存中..."));
+    expect(saveDailyLog).toHaveBeenCalledTimes(2);
+    await finish();
+  });
 });

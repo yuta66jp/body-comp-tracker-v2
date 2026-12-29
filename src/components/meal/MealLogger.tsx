@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { Loader2, PenLine, X, Undo2, ChevronDown, Plus } from "lucide-react";
 import { Toast } from "@/components/ui/Toast";
 import { saveDailyLog } from "@/app/actions/saveDailyLog";
@@ -29,7 +29,7 @@ import { useDailyLogByDate, useDailyLogs } from "@/lib/hooks/useDailyLogs";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
 import { isAllZeroNutrition } from "@/lib/utils/nutritionRecord";
 
-type SaveStatus = "idle" | "saving" | "saved" | "error";
+type SaveNotice = { type: "success" | "error"; message: string };
 
 function todayStr() {
   return toJstDateStr();
@@ -150,8 +150,26 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
   const [tagInputs, setTags] = useState<ReturnType<typeof emptyTagState>>(emptyTagState);
   // 明示的にトグルされたタグのみ追跡する（未操作タグは undefined として送り既存値を保持）
   const [touchedTags, setTouchedTags] = useState<Set<DayTag>>(new Set());
-  const [status, setStatus] = useState<SaveStatus>("idle");
-  const [errorMessage, setErrorMessage] = useState<string>("");
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<SaveNotice | null>(null);
+  const editVersion = useRef(0);
+
+  // 日付を往復した場合や同じ日を再編集した場合も、前の保存とは区別する。
+  function markEdited() {
+    editVersion.current++;
+    setNotice(null);
+  }
+
+  useEffect(() => {
+    if (!notice) return;
+    const success = notice.type === "success";
+    const hide = setTimeout(() => setNotice(null), success ? 2000 : 5000);
+    const close = success && onSaveSuccess ? setTimeout(onSaveSuccess, 800) : undefined;
+    return () => {
+      clearTimeout(hide);
+      clearTimeout(close);
+    };
+  }, [notice, onSaveSuccess]);
 
   // had_bowel_movement: null=未記録（未選択）, true=便通あり, false=便通なし
   // hadBowelMovementTouched=true のとき: null→null 送信（明示クリア=未記録），true/false→値送信
@@ -211,26 +229,31 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
   }
 
   function handleDateChange(newDate: string) {
+    markEdited();
     setDate(newDate);
     resetEdits();
   }
 
   function toggleTag(tag: DayTag) {
+    markEdited();
     setTags((prev) => ({ ...prev, [tag]: !tags[tag] }));
     setTouchedTags((prev) => new Set([...prev, tag]));
   }
 
   function selectTrainingType(type: TrainingType) {
+    markEdited();
     setTrainingTypeTouched(true);
     setTrainingType(trainingType === type ? null : type);
   }
 
   function selectWorkMode(mode: WorkMode) {
+    markEdited();
     setWorkModeTouched(true);
     setWorkMode(workMode === mode ? null : mode);
   }
 
   function addFood(food: FoodMaster) {
+    markEdited();
     setCartEverHadItems(true);
     setCartItems((prev) => {
       const existing = prev.findIndex(
@@ -249,6 +272,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
   }
 
   function addFromMenu(items: CartItem[]) {
+    markEdited();
     setCartEverHadItems(true);
     setCartItems((prev) => {
       const next = [...prev];
@@ -271,13 +295,20 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
   }
 
   function addTempFood(food: TempFoodItem) {
+    markEdited();
     setCartEverHadItems(true);
     setCartItems((prev) => [...prev, { kind: "temp" as const, food }]);
   }
 
   function addRecipe(recipe: Recipe) {
+    markEdited();
     setCartEverHadItems(true);
     setCartItems((prev) => addRecipeToCart(prev, recipe));
+  }
+
+  function changeCart(items: CartItem[]) {
+    markEdited();
+    setCartItems(items);
   }
 
   const hasInvalidRecipeAmount = cartItems.some((item) => item.kind === "recipe" && !isValidRecipeCartItem(item));
@@ -288,9 +319,11 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
   const clearingNutrition = changingNutrition && isAllZeroNutrition(totals);
 
   async function handleSave() {
-    if (!logReady || status === "saving" || hasInvalidRecipeAmount) return;
+    if (!logReady || saving || hasInvalidRecipeAmount) return;
 
-    setStatus("saving");
+    const version = editVersion.current;
+    setSaving(true);
+    setNotice(null);
 
     try {
       const hasDailyLogChanges = computeHasDailyLogChanges({
@@ -332,28 +365,25 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
         if (!result.ok) {
           console.error("[MealLogger] save error:", result.message);
-          setErrorMessage(result.message);
-          setStatus("error");
-          setTimeout(() => { setStatus("idle"); setErrorMessage(""); }, 5000);
+          if (version === editVersion.current) {
+            setNotice({ type: "error", message: result.message || "保存に失敗しました" });
+          }
           return;
         }
       }
 
-      // ── 保存成功 ──
-      setStatus("saved");
-      resetEdits();
-      // SWR キャッシュを更新して次回 hydrate に最新ログを反映させる
+      // 日付変更後でも保存済みのログは更新する。
       void mutateLogs();
-      setTimeout(() => setStatus("idle"), 2000);
-      // 保存成功コールバック: Toast が少し見えてから modal / sheet を閉じる
-      if (onSaveSuccess) setTimeout(onSaveSuccess, 800);
+      if (version !== editVersion.current) return;
+      resetEdits();
+      setNotice({ type: "success", message: "保存しました" });
     } catch (e) {
-      // 予期しない例外のフォールバック。
-      // これがないと status が "saving" のまま固まり、保存ボタンが永久に押せなくなる。
       console.error("[MealLogger] unexpected error:", e);
-      setErrorMessage("予期しないエラーが発生しました");
-      setStatus("error");
-      setTimeout(() => { setStatus("idle"); setErrorMessage(""); }, 5000);
+      if (version === editVersion.current) {
+        setNotice({ type: "error", message: "予期しないエラーが発生しました" });
+      }
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -420,12 +450,12 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
               <input type="number" disabled placeholder="削除予定" className={inputClearedCls} />
             ) : (
               <input id="meal-log-weight" type="number" inputMode="decimal" step="0.1" min="0" placeholder="70.5" value={weight}
-                onChange={(e) => { setWeight(e.target.value); setWeightTouched(true); }}
+                onChange={(e) => { markEdited(); setWeight(e.target.value); setWeightTouched(true); }}
                 className={`${inputCls} ${weight !== "" ? "pr-8" : ""}`} />
             )}
             {weight !== "" && weight !== null && (
               <button type="button"
-                onClick={() => { setWeight(null); setWeightTouched(true); }}
+                onClick={() => { markEdited(); setWeight(null); setWeightTouched(true); }}
                 aria-label="体重を削除予定にする"
                 title="保存時にこの値を削除する"
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-slate-300 hover:text-rose-400 transition-colors">
@@ -444,6 +474,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
               <button
                 type="button"
                 onClick={() => {
+                  markEdited();
                   setWeightTouched(false);
                 }}
                 className="underline font-medium"
@@ -460,12 +491,12 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
               <input type="text" disabled placeholder="削除予定" className={inputClearedCls} />
             ) : (
               <input id="meal-log-note" type="text" placeholder="任意" value={note}
-                onChange={(e) => { setNote(e.target.value); setNoteTouched(true); }}
+                onChange={(e) => { markEdited(); setNote(e.target.value); setNoteTouched(true); }}
                 className={`${inputCls} ${note !== "" ? "pr-8" : ""}`} />
             )}
             {note !== "" && note !== null && (
               <button type="button"
-                onClick={() => { setNote(null); setNoteTouched(true); }}
+                onClick={() => { markEdited(); setNote(null); setNoteTouched(true); }}
                 aria-label="メモを削除予定にする"
                 title="保存時にこの値を削除する"
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-slate-300 hover:text-rose-400 transition-colors">
@@ -484,6 +515,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
               <button
                 type="button"
                 onClick={() => {
+                  markEdited();
                   setNoteTouched(false);
                 }}
                 className="underline font-medium"
@@ -537,6 +569,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
                 type="button"
                 aria-pressed={hadBowelMovement === true}
                 onClick={() => {
+                  markEdited();
                   setHadBowelMovementTouched(true);
                   setHadBowelMovement(hadBowelMovement === true ? null : true);
                 }}
@@ -548,6 +581,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
                 type="button"
                 aria-pressed={hadBowelMovement === false}
                 onClick={() => {
+                  markEdited();
                   setHadBowelMovementTouched(true);
                   setHadBowelMovement(hadBowelMovement === false ? null : false);
                 }}
@@ -624,7 +658,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
             {cartItems.length > 0 && (
               <div>
                 <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">カート</p>
-                <Cart items={cartItems} onChange={setCartItems} />
+                <Cart items={cartItems} onChange={changeCart} />
               </div>
             )}
           </div>
@@ -634,7 +668,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
         {!foodPickerOpen && cartItems.length > 0 && (
           <div>
             <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">カート</p>
-            <Cart items={cartItems} onChange={setCartItems} />
+            <Cart items={cartItems} onChange={changeCart} />
           </div>
         )}
       </div>
@@ -651,10 +685,10 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
       <div className="flex items-center justify-end">
         <button
           onClick={handleSave}
-          disabled={status === "saving" || !hasContent || !logReady || hasInvalidRecipeAmount}
+          disabled={saving || !hasContent || !logReady || hasInvalidRecipeAmount}
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md disabled:opacity-40"
         >
-          {status === "saving"
+          {saving
             ? <><Loader2 size={14} className="animate-spin" /> 保存中...</>
             : logReady && changingNutrition
               ? (clearingNutrition ? "食事を消去して保存" : "食事を置き換えて保存")
@@ -663,11 +697,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
       </div>
 
       {/* Toast 通知（fixed 配置・保存成功/失敗） */}
-      <Toast
-        type={status === "error" ? "error" : "success"}
-        message={status === "error" ? (errorMessage || "保存に失敗しました") : "保存しました"}
-        visible={status === "saved" || status === "error"}
-      />
+      {notice && <Toast type={notice.type} message={notice.message} visible />}
     </div>
   );
 
