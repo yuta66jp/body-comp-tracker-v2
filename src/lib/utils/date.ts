@@ -13,8 +13,7 @@
  *   - 日付文字列を生成する関数 (toJstDateStr) は UTC+9 オフセットを加算して
  *     JST の日付として固定する。環境の TZ 設定に依存しない。
  *   - 日付文字列を解釈する関数 (parseLocalDateStr) はローカル Date を生成する。
- *     addDaysStr / dateRangeStr は文字列 → Date → 文字列 の変換をするため、
- *     JST で統一される。
+ *   - addDaysStr / dateRangeStr は暦日のまま UTC の年月日で加減算し、時差を適用しない。
  *
  * 責務の分離:
  *   - toJstDateStr()     : Date → YYYY-MM-DD 文字列（JST 固定）
@@ -57,8 +56,6 @@ export function toLocalDateStr(date?: Date): string {
  *
  * `new Date("YYYY-MM-DD")` は UTC 午前0時として解釈されるため使用しない。
  * 本関数は `new Date(y, m-1, d)` でローカル午前0時の Date を返す。
- * addDaysStr / dateRangeStr の内部で使用し、最終的に toJstDateStr() で
- * JST の YYYY-MM-DD 文字列に変換される。
  *
  * 以下の入力は不正とみなし null を返す:
  * - "YYYY-MM-DD" 形式でない ("abc", "2026/03/01", 空文字)
@@ -198,22 +195,30 @@ function addMonthsClamped(d: Date, months: number): Date {
   return new Date(newYear, newMonth, Math.min(d.getDate(), lastDay));
 }
 
-/**
- * ある日付に指定日数を加算した日付を YYYY-MM-DD で返す（JST 基準）。
- *
- * @param base - 基準日 (YYYY-MM-DD)
- * @param days - 加算する日数（負の値で減算）
- * @returns YYYY-MM-DD 文字列（JST 基準）。base が不正な場合は null。
- */
-export function addDaysStr(base: string, days: number): string | null {
-  const d = parseLocalDateStr(base);
-  if (d === null) return null;
-  d.setDate(d.getDate() + days);
-  return toJstDateStr(d);
+/** 時刻を持たない暦日を環境の時差や夏時間の影響を受けずに計算する。 */
+function parseCalendarDate(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [year, month, day] = value.split("-").map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.toISOString().slice(0, 10) === value ? date : null;
 }
 
 /**
- * from 〜 to の範囲の日付文字列配列を返す（両端を含む、JST 基準）。
+ * ある日付に指定日数を加算した日付を YYYY-MM-DD で返す。
+ *
+ * @param base - 基準日 (YYYY-MM-DD)
+ * @param days - 加算する日数（負の値で減算）
+ * @returns YYYY-MM-DD 文字列。base が不正な場合は null。
+ */
+export function addDaysStr(base: string, days: number): string | null {
+  const d = parseCalendarDate(base);
+  if (d === null) return null;
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * from 〜 to の範囲の日付文字列配列を返す（両端を含む）。
  *
  * @param from - 開始日 (YYYY-MM-DD)
  * @param to   - 終了日 (YYYY-MM-DD)
@@ -221,12 +226,12 @@ export function addDaysStr(base: string, days: number): string | null {
  */
 export function dateRangeStr(from: string, to: string): string[] {
   const dates: string[] = [];
-  const cur = parseLocalDateStr(from);
-  const end = parseLocalDateStr(to);
+  const cur = parseCalendarDate(from);
+  const end = parseCalendarDate(to);
   if (cur === null || end === null) return [];
   while (cur <= end) {
-    dates.push(toJstDateStr(cur));
-    cur.setDate(cur.getDate() + 1);
+    dates.push(cur.toISOString().slice(0, 10));
+    cur.setUTCDate(cur.getUTCDate() + 1);
   }
   return dates;
 }
