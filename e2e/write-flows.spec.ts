@@ -1,98 +1,49 @@
-/**
- * write-flows.spec.ts — 保存系フロー E2E テスト
- *
- * ⚠️  デフォルトではスキップ。本番データへの書き込みを防ぐため。
- *
- * ## 実行方法
- * ```
- * E2E_WRITE_TESTS=true npx playwright test e2e/write-flows.spec.ts
- * ```
- *
- * ## 前提条件
- * - NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY を
- *   **テスト専用 Supabase プロジェクト** に向けること。
- *   本番 DB を指定すると TEST_LOG_DATE のレコードが書き込まれ、テスト後に削除される。
- *
- * ## 対象シナリオ
- * 1. 日次ログを 1 件保存できる (MealLogger — 体重のみ)
- * 2. 通常設定を保存できる (SettingsForm — age を更新)
- */
+import { test, expect, type Page } from "@playwright/test";
+import { loginForWrite } from "./writeSession";
 
-import { test, expect, request as playwrightRequest } from "@playwright/test";
-
-/** テスト専用の日付。実データと衝突しにくい遠未来日を使用する。 */
+// テストデータは run-smoke.mjs がジョブ終了時に一時環境ごと回収する。
+test.skip(process.env.E2E_WRITE_TESTS !== "true", "一時環境で保存テストを明示的に有効化してください。");
+test.describe.configure({ retries: 0 });
 const TEST_LOG_DATE = "2099-12-31";
 
-/** テスト実行後に Supabase REST API で test レコードを削除する */
-async function cleanupTestLog() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return;
-
-  const ctx = await playwrightRequest.newContext();
-  await ctx.delete(`${url}/rest/v1/daily_logs?log_date=eq.${TEST_LOG_DATE}`, {
-    headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
-      Prefer: "return=minimal",
-    },
-  });
-  await ctx.dispose();
+async function openLog(page: Page) {
+  await page.getByRole("button", { name: "食事・体重を記録する" }).click();
+  const dialog = page.getByRole("dialog", { name: "食事・体重ログ入力" });
+  await dialog.getByLabel("日付", { exact: true }).fill(TEST_LOG_DATE);
+  return dialog;
 }
 
-// E2E_WRITE_TESTS=true でない限りこのファイルの全テストをスキップする
-test.beforeEach(() => {
-  if (!process.env.E2E_WRITE_TESTS) {
-    test.skip(true, "Skipped by default. Set E2E_WRITE_TESTS=true with a test Supabase instance to run.");
-  }
+test("記録ダイアログで保存した体重がDBと再読込後の画面で一致する", async ({ page, baseURL }) => {
+  const { client, userId } = await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");
+  const readWeight = async () => {
+    const { data, error } = await client.from("daily_logs").select("weight")
+      .eq("user_id", userId).eq("log_date", TEST_LOG_DATE).maybeSingle();
+    expect(error).toBeNull();
+    return data;
+  };
+  expect(await readWeight()).toBeNull();
+  const dialog = await openLog(page);
+  await dialog.getByLabel("体重 (kg)", { exact: true }).fill("65.4");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await readWeight()).toEqual({ weight: 65.4 });
+  await page.reload();
+  const reopened = await openLog(page);
+  await expect(reopened.getByLabel("体重 (kg)", { exact: true })).toHaveValue("65.4");
 });
 
-test.describe("日次ログ保存", () => {
-  test.afterEach(async () => {
-    await cleanupTestLog();
-  });
-
-  test("体重を入力して保存すると「保存しました」が表示される", async ({ page }) => {
-    await page.goto("/");
-
-    // ダッシュボードは DashboardLayout で MealLogger をサイドバー (lg:block) に表示する。
-    // Desktop Chrome (1280px) では sidebar が表示される。
-    // 体重入力欄は placeholder="70.5" で識別する。
-    const weightInput = page.getByPlaceholder("70.5").first();
-    await expect(weightInput).toBeVisible();
-
-    // テスト専用の日付に変更して既存データと衝突しないようにする
-    const dateInput = page.getByLabel("日付").first();
-    await dateInput.fill(TEST_LOG_DATE);
-
-    // 体重を入力（touched フラグが立ち、保存ボタンが有効になる）
-    await weightInput.fill("65.0");
-
-    // 保存ボタンをクリック
-    const saveBtn = page.getByRole("button", { name: "保存" }).first();
-    await saveBtn.click();
-
-    // 成功メッセージが表示されること
-    await expect(page.getByText("保存しました")).toBeVisible({ timeout: 10_000 });
-  });
-});
-
-test.describe("設定保存", () => {
-  test("年齢を更新して保存すると「保存しました」が表示される", async ({ page }) => {
-    await page.goto("/settings");
-
-    // season lifecycle管理項目は専用RPCで保存するため、通常設定の年齢を確認する。
-    const ageInput = page.getByPlaceholder("30");
-    await expect(ageInput).toBeVisible();
-
-    // テスト用の値に書き換える
-    await ageInput.fill("31");
-
-    // 保存ボタンをクリック
-    const saveBtn = page.getByRole("button", { name: "保存" });
-    await saveBtn.click();
-
-    // 成功メッセージが表示されること
-    await expect(page.getByText("保存しました")).toBeVisible({ timeout: 10_000 });
-  });
+test("年齢の変更がDBと再読込後の設定に反映される", async ({ page, baseURL }) => {
+  const { client, userId } = await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");
+  await page.goto("/settings");
+  const age = page.getByRole("region", { name: "目標・身体情報" }).getByPlaceholder("30", { exact: true });
+  await expect(age).toHaveValue("30");
+  await age.fill("31");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByText("保存しました", { exact: true })).toBeVisible();
+  const { data, error } = await client.from("settings").select("value_num")
+    .eq("user_id", userId).eq("key", "age").single();
+  expect(error).toBeNull();
+  expect(data).toEqual({ value_num: 31 });
+  await page.reload();
+  await expect(age).toHaveValue("31");
 });

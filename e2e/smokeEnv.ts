@@ -23,3 +23,19 @@ export function smokeCredentials(env: NodeJS.ProcessEnv) {
   }
   return { email, password };
 }
+
+export const RECIPE_FOOD = "E2E 料理用食品";
+
+export function writeCredentials(env: NodeJS.ProcessEnv, baseURL: string | undefined, flag: "E2E_WRITE_TESTS" | "E2E_RECIPE_TESTS") {
+  if (env[flag] !== "true") return null;
+  const credentials = smokeCredentials(env);
+  const userId = env.E2E_TEST_USER_ID;
+  if (!credentials || baseURL !== "http://localhost:3000" || !userId || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(userId)) {
+    throw new Error("書き込みテストには一時環境で作成した利用者が必要です。");
+  }
+  return { ...credentials, userId };
+}
+
+export function verifySmokeCleanup(containers: string, volumes: string) {
+  if (containers.trim() || volumes.trim()) throw new Error("一時DBの後処理が完了していません。");
+}

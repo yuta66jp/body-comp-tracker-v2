@@ -1,37 +1,18 @@
 import { test, expect } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+import { RECIPE_FOOD } from "./smokeEnv";
+import { loginForWrite } from "./writeSession";
 
-// 料理を書き込むため、明示実行かつローカルSupabaseに限定する。
-const enabled = process.env.E2E_RECIPE_TESTS === "true";
-const dbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const localDb = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(dbUrl);
-test.beforeEach(() => {
-  test.skip(!enabled, "E2E_RECIPE_TESTS=true とローカルSupabaseで実行する");
-  expect(localDb, "料理の書き込みE2EはローカルDB限定").toBe(true);
-  expect(process.env.E2E_AUTH_EMAIL).toBeTruthy();
-  expect(process.env.E2E_AUTH_PASSWORD).toBeTruthy();
-  expect(process.env.E2E_RECIPE_FOOD_NAME).toBeTruthy();
-});
+test.skip(process.env.E2E_RECIPE_TESTS !== "true", "一時環境で料理テストを明示的に有効化してください。");
+test.describe.configure({ retries: 0 });
 
 for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["スマートフォン", 390, 844, "2098-01-02"]] as const) {
-  test(`${label}: 料理管理から食数変更・日次合計保存まで`, async ({ page }, testInfo) => {
+  test(`${label}: 料理管理から食数変更・日次合計保存まで`, async ({ page, baseURL }, testInfo) => {
     test.setTimeout(60_000);
     const recipeName = `料理E2E-${label}-${Date.now()}`;
     const copiedName = `${recipeName}-複製`;
-    const foodName = process.env.E2E_RECIPE_FOOD_NAME!;
-    const client = createClient(dbUrl, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
-    const { data: auth, error: authError } = await client.auth.signInWithPassword({ email: process.env.E2E_AUTH_EMAIL!, password: process.env.E2E_AUTH_PASSWORD! });
-    expect(authError).toBeNull();
-    // CSPがローカルSupabaseへのブラウザ接続を許可しないため、既存APIでセッションを設定する。
-    const sessionResponse = await page.request.post("/api/auth/session", { data: {
-      accessToken: auth.session!.access_token,
-      refreshToken: auth.session!.refresh_token,
-      expiresAt: auth.session!.expires_at,
-    } });
-    expect(sessionResponse.ok()).toBe(true);
+    const foodName = RECIPE_FOOD;
     await page.setViewportSize({ width, height });
-    await page.goto("/");
-    await expect(page.getByRole("button", { name: "食事・体重を記録する" })).toBeVisible();
+    const { client } = await loginForWrite(page, baseURL, "E2E_RECIPE_TESTS");
     await page.goto("/foods");
     await page.getByRole("button", { name: "新規料理" }).click();
     await page.getByLabel("料理名", { exact: true }).fill(recipeName);
@@ -95,6 +76,5 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await page.getByLabel("日付", { exact: true }).fill(date);
     await expect(page.getByText("記録済みマクロ:", { exact: true })).toBeVisible();
     await expect(page.getByLabel(`${copiedName}の食数`, { exact: true })).toHaveCount(0);
-    await client.auth.signOut();
   });
 }

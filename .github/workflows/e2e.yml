@@ -37,5 +37,8 @@ jobs:
         with:
           version: "2.75.0"
 
-      - name: Build and run isolated smoke tests
+      - name: Run isolated SQL, smoke, write and recipe tests
+        env:
+          E2E_WRITE_TESTS: "true"
+          E2E_RECIPE_TESTS: "true"
         run: node e2e/run-smoke.mjs

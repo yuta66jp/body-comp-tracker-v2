@@ -103,65 +103,42 @@ Python は対象ごとに空の仮想環境を作り、`pip check` 後の全パ�
 
 ## E2E Tests (Playwright)
 
-E2E テストは Playwright (Chromium) で実装している。
+PR と main 更新時に GitHub Actions の `e2e.yml` で次のテストを実行する。手動実行も可能。
 
-### テスト種別
+| 対象 | 確認内容 |
+|---|---|
+| `supabase/tests/*.test.sql` | マイグレーション適用後の一時DBで全ファイルを実行し、SQL エラーで停止 |
+| `e2e/smoke.spec.ts` | ログイン画面と認証後の主要画面を確認する11件 |
+| `e2e/write-flows.spec.ts` | 記録ダイアログでの体重保存と設定画面の年齢変更。各値をDBと再読込後の画面で照合 |
+| `e2e/recipes.spec.ts` | PC・スマートフォンの2画面幅で料理の登録・編集・日次合計を検証 |
 
-| ファイル | 内容 | CI |
+### 手元での確認
+
+[隔離実行の前提](README.md#sqle2e-の隔離実行) に従い、通常環境の設定ファイルや認証情報を持たない新しいチェックアウトを使う。
+一時DB・専用ユーザー・合成データはランナーが用意する。書き込みのフラグは小文字の `true` だけが有効。
+
+| コマンド | 目的 | 成功の確認 |
 |---|---|---|
-| `e2e/smoke.spec.ts` | 主要ページ表示確認 (読み取り専用) | 手動トリガー (`e2e.yml`) |
-| `e2e/write-flows.spec.ts` | 保存系フロー (日次ログ / 設定) | スキップ (要テスト環境) |
+| `node e2e/run-smoke.mjs` | 画面確認のみ | 11件成功、スキップなし |
+| `E2E_WRITE_TESTS=true E2E_RECIPE_TESTS=true node e2e/run-smoke.mjs` | SQL と画面・保存・料理の全件 | SQL 全件と E2E 15件成功、スキップや再試行での成功なし、終了コード0 |
+| `cd ml-pipeline && python -m pytest test_import_history.py -q` | CI の履歴取り込み単体テストを再現 | 全件成功 |
 
-### ローカル実行手順
+終了時は失敗時もジョブ専用のプロジェクトを停止する。コンテナ・ボリュームが残るとテストは失敗する。
+再現性の確認では全件のコマンドをもう一度実行し、毎回 `Isolated DB cleanup verified.` を確認する。
+Playwright を直接実行しても通常環境で書き込みはできない。
 
-1. 初回のみ: Playwright ブラウザをインストール
+### 手動で確認する範囲
 
-   ```bash
-   npx playwright install chromium
-   ```
-
-2. 開発サーバーが起動していることを確認 (未起動なら Playwright config が自動起動する)
-
-3. Smoke tests を実行
-
-   ```bash
-   npm run e2e:smoke
-   # または全テスト
-   npm run e2e
-   ```
-
-4. UI モードで実行 (デバッグ向け)
-
-   ```bash
-   npm run e2e:ui
-   ```
-
-### Write tests の実行
-
-Write tests は本番 DB への書き込みを防ぐため**デフォルトでスキップ**する。
-
-実行するには、**テスト専用の Supabase プロジェクト**を用意し、そこを指す環境変数をセットした上で実行すること:
-
-```bash
-NEXT_PUBLIC_SUPABASE_URL=<test-project-url> \
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<test-project-anon-key> \
-npm run e2e:write
-```
-
-テスト用の日付 (`2099-12-31`) を使ってレコードを作成し、テスト後に自動削除する。
-
-### CI での実行
-
-Smoke tests は `.github/workflows/e2e.yml` (`workflow_dispatch`) で手動実行できる。PR ゲートには含めない (ブラウザ起動コストのため)。
-
-Smoke tests は主要ページの表示と最低限のナビゲーションを確認する読み取り専用テスト。保存や削除など DB 書き込みを伴うフローは `e2e/write-flows.spec.ts` に分離し、テスト専用 Supabase プロジェクトを指す環境変数がある場合だけ実行する。
+実データの取り込みや本番DBへの書き込みは CI の対象外。履歴CSVの形式を変更する場合は、合成CSVで
+`load_csv` と `build_season_summaries` を呼び、日付・所属・開始体重と終了体重を元データと照合する。
+保存画面の見た目は隔離した開発環境でスマホ幅にし、日付変更後の体重と設定画面の保存メッセージを確認する。
 
 ---
 
 The `python-test` job checks the ML scripts and workflow configuration without
 connecting to a database. Install the test dependencies (including PyYAML)
 with `python -m pip install -r ml-pipeline/requirements-ci.txt` from the repository root.
-Run `cd ml-pipeline && python -m pytest test_predict.py test_enrich.py test_backtest.py test_ml_workflows.py -v`.
+Run `cd ml-pipeline && python -m pytest test_predict.py test_enrich.py test_backtest.py test_ml_workflows.py test_import_history.py -v`.
 
 ## GitHub Actions
 
