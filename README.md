@@ -212,27 +212,34 @@ ForecastChart（`src/components/charts/ForecastChart.tsx`）は 3 タブ（7日 
 | Python | pytest で `test_predict.py` / `test_enrich.py` / `test_backtest.py` を CI 監視 |
 | E2E smoke | Playwright でログイン画面と認証済み主要画面を読み取り専用で検証 |
 
-#### E2E smoke の CI secrets
+#### E2E smoke の独立実行
 
-`.github/workflows/e2e.yml` は PR / main push / 手動実行で `npm run e2e:smoke` を実行する。
-以下の GitHub Actions secrets を設定すると、CI で認証済み主要画面の smoke test が必須実行される。
-未設定の場合、CI は未認証ログイン画面だけを確認し、認証済み画面は skipped になる。
+`.github/workflows/e2e.yml` は、ジョブごとに Supabase の Auth・API・DB を起動し、
+`supabase/migrations` を適用する。架空の利用者と食品を作り、同じローカル API を使って
+Next.js をビルド・起動する。E2E 用の GitHub Secrets や常設のクラウド環境は不要。
 
-| Secret | 用途 |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | E2E 対象 Supabase project |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | E2E 対象 Supabase anon key |
-| `E2E_AUTH_EMAIL` | Supabase Auth の読み取り専用 smoke 用ユーザー。workflow 内で server-only `ALLOWED_AUTH_EMAIL` にも使う |
-| `E2E_AUTH_PASSWORD` | 上記ユーザーのパスワード |
+| コマンド | 用途 | 成功の確認 |
+|---|---|---|
+| `npm run e2e:smoke` | 通常のローカル開発で未認証のログイン画面を確認する | 1件成功、認証済み10件はスキップ |
+| `node e2e/run-smoke.mjs` | CI と同じ隔離環境でログインから食品の表示まで確認する | `11 passed, 0 skipped`、終了コード0 |
 
-E2E smoke は書き込み操作を行わない。`E2E_AUTH_EMAIL` は、Supabase Auth に存在し、RLS 適用後の主要画面を読み取れるユーザーにする。
-ローカルで `E2E_AUTH_EMAIL` / `E2E_AUTH_PASSWORD` が未設定の場合、未認証ログイン画面の確認だけ実行し、認証済み画面は skipped になる。
-`E2E_REQUIRE_AUTH=true` を付けると、認証情報未設定時に失敗させられる。
+全件実行には Node.js 24、Docker、Supabase CLI 2.75.0、Google Chrome が必要。
+通常の環境設定を持ち込まない新規チェックアウトで `npm ci` を実行し、依存関係の導入が成功してから開始する。
+ポート 3000 と 55320〜55322 を空けておく。Docker の実装によっては公開ポートが全インターフェースに
+バインドされるため、外部から接続できない隔離された実行環境を使う。
 
-```bash
-E2E_AUTH_EMAIL=you@example.com E2E_AUTH_PASSWORD='password' npm run e2e:smoke
-E2E_REQUIRE_AUTH=true E2E_AUTH_EMAIL=you@example.com E2E_AUTH_PASSWORD='password' npm run e2e:smoke
-```
+実行ごとに使い捨てのパスワードを生成する。管理用の鍵は初期化に限定し、トレースや認証情報を
+含み得るレポートは保存しない。終了時には失敗時も今回のプロジェクトだけを停止してボリュームを破棄する。
+設定不足や接続先の不一致で失敗した場合は、通常利用の認証情報を指定せず、実行環境を確認する。
+
+#### 自動 E2E の再開
+
+1. 隔離環境で全11件の成功と通常 CI の成功を確認し、レビュー後に変更を main に取り込む。
+2. 既存の E2E 専用 Secrets の扱いとワークフロー再有効化は別途承認を得る。共有の接続設定は変更しない。
+3. 旧ワークフローを実行しないよう対象ブランチを最新化する。承認後に GitHub Actions の
+   **E2E Smoke Tests** を有効化し、更新済みの main を選んで手動実行する。
+4. スキップなしの全件成功、通常環境への通信がないこと、一時環境の停止を確認する。
+   想定外の接続や失敗があれば再停止し、実行中のジョブも確認する。旧実行の再試行は避ける。
 
 ---
 
