@@ -20,7 +20,7 @@ const existing = {
   log_date: toJstDateStr(), weight: 70, calories: 2200, protein: 150, fat: 60, carbs: 265,
   note: "元のメモ", is_cheat_day: true, had_bowel_movement: true, training_type: "quads", work_mode: "office",
 };
-const mockList = { data: undefined as Partial<DailyLog>[] | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
+const mockList = { invalidateDate: jest.fn(), data: undefined as Partial<DailyLog>[] | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
 const mockDay = { data: undefined as Partial<DailyLog> | null | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
 const mockByDate = jest.fn((_date: string, _enabled: boolean) => mockDay);
 const button = (name: string) => screen.getByRole("button", { name });
@@ -167,6 +167,7 @@ describe("保存応答と次の編集", () => {
     expect(button("保存")).toBeEnabled();
     expect(close).not.toHaveBeenCalled();
     expect(mockList.mutate).toHaveBeenCalledTimes(1);
+    expect(mockList.invalidateDate).toHaveBeenCalledWith(existing.log_date);
   });
 
   it("保存通知後に再表示した画面を古いタイマーで閉じない", async () => {
