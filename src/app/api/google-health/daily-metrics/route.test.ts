@@ -165,6 +165,28 @@ describe("POST /api/google-health/daily-metrics", () => {
     expect(mockFetchGoogleHealthDailyMetrics).not.toHaveBeenCalled();
   });
 
+  it("未連携時に検証用の設定や Bearer があっても通常同期には使わない", async () => {
+    const originalEnv = process.env;
+    process.env = {
+      ...originalEnv,
+      GOOGLE_HEALTH_POC_ENABLED: "true",
+      GOOGLE_HEALTH_ACCESS_TOKEN: "unused-env-token",
+    };
+    mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
+    mockResolveStoredAccessToken.mockResolvedValue({ ok: false, status: "not_connected", statusCode: 409 });
+
+    try {
+      const response = await POST(makeRequest({ authorization: "Bearer request-token" }));
+      expect(response.status).toBe(409);
+      expect(mockResolveStoredAccessToken).toHaveBeenCalledWith("user-id");
+      expect(mockFetchGoogleHealthDailyMetrics).not.toHaveBeenCalled();
+      expect(mockSaveGoogleHealthDailyMetrics).not.toHaveBeenCalled();
+      expect(mockSaveGoogleHealthWeightMetrics).not.toHaveBeenCalled();
+    } finally {
+      process.env = originalEnv;
+    }
+  });
+
   it("保存済み token 取得で例外が出た場合は sanitized 500 を返す", async () => {
     mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
     mockResolveStoredAccessToken.mockRejectedValue(new Error("supabase_service_role_env_missing"));
@@ -181,7 +203,7 @@ describe("POST /api/google-health/daily-metrics", () => {
     expect(mockFetchGoogleHealthDailyMetrics).not.toHaveBeenCalled();
   });
 
-  it("Google Health 日次メトリクスを取得して保存する", async () => {
+  it.each([undefined, "Bearer request-token"])("保存済みトークンで日次メトリクスを取得して保存する %#", async (authorization) => {
     const supabase = { from: jest.fn() };
     const dailyMetrics = [
       {
@@ -257,6 +279,7 @@ describe("POST /api/google-health/daily-metrics", () => {
     const response = await POST(makeRequest({
       start: "2026-06-02",
       end: "2026-06-02",
+      authorization,
     }));
     const body = await response.json();
 

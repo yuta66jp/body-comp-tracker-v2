@@ -80,7 +80,18 @@ https://www.googleapis.com/auth/googlehealth.sleep.readonly
 - `GOOGLE_OAUTH_CLIENT_SECRET`、`GOOGLE_HEALTH_OAUTH_STATE_SECRET`、`GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY`、`SUPABASE_SERVICE_ROLE_KEY` に `NEXT_PUBLIC_` を付けない。
 - `SUPABASE_SERVICE_ROLE_KEY` をブラウザで使わない。
 - access token / refresh token を env、ログ、GitHub、ブラウザに保存しない。
-- 本番で PoC 用の `GOOGLE_HEALTH_ACCESS_TOKEN` を常用しない。
+- Production と Preview のどちらにも、開発用の `GOOGLE_HEALTH_POC_ENABLED` と旧設定の `GOOGLE_HEALTH_ACCESS_TOKEN` を登録しない。通常同期にはどちらも不要。
+
+### PoC 設定の棚卸し
+
+Vercel で環境ごとに変数名と適用範囲だけを確認する。ブランチ別の設定も対象に含める。値は表示せず、以下の形式で結果を非公開の運用記録に残す。未確認の項目は「未確認」とする。
+
+| 確認日 | 環境 | 開発用フラグの登録 | 旧トークンの登録 | 対応要否 |
+|---|---|---|---|---|
+| 記入日 | Production | 未確認 | 未確認 | 未判定 |
+| 記入日 | Preview | 未確認 | 未確認 | 未判定 |
+
+登録がある場合は変更前に承認を得る。[開発手順](google-health-api-poc.md#開発時の確認手順) のモックテストで環境ごとの動作を確認する。
 
 ## secret 生成と管理
 
