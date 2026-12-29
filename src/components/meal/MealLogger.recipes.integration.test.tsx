@@ -12,7 +12,7 @@ const mockRecipeState = { data: [TEST_RECIPE], error: undefined as Error | undef
 jest.mock("@/lib/hooks/useRecipeList", () => ({ useRecipeList: () => mockRecipeState }));
 const mockLogs = [{ log_date: toJstDateStr(), weight: 70, calories: 2000, protein: 100, fat: 60, carbs: 260 }];
 jest.mock("@/lib/hooks/useDailyLogs", () => ({
-  useDailyLogs: () => ({ data: mockLogs, mutate: jest.fn() }),
+  useDailyLogs: () => ({ data: mockLogs, mutate: jest.fn(), invalidateDate: jest.fn() }),
   useDailyLogByDate: () => ({ data: null, isLoading: false }),
 }));
 

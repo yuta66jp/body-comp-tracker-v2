@@ -134,7 +134,7 @@ interface MealLoggerProps {
 }
 
 export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }: MealLoggerProps) {
-  const { data: logs, error: logsError, isValidating: checkingLogs, mutate: mutateLogs } = useDailyLogs();
+  const { data: logs, error: logsError, isValidating: checkingLogs, mutate: mutateLogs, invalidateDate } = useDailyLogs();
 
   // ── 既存フィールド ──
   const [date, setDate] = useState(todayStr);
@@ -374,6 +374,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
       // 日付変更後でも保存済みのログは更新する。
       void mutateLogs();
+      void invalidateDate(date);
       if (version !== editVersion.current) return;
       resetEdits();
       setNotice({ type: "success", message: "保存しました" });
