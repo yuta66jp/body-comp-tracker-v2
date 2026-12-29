@@ -697,7 +697,7 @@ describe("POST /api/google-health/daily-metrics", () => {
     });
     mockSaveGoogleHealthWeightMetrics.mockResolvedValue({
       ok: false,
-      message: "Google Health 体重ログの保存に失敗しました: duplicate key",
+      message: "Google Health 体重ログの保存に失敗しました。",
     });
 
     const response = await POST(makeRequest({
@@ -710,12 +710,13 @@ describe("POST /api/google-health/daily-metrics", () => {
     expect(mockMarkConnectionError).toHaveBeenCalledWith({
       userId: "user-id",
       code: "google_health_weight_save_failed",
-      message: "Google Health 体重ログの保存に失敗しました: duplicate key",
+      message: "Google Health 体重ログの保存に失敗しました。",
     });
     expect(body).toEqual({
-      error: "Google Health 体重ログの保存に失敗しました: duplicate key",
+      error: "Google Health 体重ログの保存に失敗しました。",
       status: "error",
       code: "google_health_weight_save_failed",
+      saved: { weightDates: [], metricDates: [] },
     });
     expect(mockSaveGoogleHealthDailyMetrics).not.toHaveBeenCalled();
     expect(mockMarkConnectionSynced).not.toHaveBeenCalled();
@@ -754,7 +755,7 @@ describe("POST /api/google-health/daily-metrics", () => {
     mockSaveGoogleHealthWeightMetrics.mockResolvedValue(makeWeightSaveResult());
     mockSaveGoogleHealthDailyMetrics.mockResolvedValue({
       ok: false,
-      message: "Google Health 日次メトリクスの保存に失敗しました: duplicate key",
+      message: "Google Health 日次メトリクスの保存に失敗しました。",
     });
 
     const response = await POST(makeRequest({
@@ -767,16 +768,46 @@ describe("POST /api/google-health/daily-metrics", () => {
     expect(mockMarkConnectionError).toHaveBeenCalledWith({
       userId: "user-id",
       code: "google_health_daily_metrics_save_failed",
-      message: "Google Health 日次メトリクスの保存に失敗しました: duplicate key",
+      message: "Google Health 日次メトリクスの保存に失敗しました。",
     });
     expect(body).toEqual({
-      error: "Google Health 日次メトリクスの保存に失敗しました: duplicate key",
+      error: "Google Health 日次メトリクスの保存に失敗しました。",
       status: "error",
       code: "google_health_daily_metrics_save_failed",
+      saved: { weightDates: [], metricDates: [] },
     });
     expect(mockSaveGoogleHealthWeightMetrics).toHaveBeenCalled();
     expect(mockMarkConnectionSynced).not.toHaveBeenCalled();
     expect(mockRevalidate).not.toHaveBeenCalled();
+  });
+
+  it.each(["metrics", "timestamp"])("体重確定後に %s で中断した場合も保存済みの日付だけ返し、再検証する", async (stage) => {
+    mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
+    mockResolveStoredAccessToken.mockResolvedValue({ ok: true, accessToken: "stored-google-token" });
+    mockCreateClient.mockResolvedValue({});
+    mockFetchGoogleHealthDailyMetrics.mockResolvedValue({
+      sourceResults: [], stepsResult: { ok: true, source: "reconcile", attempts: [] },
+      weightResult: makeWeightResult(), weightMetrics: { metrics: [], skipped: [] }, dailyMetrics: [],
+    });
+    mockSaveGoogleHealthWeightMetrics.mockResolvedValue(makeWeightSaveResult({
+      createdDates: ["2026-06-03"], updatedDates: ["2026-06-02"], syncedCount: 2,
+    }));
+    const complete = { ok: true, savedCount: 1, skippedCount: 0, savedDates: ["2026-06-02"], skippedDates: [] };
+    mockSaveGoogleHealthDailyMetrics.mockResolvedValue(complete);
+    if (stage === "metrics") mockSaveGoogleHealthDailyMetrics.mockRejectedValueOnce(new Error("private detail"));
+    else mockMarkConnectionSynced.mockRejectedValueOnce(new Error("private detail"));
+    const sync = () => POST(makeRequest({ start: "2026-06-02", end: "2026-06-03" }));
+    const partial = await sync();
+    const body = await partial.json();
+    expect(partial.status).toBe(500);
+    expect(body.saved).toEqual({
+      weightDates: ["2026-06-02", "2026-06-03"], metricDates: stage === "metrics" ? [] : ["2026-06-02"],
+    });
+    expect(JSON.stringify(body)).not.toContain("private detail");
+    expect(mockRevalidate).toHaveBeenCalledTimes(1);
+    const retry = await sync();
+    expect(retry.status).toBe(200);
+    expect(mockRevalidate).toHaveBeenCalledTimes(2);
   });
 
   it("last_sync_at の更新に失敗した場合は sanitized 500 を返す", async () => {
@@ -834,6 +865,7 @@ describe("POST /api/google-health/daily-metrics", () => {
       error: "Google Health sync timestamp update failed.",
       status: "error",
       code: "google_health_sync_timestamp_update_failed",
+      saved: { weightDates: [], metricDates: [] },
     });
     expect(JSON.stringify(body)).not.toContain("supabase_service_role_env_missing");
     expect(mockRevalidate).not.toHaveBeenCalled();

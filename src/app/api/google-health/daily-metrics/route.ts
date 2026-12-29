@@ -293,82 +293,42 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // 体重・日次指標・同期日時は別々に確定する。成功を確認した日付だけを返す。
+  const saved = { weightDates: [] as string[], metricDates: [] as string[] };
+  const syncFailure = async (code: string, message: string) => {
+    if (saved.weightDates.length || saved.metricDates.length) revalidateAfterDailyLogMutation();
+    await markConnectionErrorSafely({ userId: user.id, code, message });
+    logGoogleHealthSync("error", code, { code });
+    return NextResponse.json({ error: message, status: "error", code, saved }, { status: 500 });
+  };
+
   const supabase = await createClient();
   const weightSaveResult = await saveGoogleHealthWeightMetrics(supabase, {
     userId: user.id,
     metrics: dailyResult.weightMetrics.metrics,
     skipped: dailyResult.weightMetrics.skipped,
-  });
+  }).catch(() => ({ ok: false as const }));
 
   if (!weightSaveResult.ok) {
-    const code = "google_health_weight_save_failed";
-
-    await markConnectionErrorSafely({
-      userId: user.id,
-      code,
-      message: weightSaveResult.message,
-    });
-    logGoogleHealthSync("error", "weight_save_failed", {
-      code,
-      range: rangeResult.range,
-    });
-
-    return NextResponse.json({
-      error: weightSaveResult.message,
-      status: "error",
-      code,
-    }, { status: 500 });
+    return syncFailure("google_health_weight_save_failed", "Google Health 体重ログの保存に失敗しました。");
   }
+  saved.weightDates = [...weightSaveResult.createdDates, ...weightSaveResult.updatedDates].sort();
 
   const saveResult = await saveGoogleHealthDailyMetrics(supabase, {
     userId: user.id,
     metrics: dailyResult.dailyMetrics,
     stepsSource: dailyResult.stepsResult.source,
-  });
+  }).catch(() => ({ ok: false as const }));
 
   if (!saveResult.ok) {
-    const code = "google_health_daily_metrics_save_failed";
-
-    await markConnectionErrorSafely({
-      userId: user.id,
-      code,
-      message: saveResult.message,
-    });
-    logGoogleHealthSync("error", "daily_metrics_save_failed", {
-      code,
-      range: rangeResult.range,
-    });
-
-    return NextResponse.json({
-      error: saveResult.message,
-      status: "error",
-      code,
-    }, { status: 500 });
+    return syncFailure("google_health_daily_metrics_save_failed", "Google Health 日次メトリクスの保存に失敗しました。");
   }
+  saved.metricDates = saveResult.savedDates;
 
   try {
     await markGoogleHealthConnectionSynced({ userId: user.id });
   } catch {
-    const code = "google_health_sync_timestamp_update_failed";
-
-    await markConnectionErrorSafely({
-      userId: user.id,
-      code,
-      message: "Google Health sync timestamp update failed.",
-    });
-    logGoogleHealthSync("error", "sync_timestamp_update_failed", {
-      code,
-      range: rangeResult.range,
-    });
-
-    return NextResponse.json(
-      {
-        error: "Google Health sync timestamp update failed.",
-        status: "error",
-        code,
-      },
-      { status: 500 },
-    );
+    return syncFailure("google_health_sync_timestamp_update_failed", "Google Health sync timestamp update failed.");
   }
 
   if (saveResult.savedCount > 0 || weightSaveResult.syncedCount > 0) {
