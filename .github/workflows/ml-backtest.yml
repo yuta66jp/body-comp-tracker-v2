@@ -12,13 +12,13 @@ on:
     inputs:
       horizons:
         description: |
-          評価ホライズン (カンマ区切り)。
+          評価ホライズン (重複のない正の整数をカンマ区切りで指定)。
           デフォルト運用: 7,14,30
           D+60/D+90 を試す場合: 7,14,30,60,90
         type: string
         default: '7,14,30'
       enable_manual_event_period:
-        description: '手動イベント期間を除外対象に追加する (true にすると start_date / end_date が有効になる)'
+        description: '手動イベント期間を除外する (有効時は開始・終了日が必須、無効時は日付とメモを空欄にする)'
         type: boolean
         default: false
         required: true
@@ -31,11 +31,11 @@ on:
         type: string
         default: ''
       recovery_days:
-        description: 'イベント日後の回復期間 (日数, デフォルト 2) — cheat/travel フラグにも適用される'
+        description: 'イベント日後の回復期間 (0 以上の整数、デフォルト 2) — cheat/travel フラグにも適用される'
         type: string
         default: '2'
       reason:
-        description: 'イベント内容メモ (例: 遠征 / 海外旅行 / チートウィーク) — スペースはアンダースコア推奨'
+        description: '手動イベント期間のメモ (任意、空白を含む1行)'
         type: string
         default: ''
 
@@ -55,62 +55,36 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Prepare backtest arguments
+        run: python ml-pipeline/prepare_backtest_args.py
+
       - name: Install PyTorch CPU
         run: python -m pip install --no-cache-dir -r ml-pipeline/requirements-torch.txt
 
       - name: Install dependencies
         run: python -m pip install --no-cache-dir -r ml-pipeline/requirements-actions.txt
 
-      # workflow_dispatch 時のみ追加 CLI 引数を組み立てる。
-      # schedule 実行時は github.event_name == "schedule" のため EXTRA_ARGS は空になり、
-      # 通常の週次実行と全く同じ挙動を維持する。
-      - name: Build extra backtest args (workflow_dispatch only)
-        id: build_args
-        shell: bash
-        run: |
-          EXTRA_ARGS=""
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            # horizons: カンマ区切りをスペース区切りに変換して --horizons に渡す
-            # schedule 実行は このブロックに入らないため Python デフォルト (7,14,30) を使用する
-            HORIZONS_RAW="${{ inputs.horizons }}"
-            HORIZONS_ARGS=$(echo "${HORIZONS_RAW:-7,14,30}" | tr ',' ' ')
-            EXTRA_ARGS="--horizons $HORIZONS_ARGS"
-
-            # recovery_days: デフォルト (2) 以外が指定された場合のみ追加
-            RECOVERY="${{ inputs.recovery_days }}"
-            if [[ -n "$RECOVERY" && "$RECOVERY" != "2" ]]; then
-              EXTRA_ARGS="$EXTRA_ARGS --recovery-days $RECOVERY"
-            fi
-
-            # manual event period: enable フラグが true かつ開始・終了日が指定された場合のみ追加
-            if [[ "${{ inputs.enable_manual_event_period }}" == "true" ]]; then
-              START="${{ inputs.start_date }}"
-              END="${{ inputs.end_date }}"
-              # スペースをアンダースコアに変換してシェル展開を安全にする
-              REASON=$(echo "${{ inputs.reason }}" | tr ' ' '_')
-              if [[ -n "$START" && -n "$END" ]]; then
-                if [[ -n "$REASON" ]]; then
-                  EXTRA_ARGS="$EXTRA_ARGS --event-periods ${START}:${END}:${REASON}"
-                else
-                  EXTRA_ARGS="$EXTRA_ARGS --event-periods ${START}:${END}"
-                fi
-              else
-                echo "::warning::enable_manual_event_period=true ですが start_date または end_date が未指定です。manual event period は追加されません。"
-              fi
-            fi
-          fi
-          echo "extra_args=$EXTRA_ARGS" >> "$GITHUB_OUTPUT"
-          echo "Backtest extra_args: '$EXTRA_ARGS'"
-
       - name: Run forecast backtest (daily)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: python ml-pipeline/backtest.py ${{ steps.build_args.outputs.extra_args }}
+        shell: bash
+        run: |
+          args=()
+          while IFS= read -r -d '' arg; do
+            args+=("$arg")
+          done < "$RUNNER_TEMP/backtest-args"
+          python ml-pipeline/backtest.py "${args[@]}"
         continue-on-error: true
 
       - name: Run forecast backtest (sma7)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: python ml-pipeline/backtest.py --series-type sma7 ${{ steps.build_args.outputs.extra_args }}
+        shell: bash
+        run: |
+          args=()
+          while IFS= read -r -d '' arg; do
+            args+=("$arg")
+          done < "$RUNNER_TEMP/backtest-args"
+          python ml-pipeline/backtest.py --series-type sma7 "${args[@]}"
