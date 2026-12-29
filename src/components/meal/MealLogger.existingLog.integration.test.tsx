@@ -1,0 +1,135 @@
+/** @jest-environment jsdom */
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MealLogger } from "./MealLogger";
+import { saveDailyLog } from "@/app/actions/saveDailyLog";
+import { toJstDateStr } from "@/lib/utils/date";
+import type { DailyLog } from "@/lib/supabase/types";
+
+jest.mock("@/app/actions/saveDailyLog", () => ({ saveDailyLog: jest.fn() }));
+jest.mock("@/lib/hooks/useFoodList", () => ({
+  useFoodList: () => ({ data: [{ name: "テスト食品", calories: 342, protein: 12, fat: 6, carbs: 60 }], isLoading: false }),
+}));
+jest.mock("@/lib/hooks/useMenuList", () => ({ useMenuList: () => ({ data: [], isLoading: false }) }));
+jest.mock("@/lib/hooks/useRecipeList", () => ({ useRecipeList: () => ({ data: [], isLoading: false }) }));
+jest.mock("@/lib/hooks/useDailyLogs", () => ({
+  useDailyLogs: () => mockList,
+  useDailyLogByDate: (date: string, enabled: boolean) => mockByDate(date, enabled),
+}));
+
+const existing = {
+  log_date: toJstDateStr(), weight: 70, calories: 2200, protein: 150, fat: 60, carbs: 265,
+  note: "元のメモ", is_cheat_day: true, had_bowel_movement: true, training_type: "quads", work_mode: "office",
+};
+const mockList = { data: undefined as Partial<DailyLog>[] | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
+const mockDay = { data: undefined as Partial<DailyLog> | null | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
+const mockByDate = jest.fn((_date: string, _enabled: boolean) => mockDay);
+const button = (name: string) => screen.getByRole("button", { name });
+const edit = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockList.data = mockDay.data = undefined;
+  mockList.error = mockDay.error = undefined;
+  (saveDailyLog as jest.Mock).mockResolvedValue({ ok: true });
+});
+
+it("一覧の応答を待つ間のメモとカートを残し、既存の体重と置換前後の栄養を確認して保存する", async () => {
+  const view = render(<MealLogger sidebar />);
+  edit("メモ", "入力中");
+  fireEvent.click(button("食品を追加"));
+  fireEvent.click(button("テスト食品を追加"));
+  expect(screen.queryByText("新規入力")).not.toBeInTheDocument();
+  expect(screen.getByText(/記録を確認中/)).toBeVisible();
+  expect(button("保存")).toBeDisabled();
+  fireEvent.click(button("保存"));
+  expect(saveDailyLog).not.toHaveBeenCalled();
+
+  mockList.data = [existing];
+  view.rerender(<MealLogger sidebar />);
+  expect(screen.getByText(/既存ログあり/)).toBeVisible();
+  expect(screen.getByLabelText("メモ")).toHaveValue("入力中");
+  expect(screen.getByLabelText("体重 (kg)")).toHaveValue(70);
+  expect(screen.getByText(/保存済み.*2,200 kcal/)).toHaveTextContent("P 150g / F 60g / C 265g");
+  expect(screen.getByText(/保存後.*342 kcal/)).toHaveTextContent("P 12g / F 6g / C 60g");
+  fireEvent.click(button("食事を置き換えて保存"));
+  await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({
+    weight: undefined, note: "入力中", calories: 342, protein: 12, fat: 6, carbs: 60,
+  })));
+});
+
+it.each(["一覧", "日付指定"])("%s取得に失敗したら保存を止め、再取得後は未編集の欄だけ補う", (source) => {
+  if (source === "日付指定") mockList.data = [];
+  const request = source === "一覧" ? mockList : mockDay;
+  request.error = new Error("offline");
+  const view = render(<MealLogger sidebar />);
+  edit("体重 (kg)", "69.5");
+  fireEvent.click(button("旅行"));
+  fireEvent.click(button("なし"));
+  fireEvent.click(button("胸"));
+  expect(screen.getByRole("alert")).toHaveTextContent("記録を取得できませんでした");
+  expect(button("保存")).toBeDisabled();
+  fireEvent.click(button("再取得"));
+  expect(request.mutate).toHaveBeenCalledTimes(1);
+  expect(saveDailyLog).not.toHaveBeenCalled();
+
+  request.error = undefined;
+  if (source === "一覧") mockList.data = [existing];
+  else mockDay.data = existing;
+  view.rerender(<MealLogger sidebar />);
+  expect(screen.getByLabelText("体重 (kg)")).toHaveValue(69.5);
+  expect(screen.getByLabelText("メモ")).toHaveValue("元のメモ");
+  for (const name of ["旅行", "チートデイ", "なし", "胸", "出社"]) {
+    expect(button(name)).toHaveAttribute("aria-pressed", "true");
+  }
+  expect(button("保存")).toBeEnabled();
+});
+
+it("一覧外の日付の応答前に変更した欄を守り、別日の応答や空の日付では保存させない", () => {
+  mockList.data = [existing];
+  const view = render(<MealLogger sidebar />);
+  fireEvent.click(button("チートデイ"));
+  expect(button("チートデイ")).toHaveAttribute("aria-pressed", "false");
+  edit("日付", "2020-01-02");
+  expect(mockByDate).toHaveBeenLastCalledWith("2020-01-02", true);
+  edit("メモ", "過去の入力");
+  expect(button("保存")).toBeDisabled();
+  mockDay.data = { ...existing, log_date: "2020-01-02", weight: 64 };
+  view.rerender(<MealLogger sidebar />);
+  expect(screen.getByLabelText("メモ")).toHaveValue("過去の入力");
+  expect(screen.getByLabelText("体重 (kg)")).toHaveValue(64);
+  expect(button("保存")).toBeEnabled();
+
+  edit("日付", "2020-01-01");
+  expect(screen.getByLabelText("メモ")).toHaveValue("");
+  expect(screen.getByLabelText("体重 (kg)")).toHaveValue(null);
+  edit("メモ", "新しい日");
+  expect(button("保存")).toBeDisabled();
+  mockDay.data = null;
+  view.rerender(<MealLogger sidebar />);
+  expect(screen.getByText("新規入力")).toBeVisible();
+  expect(button("保存")).toBeEnabled();
+  fireEvent.click(button("日付をクリア"));
+  edit("メモ", "日付未設定");
+  expect(button("保存")).toBeDisabled();
+});
+
+it("カートの栄養4項目がすべて0になる場合は、未記録への変更を明示する", () => {
+  mockList.data = [existing];
+  render(<MealLogger sidebar />);
+  fireEvent.click(button("食品を追加"));
+  fireEvent.click(button("テスト食品を追加"));
+  const grams = screen.getByDisplayValue("100");
+  fireEvent.change(grams, { target: { value: "0" } });
+  fireEvent.blur(grams);
+  expect(screen.getByText(/保存後.*未記録/)).toBeVisible();
+  expect(button("食事を消去して保存")).toBeEnabled();
+});
+
+it("未登録と確定した日は通常の保存ができる", async () => {
+  mockList.data = [];
+  mockDay.data = null;
+  render(<MealLogger sidebar />);
+  edit("体重 (kg)", "68");
+  fireEvent.click(button("保存"));
+  await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ weight: 68 })));
+});
