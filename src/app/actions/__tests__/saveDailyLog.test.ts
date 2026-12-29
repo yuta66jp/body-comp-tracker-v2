@@ -43,7 +43,7 @@ type RpcCapture = {
  *
  * @param rpcError - RPC が返すエラー（省略時は null = 成功）
  */
-function makeRpcMock(rpcError?: { message: string }): RpcCapture {
+function makeRpcMock(rpcError?: { message: string }, status = 200): RpcCapture {
   const capture: RpcCapture = { calls: [] };
 
   const mockClient: Record<string, unknown> = {
@@ -53,7 +53,7 @@ function makeRpcMock(rpcError?: { message: string }): RpcCapture {
         capture.p_log_date = args.p_log_date;
         capture.p_fields   = args.p_fields;
         capture.calls.push({ name, p_log_date: args.p_log_date, p_fields: args.p_fields });
-        return Promise.resolve({ error: rpcError ?? null });
+        return Promise.resolve({ error: rpcError ?? null, status });
       }
     ),
   };
@@ -405,6 +405,18 @@ describe("saveDailyLog — atomic upsert (RPC 呼び出し検証)", () => {
     if (!result.ok) {
       expect(result.message).toBe("保存するデータがありません");
     }
+  });
+
+  it.each([401, 403])("RPC の認証失敗（status %i）は再ログインを促す", async status => {
+    makeRpcMock({ message: "unauthorized" }, status);
+    const result = await saveDailyLog({ log_date: "2026-03-13", weight: 70.5 });
+    expect(result).toMatchObject({ ok: false, reason: "auth_required" });
+  });
+
+  it.each([0, 504])("RPC の通信失敗（status %i）は保存結果不明を伝える", async status => {
+    makeRpcMock({ message: "fetch failed" }, status);
+    const result = await saveDailyLog({ log_date: "2026-03-13", weight: 70.5 });
+    expect(result).toMatchObject({ ok: false, reason: "unknown" });
   });
 
   test("RPC がエラーを返す → ok: false", async () => {

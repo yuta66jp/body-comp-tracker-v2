@@ -27,12 +27,13 @@ export function ImportSection() {
   const fileRef = useRef<HTMLInputElement>(null);
   // 同名のファイルを選び直した場合も、以前の読み込み・照合結果を破棄する。
   const selectionRef = useRef(0);
+  const importingRef = useRef(false);
   const [parsed, setParsed] = useState<ParseResult | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [result, setResult] = useState<"success" | "error" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [importCount, setImportCount] = useState<{ saved: number; skipped: number } | null>(null);
+  const [importCount, setImportCount] = useState<{ saved: number; skipped: number; unknown: number; remaining: number } | null>(null);
 
   // 事前集計 (preflight)
   const [preflight, setPreflight] = useState<(ImportPreflightSummary & { selection: number; clearedFields: string[] }) | null>(null);
@@ -44,7 +45,7 @@ export function ImportSection() {
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || importingRef.current) return;
     const selection = ++selectionRef.current;
     setFileName(file.name);
     setParsed(null);
@@ -125,6 +126,7 @@ export function ImportSection() {
   }
 
   function reset() {
+    if (importingRef.current) return;
     selectionRef.current++;
     setParsed(null);
     setFileName(null);
@@ -140,39 +142,56 @@ export function ImportSection() {
   }
 
   async function handleImport() {
-    if (!parsed || !parsed.rows.length || !confirming || preflightLoading || preflight?.selection !== selectionRef.current) return;
+    if (importingRef.current || !parsed || !parsed.rows.length || !confirming ||
+        preflightLoading || preflight?.selection !== selectionRef.current) return;
+    importingRef.current = true;
     setConfirming(false);
     const total = parsed.rows.length;
     setProgress({ done: 0, total });
-    setResult(null);
-    setErrorMsg(null);
-    setImportCount(null);
+    let saved = 0;
+    let skipped = 0;
+    let unknown = 0;
+    let failure = "";
+    let refreshError = "";
 
-    try {
-      let totalSaved = 0;
-      let totalSkipped = 0;
-      for (let i = 0; i < total; i += BATCH_SIZE) {
-        const batch = parsed.rows.slice(i, i + BATCH_SIZE);
+    for (let i = 0; i < total; i += BATCH_SIZE) {
+      const batch = parsed.rows.slice(i, i + BATCH_SIZE);
+      try {
         const res = await importDailyLogs(batch);
-        if (!res.ok) throw new Error(res.message);
-        totalSaved += res.count;
-        totalSkipped += res.skipped;
-        setProgress({ done: Math.min(i + BATCH_SIZE, total), total });
+        saved += res.count;
+        skipped += res.skipped;
+        if (!res.ok) {
+          unknown = res.unknown;
+          failure = res.message;
+          break;
+        }
+        setProgress({ done: i + batch.length, total });
+      } catch {
+        // サーバーから結果を受け取れなかったバッチは、全行が保存済みの可能性もある。
+        unknown = batch.length;
+        failure = "通信が途切れたため、取り込みを停止しました。";
+        break;
       }
-      // 全バッチ完了後に 1 回だけ revalidate する
-      if (totalSaved > 0) {
-        const refresh = await revalidateAfterImport();
-        if (!refresh.ok) setErrorMsg(refresh.message);
-      }
-      setImportCount({ saved: totalSaved, skipped: totalSkipped });
-      setResult("success");
-    } catch (e) {
-      setResult("error");
-      setErrorMsg(e instanceof Error ? e.message : "不明なエラー");
     }
+
+    if (saved > 0 || unknown > 0) {
+      try {
+        const refresh = await revalidateAfterImport();
+        if (!refresh.ok) refreshError = refresh.message;
+      } catch {
+        refreshError = "ページを再読み込みしてください。";
+      }
+    }
+    setImportCount({ saved, skipped, unknown, remaining: total - saved - skipped - unknown });
+    setErrorMsg(failure
+      ? failure + (refreshError ? " 表示を更新できませんでした。" + refreshError : "")
+      : refreshError || null);
+    setResult(failure ? "error" : "success");
+    setProgress(null);
+    importingRef.current = false;
   }
 
-  const isImporting = !!progress && progress.done < progress.total;
+  const isImporting = progress !== null;
 
   return (
     <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
@@ -196,7 +215,7 @@ export function ImportSection() {
               <FileText size={16} className="flex-shrink-0 text-slate-400 dark:text-slate-500" />
               <span className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">{fileName}</span>
             </div>
-            <button onClick={reset} className="ml-3 flex-shrink-0 text-slate-300 hover:text-slate-500 dark:text-slate-600 dark:hover:text-slate-400">
+            <button aria-label="ファイル選択を解除" disabled={isImporting} onClick={reset} className="ml-3 disabled:opacity-40 flex-shrink-0 text-slate-300 hover:text-slate-500 dark:text-slate-600 dark:hover:text-slate-400">
               <X size={16} />
             </button>
           </div>
@@ -342,6 +361,7 @@ export function ImportSection() {
                   )}
                 </div>
               </div>
+              <p className="mt-2 text-xs">実行後は中止できません。完了までこの画面を開いたままにしてください。</p>
               <div className="mt-3 flex justify-end gap-2">
                 <button
                   onClick={() => setConfirming(false)}
@@ -400,21 +420,28 @@ export function ImportSection() {
             </div>
           )}
           {result === "error" && (
-            <div className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-100 px-4 py-3 text-sm text-rose-700 dark:bg-rose-900/20 dark:border-rose-700/50 dark:text-rose-400">
+            <div role="alert" className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-100 px-4 py-3 text-sm text-rose-700 dark:bg-rose-900/20 dark:border-rose-700/50 dark:text-rose-400">
               <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
               <div>
-                <p className="font-medium">インポートに失敗しました</p>
+                <p className="font-medium">{importCount ? "インポートを途中で停止しました" : "インポートに失敗しました"}</p>
                 {errorMsg && <p className="mt-0.5 text-xs">{errorMsg}</p>}
+                {importCount && (
+                  <>
+                    <p className="mt-1">保存済み {importCount.saved} 件、スキップ {importCount.skipped} 件、未処理 {importCount.remaining} 件、結果不明 {importCount.unknown} 件</p>
+                    <p className="mt-1 text-xs">保存済みの行は取り消されません。記録を確認してから、必要な行だけを選び直してください。</p>
+                  </>
+                )}
               </div>
             </div>
           )}
 
           {/* ボタンエリア */}
-          {parsed.rows.length > 0 && result !== "success" && !confirming && (
+          {parsed.rows.length > 0 && !importCount && !confirming && (
             <div className="flex justify-end gap-3">
               <button
                 onClick={reset}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-500 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800"
+                disabled={isImporting}
+                className="disabled:opacity-40 rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-500 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800"
               >
                 キャンセル
               </button>
@@ -431,7 +458,7 @@ export function ImportSection() {
               </button>
             </div>
           )}
-          {result === "success" && (
+          {importCount && (
             <div className="flex justify-end">
               <button onClick={reset} className="rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-500 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800">
                 別のファイルを読み込む
