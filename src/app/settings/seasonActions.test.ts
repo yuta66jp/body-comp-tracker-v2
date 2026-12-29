@@ -23,7 +23,6 @@ const mockRequireCurrentUser = requireCurrentUser as jest.MockedFunction<typeof 
 const mockRpc = jest.fn();
 const mockSeasonMaybeSingle = jest.fn();
 const mockLogOrder = jest.fn();
-const mockStartLogMaybeSingle = jest.fn();
 const mockPlanStartLogMaybeSingle = jest.fn();
 const mockFrom = jest.fn((table: string) => {
   if (table === "seasons") {
@@ -37,13 +36,6 @@ const mockFrom = jest.fn((table: string) => {
     select: () => ({
       eq: () => ({ maybeSingle: mockPlanStartLogMaybeSingle }),
       gte: () => ({ lte: () => ({ order: () => ({ range: mockLogOrder }) }) }),
-      lte: () => ({
-        not: () => ({
-          order: () => ({
-            limit: () => ({ maybeSingle: mockStartLogMaybeSingle }),
-          }),
-        }),
-      }),
     }),
   };
 });
@@ -73,10 +65,6 @@ describe("season lifecycle actions", () => {
     mockLogOrder.mockResolvedValue({
       count: 1,
       data: [{ log_date: "2026-04-01", weight: 74 }],
-      error: null,
-    });
-    mockStartLogMaybeSingle.mockResolvedValue({
-      data: { weight: 75 },
       error: null,
     });
     mockPlanStartLogMaybeSingle.mockResolvedValue({
@@ -145,6 +133,18 @@ describe("season lifecycle actions", () => {
       ok: false,
       error: "開始日時点の体重記録がありません。先に体重を記録してください。",
     });
+  });
+
+  it("Bulkは開始日当日の体重がなければ切り替えない", async () => {
+    mockPlanStartLogMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    const result = await startOrSwitchSeason({
+      expectedActiveSeasonId: null, expectedActiveSeasonUpdatedAt: null,
+      name: "2026_Bulk", phase: "Bulk", startDate: "2026-04-01",
+      targetDate: "2026-08-31", targetWeight: "76",
+    });
+
+    expect(result).toMatchObject({ ok: false, reason: "validation", error: expect.stringContaining("体重を記録") });
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 
   it("Bulk開始時に月+1kg上限を超える目標はRPC前に拒否する", async () => {

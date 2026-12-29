@@ -124,6 +124,9 @@ export async function saveDailyLog(
     if (status === 0 || status >= 500) {
       return { ok: false, reason: "unknown", message: "保存結果を確認できませんでした。" };
     }
+    if (saveError.message === "season_plan_start_log_required") {
+      return { ok: false, message: "増量計画開始日の体重は空にできません。先に設定で開始日を変更してください。" };
+    }
     if (saveError.message === "new_log_requires_weight") {
       return { ok: false, message: "新しい日付を作成するには体重の入力が必要です" };
     }

@@ -419,6 +419,12 @@ describe("saveDailyLog — atomic upsert (RPC 呼び出し検証)", () => {
     expect(result).toMatchObject({ ok: false, reason: "unknown" });
   });
 
+  test("増量計画の起点の体重を空にした場合は開始日変更を案内する", async () => {
+    makeRpcMock({ message: "season_plan_start_log_required" }, 400);
+    const result = await saveDailyLog({ log_date: "2026-03-13", weight: null });
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining("増量計画開始日") });
+  });
+
   test("RPC がエラーを返す → ok: false", async () => {
     makeRpcMock({ message: "DB error" });
     const result = await saveDailyLog({ log_date: "2026-03-13", weight: 70.5 });

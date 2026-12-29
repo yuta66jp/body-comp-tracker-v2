@@ -53,12 +53,12 @@ export function SeasonPlanStartEditor({ season, weightLogs, today, busy, onSave,
         overrides: preview.retainedOverrides,
       })
     : [];
-  const canSave = planStartDate !== initialDate && preview !== null && violations.length === 0;
+  const canSave = preview !== null && violations.length === 0;
 
   return (
     <div className="mt-4">
       <p className="text-xs text-slate-500 dark:text-slate-400">
-        シーズン開始後の体重調整期間を除外し、選択日の記録体重からBulk評価を開始します。
+        シーズン開始後の体重調整期間を除外し、選択日の記録体重からBulk評価を開始します。同じ開始日を選んだままでも基準体重を再確認できます。
       </p>
       {!confirming ? (
         <>
