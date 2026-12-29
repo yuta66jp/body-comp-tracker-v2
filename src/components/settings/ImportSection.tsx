@@ -25,6 +25,8 @@ function previewValue(value: number | string | null | undefined) {
 
 export function ImportSection() {
   const fileRef = useRef<HTMLInputElement>(null);
+  // 同名のファイルを選び直した場合も、以前の読み込み・照合結果を破棄する。
+  const selectionRef = useRef(0);
   const [parsed, setParsed] = useState<ParseResult | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -33,7 +35,7 @@ export function ImportSection() {
   const [importCount, setImportCount] = useState<{ saved: number; skipped: number } | null>(null);
 
   // 事前集計 (preflight)
-  const [preflight, setPreflight] = useState<(ImportPreflightSummary & { clearedFields: string[] }) | null>(null);
+  const [preflight, setPreflight] = useState<(ImportPreflightSummary & { selection: number; clearedFields: string[] }) | null>(null);
   const [preflightLoading, setPreflightLoading] = useState(false);
   // 同一 CSV 内の同日重複行数（log_date 単位で重複排除した際に除去された行数）
   const [csvDuplicateCount, setCsvDuplicateCount] = useState(0);
@@ -43,7 +45,10 @@ export function ImportSection() {
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const selection = ++selectionRef.current;
     setFileName(file.name);
+    setParsed(null);
+    setPreflightLoading(false);
     setResult(null);
     setErrorMsg(null);
     setProgress(null);
@@ -53,7 +58,12 @@ export function ImportSection() {
     setCsvDuplicateCount(0);
 
     const reader = new FileReader();
+    reader.onerror = () => {
+      if (selection !== selectionRef.current) return;
+      setParsed({ rows: [], errors: ["ファイルを読み込めませんでした。選び直してください。"] });
+    };
     reader.onload = (ev) => {
+      if (selection !== selectionRef.current) return;
       const text = ev.target?.result as string;
       const parseResult = parseCSV(text);
       // 同一 CSV 内に同じ log_date が複数行ある場合、最後の行を採用して重複排除する。
@@ -63,7 +73,7 @@ export function ImportSection() {
       const deduped_result: ParseResult = { rows: deduped, errors: parseResult.errors };
       setParsed(deduped_result);
       if (deduped.length > 0) {
-        void runPreflight(deduped, deduped_result.errors.length);
+        void runPreflight(selection, deduped, deduped_result.errors.length);
       }
     };
     reader.readAsText(file, "utf-8");
@@ -78,6 +88,7 @@ export function ImportSection() {
    * CSV 件数に対して最小限の既存データだけを見る方式。
    */
   async function runPreflight(
+    selection: number,
     rows: ParsedRow[],
     errorCount: number
   ): Promise<void> {
@@ -92,6 +103,7 @@ export function ImportSection() {
         end: maxDate,
       });
       const data = await fetchClientData<Array<{ log_date: string }>>(`/api/client-data?${params}`);
+      if (selection !== selectionRef.current) return;
       const existingDates = new Set(
         (data as { log_date: string }[]).map((r) => r.log_date)
       );
@@ -99,19 +111,21 @@ export function ImportSection() {
       const clearedFields = (Object.keys(fieldLabels) as (keyof typeof fieldLabels)[])
         .filter(key => updates.some(row => row[key] === null || (key.startsWith("is_") && row[key] === false)))
         .map(key => fieldLabels[key]);
-      setPreflight({ ...computeImportPreflight(rows, errorCount, existingDates), clearedFields });
+      setPreflight({ ...computeImportPreflight(rows, errorCount, existingDates), selection, clearedFields });
     } catch (error) {
+      if (selection !== selectionRef.current) return;
       setErrorMsg(
         "既存データの取得に失敗しました: " +
         (error instanceof Error ? error.message : "unknown error")
       );
       setResult("error");
     } finally {
-      setPreflightLoading(false);
+      if (selection === selectionRef.current) setPreflightLoading(false);
     }
   }
 
   function reset() {
+    selectionRef.current++;
     setParsed(null);
     setFileName(null);
     setResult(null);
@@ -126,7 +140,7 @@ export function ImportSection() {
   }
 
   async function handleImport() {
-    if (!parsed || parsed.rows.length === 0) return;
+    if (!parsed || !parsed.rows.length || !confirming || preflightLoading || preflight?.selection !== selectionRef.current) return;
     setConfirming(false);
     const total = parsed.rows.length;
     setProgress({ done: 0, total });
