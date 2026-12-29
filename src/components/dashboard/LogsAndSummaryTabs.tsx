@@ -18,7 +18,6 @@ interface LogsAndSummaryTabsProps {
   googleHealthMetrics?: GoogleHealthDailyMetricForDisplay[];
   monthStats: MonthStats[];
   seasonMap?: Map<string, string>;
-  currentSeason?: string | null;
   /** 月次計画 vs 実績の比較行 (buildMonthlyGoalComparisonRows の結果) */
   monthlyGoalSummaryRows?: MonthlyGoalComparisonRow[];
   /** 月別行動・生活集計 (calcMonthlyBehaviorStats の結果) */
@@ -33,7 +32,7 @@ const TAB_LABELS: Record<Tab, string> = {
   monthly:  "月別",
 };
 
-export function LogsAndSummaryTabs({ logs, googleHealthMetrics = [], monthStats, seasonMap, currentSeason, monthlyGoalSummaryRows, monthlyBehaviorStats }: LogsAndSummaryTabsProps) {
+export function LogsAndSummaryTabs({ logs, googleHealthMetrics = [], monthStats, seasonMap, monthlyGoalSummaryRows, monthlyBehaviorStats }: LogsAndSummaryTabsProps) {
   const [tab, setTab] = useState<Tab>("logs");
 
   return (
@@ -63,10 +62,10 @@ export function LogsAndSummaryTabs({ logs, googleHealthMetrics = [], monthStats,
           <div role="tabpanel" id="panel-logs" aria-labelledby="tab-logs">
             {/* モバイル: カードリスト。sm+ ではテーブル表示に切り替え */}
             <div className="sm:hidden">
-              <RecentLogsCards logs={logs} googleHealthMetrics={googleHealthMetrics} seasonMap={seasonMap} currentSeason={currentSeason} />
+              <RecentLogsCards logs={logs} googleHealthMetrics={googleHealthMetrics} seasonMap={seasonMap} />
             </div>
             <div className="hidden sm:block">
-              <RecentLogsTable logs={logs} googleHealthMetrics={googleHealthMetrics} embedded seasonMap={seasonMap} currentSeason={currentSeason} />
+              <RecentLogsTable logs={logs} googleHealthMetrics={googleHealthMetrics} embedded seasonMap={seasonMap} />
             </div>
           </div>
         )}

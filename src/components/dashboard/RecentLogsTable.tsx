@@ -17,10 +17,9 @@ interface RecentLogsTableProps {
   googleHealthMetrics?: GoogleHealthDailyMetricForDisplay[];
   embedded?: boolean;
   seasonMap?: Map<string, string>;   // log_date → season name
-  currentSeason?: string | null;
 }
 
-export function RecentLogsTable({ logs, googleHealthMetrics = [], embedded = false, seasonMap, currentSeason }: RecentLogsTableProps) {
+export function RecentLogsTable({ logs, googleHealthMetrics = [], embedded = false, seasonMap }: RecentLogsTableProps) {
   const { sorted, ascending } = buildRecentLogArrays(logs);
   const googleHealthMetricByDate = buildGoogleHealthDailyMetricMap(googleHealthMetrics);
 
@@ -62,7 +61,7 @@ export function RecentLogsTable({ logs, googleHealthMetrics = [], embedded = fal
                   <div className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300">{log.log_date}</div>
                   <div className="mt-0.5 flex flex-wrap gap-1">
                     {(() => {
-                      const season = seasonMap?.get(log.log_date) ?? currentSeason;
+                      const season = seasonMap?.get(log.log_date);
                       return season ? (
                         <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-blue-500 dark:bg-blue-900/30 dark:text-blue-400">
                           {season}
