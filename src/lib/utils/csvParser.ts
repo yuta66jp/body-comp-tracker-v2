@@ -15,26 +15,29 @@
 import { parseStrictNumber } from "./parseNumber";
 import { parseLocalDateStr } from "./date";
 import { isValidTrainingType, isValidWorkMode } from "./trainingType";
+import { normalizeNutritionFields } from "./nutritionRecord";
+import { dailyLogNumberError } from "@/lib/schemas/dailyLogNumbers";
 
+/** ヘッダーにない項目は省略して既存値を保持する。 */
 export interface ParsedRow {
   log_date: string;
-  weight: number | null;
-  calories: number | null;
-  protein: number | null;
-  fat: number | null;
-  carbs: number | null;
-  note: string | null;
-  is_cheat_day: boolean;
-  is_refeed_day: boolean;
-  is_eating_out: boolean;
-  is_travel_day: boolean;
-  is_tanning_day: boolean;
-  is_posing_day: boolean;
+  weight?: number | null;
+  calories?: number | null;
+  protein?: number | null;
+  fat?: number | null;
+  carbs?: number | null;
+  note?: string | null;
+  is_cheat_day?: boolean;
+  is_refeed_day?: boolean;
+  is_eating_out?: boolean;
+  is_travel_day?: boolean;
+  is_tanning_day?: boolean;
+  is_posing_day?: boolean;
   /** null=未記録, true=便通あり, false=便通なし */
-  had_bowel_movement: boolean | null;
-  training_type: string | null;
-  work_mode: string | null;
-  leg_flag: boolean | null;
+  had_bowel_movement?: boolean | null;
+  training_type?: string | null;
+  work_mode?: string | null;
+  leg_flag?: boolean | null;
 }
 
 export interface ParseResult {
@@ -69,12 +72,6 @@ export function normalizeKey(raw: string): keyof ParsedRow | null {
 
 export function parseNum(v: string): number | null {
   return parseStrictNumber(v, { allowNegative: true });
-}
-
-/** "true" / "1" → true, それ以外（空文字含む）→ false */
-function parseBool(v: string): boolean {
-  const s = v.trim().toLowerCase();
-  return s === "true" || s === "1";
 }
 
 type NullableBoolParseResult =
@@ -130,11 +127,13 @@ export function splitCSVLine(line: string): string[] {
 }
 
 /**
- * CSV テキスト全体を走査してセルの二次元配列を返す。
+ * CSV テキスト全体を走査し、空行・セル内改行を含めた開始行番号とセルを返す。
  * クォートフィールド内の改行（multiline）に対応する。
  */
-function tokenizeCSV(text: string): string[][] {
-  const rows: string[][] = [];
+function tokenizeCSV(text: string) {
+  const rows: { line: number; cells: string[] }[] = [];
+  let line = 1;
+  let rowStart = line;
   let row: string[] = [];
   let cell = "";
   let inQuotes = false;
@@ -143,6 +142,7 @@ function tokenizeCSV(text: string): string[][] {
 
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
+    if (ch === "\n") line++;
     if (inQuotes) {
       if (ch === '"') {
         if (i + 1 < s.length && s[i + 1] === '"') {
@@ -163,7 +163,8 @@ function tokenizeCSV(text: string): string[][] {
       } else if (ch === "\n") {
         row.push(cell);
         cell = "";
-        rows.push(row);
+        rows.push({ line: rowStart, cells: row });
+        rowStart = line;
         row = [];
       } else {
         cell += ch;
@@ -173,7 +174,7 @@ function tokenizeCSV(text: string): string[][] {
   // 末尾の残りをフラッシュ（末尾改行なしのファイルに対応）
   row.push(cell);
   if (row.length > 1 || (row.length === 1 && row[0] !== "")) {
-    rows.push(row);
+    rows.push({ line: rowStart, cells: row });
   }
 
   return rows;
@@ -210,11 +211,11 @@ export function parseCSV(text: string): ParseResult {
   // multiline 対応のトークナイザーで全セルを取得
   const allRows = tokenizeCSV(text);
   // 全セルが空文字の行は除外
-  const nonEmpty = allRows.filter((r) => r.some((c) => c.trim() !== ""));
+  const nonEmpty = allRows.filter(({ cells }) => cells.some((c) => c.trim() !== ""));
 
   if (nonEmpty.length < 2) return { rows: [], errors: ["データ行がありません"] };
 
-  const headerCells = nonEmpty[0]!;
+  const headerCells = nonEmpty[0]!.cells;
   const headers = headerCells.map((h) => h.trim());
   const keyMap = headers.map(normalizeKey);
 
@@ -225,17 +226,22 @@ export function parseCSV(text: string): ParseResult {
     };
   }
 
+  const duplicate = keyMap.find((key, i) => key !== null && keyMap.indexOf(key) !== i);
+  if (duplicate) {
+    return { rows: [], errors: [`行 ${nonEmpty[0]!.line}: ${duplicate} の列が重複しています`] };
+  }
+
   const rows: ParsedRow[] = [];
   const errors: string[] = [];
 
-  for (let i = 1; i < nonEmpty.length; i++) {
-    const cells = nonEmpty[i]!;
+  records: for (let i = 1; i < nonEmpty.length; i++) {
+    const { cells, line } = nonEmpty[i]!;
 
     // 列数不足の行はスキップして errors に記録する。
     // 余剰列（cells.length > headers.length）は keyMap の範囲外として自然に無視される。
     if (cells.length < headers.length) {
       errors.push(
-        `行 ${i + 1}: 列数が不足しています（期待 ${headers.length} 列、実際 ${cells.length} 列）— スキップ`
+        `行 ${line}: 列数が不足しています（期待 ${headers.length} 列、実際 ${cells.length} 列）— スキップ`
       );
       continue;
     }
@@ -246,63 +252,65 @@ export function parseCSV(text: string): ParseResult {
     });
 
     const dateStr = raw["log_date"]?.trim() ?? "";
-    if (!dateStr) continue; // 空行扱いでスキップ
 
     // YYYY-MM-DD または YYYY/MM/DD を受け入れる
     // parseLocalDateStr で実在日付まで検証する（"2026-02-30" 等を弾く）
-    const normalized = dateStr.replace(/\//g, "-").slice(0, 10);
+    const normalized = /^\d{4}\/\d{2}\/\d{2}$/.test(dateStr) ? dateStr.replace(/\//g, "-") : dateStr;
     if (parseLocalDateStr(normalized) === null) {
-      errors.push(`行 ${i + 1}: 日付が不正（${dateStr}）— スキップ`);
+      errors.push(`行 ${line}: 日付が不正（${dateStr}）— スキップ`);
+      continue;
+    }
+
+    const row: ParsedRow = { log_date: normalized };
+    for (const key of ["weight", "calories", "protein", "fat", "carbs"] as const) {
+      const value = raw[key];
+      if (value === undefined) continue;
+      const parsed = parseNum(value);
+      if (value !== "" && parsed === null) {
+        errors.push(`行 ${line}: ${key} の数値が不正（${value}）— スキップ`);
+        continue records;
+      }
+      row[key] = parsed;
+    }
+    const numberError = dailyLogNumberError(row);
+    if (numberError) {
+      errors.push(`行 ${line}: ${numberError} — スキップ`);
       continue;
     }
 
     // training_type: 許容値以外はエラーに記録してスキップする（通常保存と同じ扱い）
     const rawTrainingType = raw["training_type"] || null;
     if (rawTrainingType !== null && !isValidTrainingType(rawTrainingType)) {
-      errors.push(`行 ${i + 1}: training_type の値が不正（${rawTrainingType}）— スキップ`);
+      errors.push(`行 ${line}: training_type の値が不正（${rawTrainingType}）— スキップ`);
       continue;
     }
-    const training_type = rawTrainingType;
+    if (raw.training_type !== undefined) row.training_type = rawTrainingType;
 
     // work_mode: 許容値以外はエラーに記録してスキップする（通常保存と同じ扱い）
     const rawWorkMode = raw["work_mode"] || null;
     if (rawWorkMode !== null && !isValidWorkMode(rawWorkMode)) {
-      errors.push(`行 ${i + 1}: work_mode の値が不正（${rawWorkMode}）— スキップ`);
+      errors.push(`行 ${line}: work_mode の値が不正（${rawWorkMode}）— スキップ`);
       continue;
     }
-    const work_mode = rawWorkMode;
+    if (raw.work_mode !== undefined) row.work_mode = rawWorkMode;
+    if (raw.note !== undefined) row.note = raw.note || null;
 
-    const hadBowelMovement = parseBoolNullable(raw["had_bowel_movement"] ?? "");
-    if (!hadBowelMovement.ok) {
-      errors.push(`行 ${i + 1}: had_bowel_movement の値が不正（${hadBowelMovement.raw}）— true/false/1/0/空欄 のいずれかを指定してください — スキップ`);
-      continue;
+    for (const key of [
+      "is_cheat_day", "is_refeed_day", "is_eating_out", "is_travel_day",
+      "is_tanning_day", "is_posing_day", "had_bowel_movement", "leg_flag",
+    ] as const) {
+      const value = raw[key];
+      if (value === undefined) continue;
+      const parsed = parseBoolNullable(value);
+      if (!parsed.ok) {
+        errors.push(`行 ${line}: ${key} の値が不正（${parsed.raw}）— true/false/1/0/空欄 のいずれかを指定してください — スキップ`);
+        continue records;
+      }
+      if (key === "had_bowel_movement" || key === "leg_flag") row[key] = parsed.value;
+      else row[key] = parsed.value ?? false;
     }
 
-    const legFlag = parseBoolNullable(raw["leg_flag"] ?? "");
-    if (!legFlag.ok) {
-      errors.push(`行 ${i + 1}: leg_flag の値が不正（${legFlag.raw}）— true/false/1/0/空欄 のいずれかを指定してください — スキップ`);
-      continue;
-    }
-
-    rows.push({
-      log_date: normalized,
-      weight: parseNum(raw["weight"] ?? ""),
-      calories: parseNum(raw["calories"] ?? ""),
-      protein: parseNum(raw["protein"] ?? ""),
-      fat: parseNum(raw["fat"] ?? ""),
-      carbs: parseNum(raw["carbs"] ?? ""),
-      note: raw["note"] || null,
-      is_cheat_day:   parseBool(raw["is_cheat_day"]   ?? ""),
-      is_refeed_day:  parseBool(raw["is_refeed_day"]  ?? ""),
-      is_eating_out:  parseBool(raw["is_eating_out"]  ?? ""),
-      is_travel_day:  parseBool(raw["is_travel_day"]  ?? ""),
-      is_tanning_day: parseBool(raw["is_tanning_day"] ?? ""),
-      is_posing_day:  parseBool(raw["is_posing_day"]  ?? ""),
-      had_bowel_movement: hadBowelMovement.value,
-      training_type,
-      work_mode,
-      leg_flag: legFlag.value,
-    });
+    rows.push({ ...row, ...normalizeNutritionFields(row) });
   }
 
   return { rows, errors };
