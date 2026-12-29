@@ -28,9 +28,15 @@ describe("Google Health API PoC helpers", () => {
     );
   });
 
-  it("sleep は civil end time フィルタを使う", () => {
+  it("sleep は全取得元の reconcile を現地終了時刻と25件単位で取得する", () => {
     const target = GOOGLE_HEALTH_POC_TARGETS.find((item) => item.key === "sleep")!;
 
+    const url = new URL(buildGoogleHealthDataPointsUrl(target, range, "page+2"));
+    expect(url.pathname).toBe("/v4/users/me/dataTypes/sleep/dataPoints:reconcile");
+    expect(url.searchParams.get("pageSize")).toBe("25");
+    expect(url.searchParams.get("pageToken")).toBe("page+2");
+    expect(url.searchParams.has("dataSourceFamily")).toBe(false);
+    expect(url.searchParams.get("filter")).toBe(buildGoogleHealthFilter(target, range));
     expect(buildGoogleHealthFilter(target, range)).toBe(
       'sleep.interval.civil_end_time >= "2026-05-01" AND sleep.interval.civil_end_time < "2026-06-01"',
     );
