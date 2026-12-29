@@ -1,29 +1,21 @@
 /**
  * smoke.spec.ts — 主要ページ表示確認 (smoke tests)
  *
- * 読み取り専用。Supabase への書き込みは行わない。
- * CI でも安全に実行可能。
+ * 画面操作は読み取り専用。認証済みの確認には一時 Supabase を使用する。
  *
  * ## 確認内容
  * - 未認証時はログイン画面が表示される
- * - ローカルでは E2E_AUTH_EMAIL / E2E_AUTH_PASSWORD がある場合だけ認証済み主要ページを確認する
- * - CI では E2E_REQUIRE_AUTH=true のとき E2E_AUTH_EMAIL / E2E_AUTH_PASSWORD を必須とする
+ * - CI では認証済み主要ページも必須。通常のローカル実行では未認証のみ確認する
  * - 主要ページが HTTP 500 / "Application error" なしにロードできる
  * - NavBar (ナビゲーション) が表示される
  * - NavBar リンクから設定ページへの遷移が動作する
- *
- * ## データ依存
- * DB が空でもテストは通る（graceful degradation を前提とした設計のため）。
  */
 
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { SMOKE_API, SMOKE_FOOD, smokeCredentials } from "./smokeEnv";
 
-const E2E_AUTH_EMAIL = process.env.E2E_AUTH_EMAIL;
-const E2E_AUTH_PASSWORD = process.env.E2E_AUTH_PASSWORD;
-const HAS_AUTH = Boolean(E2E_AUTH_EMAIL && E2E_AUTH_PASSWORD);
-const REQUIRE_AUTH = process.env.E2E_REQUIRE_AUTH === "true";
-const AUTH_ENV_MESSAGE = "認証済み画面の smoke には E2E_AUTH_EMAIL / E2E_AUTH_PASSWORD が必要";
+const credentials = smokeCredentials(process.env);
 
 // ナビゲーションリンク名と URL の対応 (NavBar.tsx の NAV_ITEMS に準拠)
 const MAIN_PAGES = [
@@ -36,15 +28,13 @@ const MAIN_PAGES = [
   { path: "/settings",navLabel: "設定" },
 ] as const;
 
-function requireAuthEnvForSmoke() {
-  if (HAS_AUTH) return;
-  if (REQUIRE_AUTH) {
-    throw new Error(
-      `${AUTH_ENV_MESSAGE}。E2E_REQUIRE_AUTH=true の実行では GitHub Actions secrets に E2E_AUTH_EMAIL / E2E_AUTH_PASSWORD を設定してください。`
-    );
-  }
-  test.skip(true, AUTH_ENV_MESSAGE);
-}
+test.beforeEach(async ({ context, baseURL }) => {
+  if (!credentials) return;
+  await context.route("**/*", (route) => {
+    const origin = new URL(route.request().url()).origin;
+    return origin === baseURL || origin === SMOKE_API ? route.continue() : route.abort();
+  });
+});
 
 async function expectLoginScreen(page: Page) {
   await expect(page.getByRole("heading", { name: "ログイン", exact: true })).toBeVisible();
@@ -53,13 +43,13 @@ async function expectLoginScreen(page: Page) {
 }
 
 async function login(page: Page): Promise<void> {
-  requireAuthEnvForSmoke();
+  if (!credentials) return test.skip(true, "認証済み smoke は専用環境で実行してください。");
 
   await page.goto("/");
   await expectLoginScreen(page);
 
-  await page.getByLabel("メールアドレス").fill(E2E_AUTH_EMAIL!);
-  await page.getByLabel("パスワード").fill(E2E_AUTH_PASSWORD!);
+  await page.getByLabel("メールアドレス").fill(credentials.email);
+  await page.getByLabel("パスワード").fill(credentials.password);
   await page.getByRole("button", { name: "ログイン" }).click();
   await expect(page.locator("nav").first()).toBeVisible();
 }
@@ -82,6 +72,9 @@ for (const { path, navLabel } of MAIN_PAGES) {
 
     // Next.js の Application error ページが出ていないこと
     await expect(page.getByText("Application error")).not.toBeVisible();
+    if (path === "/foods") {
+      await expect(page.getByRole("cell", { name: SMOKE_FOOD, exact: true })).toBeVisible();
+    }
   });
 }
 
