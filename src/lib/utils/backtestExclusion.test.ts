@@ -418,6 +418,14 @@ describe("buildLongEventExclusionList", () => {
     expect(recoveryEntry?.source).toBe("derived");
   });
 
+  it("体重を取得しない精度画面でも旅行5日と回復5日がMLと同じ除外期間になる", () => {
+    const days = Array.from({ length: 10 }, (_, i) => `2026-01-${String(i + 1).padStart(2, "0")}`);
+    const logs = days.slice(0, 5).map(log_date => ({ log_date, is_cheat_day: false, is_travel_day: true }));
+    expect(buildLongEventExclusionList(logs, [], 5, 5).map(e => e.date)).toEqual(days);
+    logs[2]!.is_travel_day = false;
+    expect(buildLongEventExclusionList(logs, [], 5, 5)).toEqual([]);
+  });
+
   it("結果が日付昇順でソートされている", () => {
     const logs = [
       { log_date: "2026-01-03", is_cheat_day: true, is_travel_day: false },
