@@ -258,7 +258,7 @@ def build_config(args: argparse.Namespace) -> BacktestConfig:
 # ── データ取得 ─────────────────────────────────────────────────────────────────
 
 def fetch_weight_history(sb, owner_id: str) -> pd.DataFrame:
-    """daily_logs から weight が存在するレコードを日付昇順で取得する。
+    """daily_logs から 体重未記録日のイベントを含む履歴を日付昇順で取得する。
 
     is_cheat_day / is_travel_day は evaluation policy の除外マスク生成に使用する。
     どちらも BOOLEAN NOT NULL DEFAULT FALSE のため NULL にはならない。
@@ -268,10 +268,10 @@ def fetch_weight_history(sb, owner_id: str) -> pd.DataFrame:
     if df.empty:
         log.warning("daily_logs に重量データがありません")
         return df
-    df = df.dropna(subset=["weight"])
+    df["weight"] = pd.to_numeric(df["weight"], errors="coerce")
     df["log_date"] = pd.to_datetime(df["log_date"])
     df = df.sort_values("log_date").reset_index(drop=True)
-    log.info("体重データ取得: %d 件", len(df))
+    log.info("タグを含む日次記録: %d 件", len(df))
     return df
 
 
@@ -696,6 +696,13 @@ def compute_policy_metrics(
 BacktestResults = dict[str, dict[int, list[tuple[float, float, float, date, date]]]]
 
 
+def observed_weights(df: pd.DataFrame) -> pd.DataFrame:
+    """タグを含む履歴から起点・学習・実測に使える観測だけを取り出す。"""
+    if df.empty:
+        return df
+    return df.loc[df["weight"].gt(0) & df["weight"].lt(math.inf)].reset_index(drop=True)
+
+
 def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> BacktestResults:
     """walk-forward バックテストを実行する。
 
@@ -706,6 +713,7 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> BacktestResults:
 
     モデル辞書は config から生成する (NeuralProphet の epochs も config 経由)。
     """
+    df = observed_weights(df)
     models = build_models(config)
     origins = select_origins(df, config)
 
@@ -792,7 +800,8 @@ def save_results(
       #364 では run_id + eval_policy で比較クエリを行う。
     """
     run_id = str(uuid.uuid4())
-    origins = select_origins(df, config)
+    observed = observed_weights(df)
+    origins = select_origins(observed, config)
 
     # 除外日集合を構築 (exclude_flagged_plus_recovery ポリシーで使用)
     exclusion_dates = build_exclusion_dates(
@@ -808,9 +817,10 @@ def save_results(
         df, config.long_event_threshold, config.long_event_recovery_days, config.manual_event_periods
     )
     log.info(
-        "評価ポリシー除外日 (exclude_long_event_blocks): %d 日 "
+        "評価ポリシー除外日 (exclude_long_event_blocks): %d 暦日、期間内の観測 %d 件 "
         "(threshold=%d, recovery=%d)",
         len(long_event_exclusion_dates),
+        observed["log_date"].dt.date.isin(long_event_exclusion_dates).sum(),
         config.long_event_threshold,
         config.long_event_recovery_days,
     )
@@ -821,9 +831,10 @@ def save_results(
         "model_name":    "all",
         "model_version": _MODEL_VERSION,
         "horizons":      config.horizons,
+        # 精度画面も同じ期間のタグを取得する。件数には観測のみを含める。
         "train_min_date": df["log_date"].min().date().isoformat(),
         "train_max_date": df["log_date"].max().date().isoformat(),
-        "n_source_rows": len(df),
+        "n_source_rows": len(observed),
         "notes": (
             f"Walk-forward backtest, series_type={config.series_type}, "
             f"feature_set={config.feature_set}, "
@@ -1164,11 +1175,12 @@ def main() -> None:
     df = fetch_weight_history(sb, owner_id)
 
     min_required = config.min_train_rows_np + max(config.horizons)
-    if len(df) < min_required:
+    n_observed = len(observed_weights(df))
+    if n_observed < min_required:
         log.warning(
             "バックテストに必要なデータが不足しています "
             "(有=%d 件, 必要最低=%d 件)。スキップします。",
-            len(df), min_required,
+            n_observed, min_required,
         )
         return
 

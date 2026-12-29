@@ -78,9 +78,13 @@ def build_clean_series(
     Returns:
         除外後の DataFrame ("ds", "y" 列のみ)。元の df は変更しない。
     """
-    # フラグカラムが存在しない場合はそのまま返す (テスト用 / フラグ未取得環境への安全対策)
+    # 体重がない日のタグも連続日判定に使い、学習には観測だけを渡す。
+    observed = df.loc[df["y"].gt(0) & df["y"].lt(math.inf), ["ds", "y"]].copy()
+    if observed.empty:
+        return observed
+    # フラグカラムが存在しない場合は観測を返す (テスト用 / フラグ未取得環境への安全対策)
     if "is_cheat_day" not in df.columns and "is_travel_day" not in df.columns:
-        return df[["ds", "y"]].copy()
+        return observed
 
     # イベント候補日を収集
     event_days: set[date] = set()
@@ -92,7 +96,7 @@ def build_clean_series(
             event_days.add(d)
 
     if not event_days:
-        return df[["ds", "y"]].copy()
+        return observed
 
     # 連続ブロックを検出
     sorted_days = sorted(event_days)
@@ -124,15 +128,16 @@ def build_clean_series(
             excluded.add(b_end + timedelta(days=i))
 
     if not excluded:
-        return df[["ds", "y"]].copy()
+        return observed
 
+    mask = observed["ds"].dt.date.isin(excluded)
     logger.info(
-        "build_clean_series: %d long-event block(s) detected, excluding %d days from training.",
+        "build_clean_series: %d long-event block(s), %d calendar days, %d observations excluded.",
         long_block_count,
         len(excluded),
+        mask.sum(),
     )
-    mask = ~df["ds"].dt.date.isin(excluded)
-    return df.loc[mask, ["ds", "y"]].copy()
+    return observed.loc[~mask].copy()
 
 
 def run_model(df: pd.DataFrame) -> pd.DataFrame:
@@ -187,9 +192,8 @@ def fetch_daily_logs(client, owner_id: str) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     if df.empty:
         return pd.DataFrame(columns=["ds", "y", "is_cheat_day", "is_travel_day"])
-    df = df.dropna(subset=["weight"])
     df["ds"] = pd.to_datetime(df["log_date"])
-    df["y"] = df["weight"].astype(float)
+    df["y"] = pd.to_numeric(df["weight"], errors="coerce").astype(float)
     return df[["ds", "y", "is_cheat_day", "is_travel_day"]]
 
 
@@ -205,21 +209,9 @@ def main() -> None:
     client = get_client()
     owner_id = require_ml_owner(client)
     df = fetch_daily_logs(client, owner_id)
-    logger.info("Fetched %d rows with weight data.", len(df))
-
-    if len(df) < MIN_ROWS:
-        logger.warning("Insufficient data (%d rows). Skipping prediction.", len(df))
-        return
-
-    # 長期イベント区間を除外した学習用系列を構築する。
-    # 実測系列 (df) はログ行数チェックに使い、モデルへは clean 系列のみ渡す。
+    logger.info("Fetched %d daily logs including flags.", len(df))
     df_clean = build_clean_series(df)
-    logger.info(
-        "Training series: %d rows (raw=%d, excluded=%d).",
-        len(df_clean),
-        len(df),
-        len(df) - len(df_clean),
-    )
+    logger.info("Training series: %d observations.", len(df_clean))
 
     if len(df_clean) < MIN_ROWS:
         logger.warning(

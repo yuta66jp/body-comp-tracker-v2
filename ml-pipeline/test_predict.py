@@ -147,28 +147,39 @@ class TestFetchDailyLogsTransform:
         df = fetch_daily_logs(client, _OWNER_ID)
         assert df["y"].dtype == float
 
-    def test_null_weight_rows_are_dropped(self):
-        """weight が null の行は除外される。"""
-        from predict import fetch_daily_logs
-        client = self._make_mock_client([
-            self._make_row("2026-01-01", 65.0),
-            self._make_row("2026-01-02", None),
-            self._make_row("2026-01-03", 64.5),
-        ])
-        df = fetch_daily_logs(client, _OWNER_ID)
-        assert len(df) == 2
-        assert df["y"].isna().sum() == 0
+    @pytest.mark.parametrize("missing_day", [1, 3, 5])
+    @pytest.mark.parametrize("broken_tag", [False, True])
+    def test_missing_weight_does_not_break_travel(self, missing_day, broken_tag, caplog):
+        from predict import build_clean_series, fetch_daily_logs
+        from backtest import fetch_weight_history, build_long_event_exclusion_dates, observed_weights
 
-    def test_empty_response_all_null_weight_returns_empty_dataframe(self):
-        """weight が全て null の場合は空 DataFrame を返す。"""
-        from predict import fetch_daily_logs
-        client = self._make_mock_client([
-            self._make_row("2026-01-01", None),
-            self._make_row("2026-01-02", None),
-        ])
-        df = fetch_daily_logs(client, _OWNER_ID)
-        assert isinstance(df, pd.DataFrame)
-        assert len(df) == 0
+        rows = [
+            self._make_row(f"2026-01-{day:02d}", None if day == missing_day else 65.0,
+                           travel=day <= 5 and not (broken_tag and day == 3))
+            for day in range(1, 12)
+        ]
+        logs = fetch_daily_logs(self._make_mock_client(rows), _OWNER_ID)
+        history = fetch_weight_history(self._make_mock_client(rows), _OWNER_ID)
+        excluded = build_long_event_exclusion_dates(history, 5, 5, [])
+        expected = set() if broken_tag else set(pd.date_range("2026-01-01", periods=10).date)
+        assert excluded == expected
+        observed = observed_weights(history)
+        assert len(observed) == 10 and not observed["weight"].isna().any()
+        with caplog.at_level("INFO"):
+            clean = build_clean_series(logs)
+        assert set(clean["ds"].dt.date) == set(observed["log_date"].dt.date) - expected
+        if not broken_tag:
+            assert "10 calendar days, 9 observations excluded" in caplog.text
+
+    def test_invalid_weights_never_become_observations(self):
+        from predict import build_clean_series, fetch_daily_logs
+        from backtest import fetch_weight_history, observed_weights
+
+        rows = [self._make_row(f"2026-01-0{i}", w, travel=True)
+                for i, w in enumerate([None, 0, -1, float("inf"), "invalid"], 1)]
+        logs = fetch_daily_logs(self._make_mock_client(rows), _OWNER_ID)
+        assert len(logs) == 5 and build_clean_series(logs).empty
+        assert observed_weights(fetch_weight_history(self._make_mock_client(rows), _OWNER_ID)).empty
 
     def test_empty_response_returns_empty_dataframe_with_expected_columns(self):
         """daily_logs が完全に空でも KeyError にならず空 DataFrame を返す。"""
