@@ -102,7 +102,17 @@ describe("importDailyLogs", () => {
 
     const result = await importDailyLogs([makeRow()]);
 
-    expect(result).toEqual({ ok: false, message: "ログインし直してください" });
+    expect(result).toEqual({ ok: false, message: "ログインし直してください", count: 0, skipped: 0, unknown: 0 });
+  });
+
+  it.each(["auth_required", "unknown", "exception"])("途中停止（%s）までの確定件数を返し、後続を送らない", async reason => {
+    mockSaveDailyLog.mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false, message: "invalid" });
+    if (reason === "exception") mockSaveDailyLog.mockRejectedValueOnce(new Error("offline"));
+    else mockSaveDailyLog.mockResolvedValueOnce({ ok: false, reason, message: "失敗" });
+    const rows = [1, 2, 3, 4].map(i => makeRow({ log_date: "2026-04-0" + i }));
+    const result = await importDailyLogs(rows);
+    expect(result).toMatchObject({ ok: false, count: 1, skipped: 1, unknown: reason === "auth_required" ? 0 : 1 });
+    expect(mockSaveDailyLog).toHaveBeenCalledTimes(3);
   });
 
   it("複数行の成功・失敗件数を集計する", async () => {

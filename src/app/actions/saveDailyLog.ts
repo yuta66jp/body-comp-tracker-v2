@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient, requireCurrentUser } from "@/lib/supabase/server";
-import { authRequiredMessage } from "@/lib/auth/actionErrors";
+import { AUTH_REQUIRED_MESSAGE, authRequiredMessage } from "@/lib/auth/actionErrors";
 import { revalidateAfterDailyLogMutation } from "@/lib/cache/revalidate";
 import { isValidTrainingType, isValidWorkMode } from "@/lib/utils/trainingType";
 import { dailyLogNumberError } from "@/lib/schemas/dailyLogNumbers";
@@ -48,7 +48,7 @@ export type DailyLogPayload = Omit<SaveDailyLogInput, "log_date"> & {
 
 export type SaveDailyLogResult =
   | { ok: true }
-  | { ok: false; message: string; reason?: "auth_required" };
+  | { ok: false; message: string; reason?: "auth_required" | "unknown" };
 
 /**
  * saveDailyLog のオプション。
@@ -112,12 +112,18 @@ export async function saveDailyLog(
     console.log("[saveDailyLog]", input.log_date, "fields:", Object.keys(payload).join(", "));
   }
 
-  const { error: saveError } = await supabase.rpc("save_daily_log_partial", {
+  const { error: saveError, status } = await supabase.rpc("save_daily_log_partial", {
     p_log_date: input.log_date,
     p_fields: payload,
   });
 
   if (saveError) {
+    if (status === 401 || status === 403) {
+      return { ok: false, reason: "auth_required", message: AUTH_REQUIRED_MESSAGE };
+    }
+    if (status === 0 || status >= 500) {
+      return { ok: false, reason: "unknown", message: "保存結果を確認できませんでした。" };
+    }
     if (saveError.message === "new_log_requires_weight") {
       return { ok: false, message: "新しい日付を作成するには体重の入力が必要です" };
     }

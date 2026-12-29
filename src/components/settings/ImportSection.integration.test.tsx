@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { importDailyLogs, revalidateAfterImport } from "@/app/actions/importDailyLogs";
+import { AUTH_REQUIRED_MESSAGE } from "@/lib/auth/actionErrors";
 import { fetchClientData } from "@/lib/clientData/fetchJson";
 import { ImportSection } from "./ImportSection";
 
@@ -90,4 +91,77 @@ it("Bが新規日のみなら、Aの遅い応答で上書き警告を出さな�
   fireEvent.click(button(confirmName));
   expect(screen.getByText("2 件の新規データを追加します")).toBeVisible();
   expect(screen.getByText("既存データへの上書きはありません。")).toBeVisible();
+});
+
+
+async function startImport(size: number) {
+  const select = renderImport();
+  select(Array.from({ length: size }, (_, i) => new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10) + ",71"));
+  fireEvent.click(await screen.findByRole("button", { name: confirmName }));
+  expect(screen.getByText(/実行後は中止できません/)).toBeVisible();
+  fireEvent.click(button("実行する"));
+}
+
+it("53件の先頭50件の送信中と最終更新中は閉じる・キャンセル・二重送信ができない", async () => {
+  const first = deferred<{ ok: true; count: number; skipped: number }>();
+  const refresh = deferred<{ ok: true }>();
+  jest.mocked(importDailyLogs).mockReturnValueOnce(first.promise);
+  jest.mocked(revalidateAfterImport).mockReturnValueOnce(refresh.promise);
+  await startImport(53);
+  const checkLocked = () => {
+    for (const name of ["キャンセル", "ファイル選択を解除"]) {
+      const control = button(name);
+      expect(control).toBeDisabled();
+      fireEvent.click(control);
+    }
+    expect(screen.queryByText("CSV ファイルを選択")).toBeNull();
+    expect(screen.queryByRole("button", { name: "実行する" })).toBeNull();
+    expect(button("インポート中...")).toBeDisabled();
+  };
+  checkLocked();
+  expect(importDailyLogs).toHaveBeenCalledTimes(1);
+  await act(async () => first.resolve({ ok: true, count: 50, skipped: 0 }));
+  checkLocked();
+  await act(async () => refresh.resolve({ ok: true }));
+  expect(screen.getByText("53 件をインポートしました")).toBeVisible();
+  expect(jest.mocked(importDailyLogs).mock.calls.map(([rows]) => rows.length)).toEqual([50, 3]);
+  expect(revalidateAfterImport).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("インポート中...")).toBeNull();
+});
+
+it("バッチ内の認証切れでは前のバッチと確定済み行を合算し、未処理分を示す", async () => {
+  jest.mocked(importDailyLogs)
+    .mockResolvedValueOnce({ ok: true, count: 50, skipped: 0 })
+    .mockResolvedValueOnce({ ok: false, count: 1, skipped: 1, unknown: 0, message: "再ログインが必要です" });
+  jest.mocked(revalidateAfterImport).mockResolvedValueOnce({ ok: false, message: AUTH_REQUIRED_MESSAGE, reason: "auth_required" });
+  await startImport(53);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("再ログインが必要です");
+  expect(alert).toHaveTextContent("保存済み 51 件、スキップ 1 件、未処理 1 件、結果不明 0 件");
+  expect(alert).toHaveTextContent("表示を更新できませんでした");
+  expect(revalidateAfterImport).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: confirmName })).toBeNull();
+});
+
+it("通信断では応答のないバッチを結果不明とし、未送信分を送らない", async () => {
+  jest.mocked(importDailyLogs)
+    .mockResolvedValueOnce({ ok: true, count: 49, skipped: 1 })
+    .mockRejectedValueOnce(new Error("offline"));
+  await startImport(103);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("保存済み 49 件、スキップ 1 件、未処理 3 件、結果不明 50 件");
+  expect(alert).toHaveTextContent(/確認してから/);
+  expect(importDailyLogs).toHaveBeenCalledTimes(2);
+  expect(revalidateAfterImport).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: confirmName })).toBeNull();
+  fireEvent.click(button("別のファイルを読み込む"));
+  expect(screen.getByText("CSV ファイルを選択")).toBeVisible();
+});
+
+it("保存後の更新が通信エラーでも完了した件数を残す", async () => {
+  jest.mocked(revalidateAfterImport).mockRejectedValueOnce(new Error("offline"));
+  await startImport(1);
+  await screen.findByText("1 件をインポートしました");
+  expect(screen.getByRole("alert")).toHaveTextContent("表示を更新できませんでした");
+  expect(importDailyLogs).toHaveBeenCalledTimes(1);
 });

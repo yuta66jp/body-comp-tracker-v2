@@ -9,7 +9,7 @@ import { revalidateAfterDailyLogMutation } from "@/lib/cache/revalidate";
 
 export type ImportDailyLogsResult =
   | { ok: true; count: number; skipped: number }
-  | { ok: false; message: string };
+  | { ok: false; message: string; count: number; skipped: number; unknown: number };
 
 /**
  * CSV パース済みの行を 1 件ずつ saveDailyLog 経由で保存する Server Action。
@@ -29,6 +29,7 @@ export type ImportDailyLogsResult =
  * - import 全体の完了後に呼び出し元 (ImportSection.tsx) が
  *   revalidateAfterImport() を 1 回だけ呼ぶ責務を持つ
  *
+ * 途中停止時も確定した件数を返す。応答のない1行だけを結果不明とし、後続行は送らない。
  * @returns ok:true の場合は count（成功件数）、skipped（日次ログスキップ件数）を返す
  */
 export async function importDailyLogs(
@@ -62,12 +63,17 @@ export async function importDailyLogs(
     };
 
     // skipRevalidate: true でバッチ中の行単位 revalidate を抑止する
-    const result = await saveDailyLog(input, { skipRevalidate: true });
+    let result;
+    try {
+      result = await saveDailyLog(input, { skipRevalidate: true });
+    } catch {
+      return { ok: false, message: "保存結果を確認できませんでした。", count, skipped, unknown: 1 };
+    }
     if (result.ok) {
       count++;
     } else {
-      if (result.reason === "auth_required") {
-        return { ok: false, message: result.message };
+      if (result.reason === "auth_required" || result.reason === "unknown") {
+        return { ok: false, message: result.message, count, skipped, unknown: result.reason === "unknown" ? 1 : 0 };
       }
       skipped++;
     }
