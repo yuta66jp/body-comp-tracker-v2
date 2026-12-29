@@ -102,6 +102,8 @@ Issue #681 の PoC。Google Health API から Fitbit / Google Health の主要�
 - Response:
   - `sleep.interval.startTime`
   - `sleep.interval.endTime`
+  - `sleep.interval.endUtcOffset`
+  - `sleep.interval.civilEndTime.date`
   - `sleep.summary.minutesInSleepPeriod`
   - `sleep.summary.minutesAsleep`
   - `sleep.summary.minutesAwake`
@@ -112,6 +114,29 @@ Issue #681 の PoC。Google Health API から Fitbit / Google Health の主要�
 日次の睡眠時間は `sleep.summary.minutesAsleep` を優先する。Google Health API の説明では、stages sleep の `minutesAsleep` は `LIGHT`、`REM`、`DEEP` の合計で、`AWAKE` は除外される。
 
 深い睡眠時間は `sleep.summary.stagesSummary[]` から `type = "DEEP"` の `minutes` を取得する。`stagesSummary` が欠損している場合だけ、`sleep.stages[]` の `type = "DEEP"` の各区間差分を合計する。
+
+#### 起床日と取得期間（#865）
+
+起床日は睡眠終了時の現地日付とする。2026年12月29日に確認した [Google Health API v4 の SessionTimeInterval](https://developers.google.com/health/reference/rest/v4/users.dataTypes.dataPoints#sessiontimeinterval) では、`endTime`（UTC に正規化される時刻）と `endUtcOffset`（終了時の時差を秒で示す文字列）が必須。`civilEndTime` は出力専用で、[CivilDateTime](https://developers.google.com/health/reference/rest/v4/users.dataTypes.dataPoints#civildatetime) の日付は `date` に入る。[睡眠の取得ガイド](https://developers.google.com/health/data-types/sleep)に従い、現地終了時刻で初日以上、末日の翌日未満を指定する。
+
+既存テストは時差ありの合成応答を使っていた。現地日付だけがあり時差が欠ける応答は必須条件に合わず、実際に返るかは未確認。修正前の実装では、この合成応答を UTC 扱いし、指定範囲外でも同日のログがあれば保存候補に含めることを確認した。フィルタと保存日の食い違いを防ぐため、以下を[日次集計](../src/lib/googleHealth/dailyMetrics.ts)で検証する。
+
+1. 実在する `civilEndTime.date` を優先する。検索と同じ日付を使うため、時差から求めた日と食い違う場合もこの日を使う。就寝・起床の時刻自体は従来どおり UTC で扱う。
+2. 現地日付がないか不正な場合は、`endTime` に終了時の `endUtcOffset` を加えた日を使う。明示的な `0s` は有効。開始時の時差や端末のタイムゾーンは使わない。
+3. どちらでも起床日を特定できない場合は、未記録として上書きしないよう、必須データの取得失敗として体重・日次指標の保存前に同期を止める。日付を特定できても期間外の睡眠は集計せず、隣の日に振り替えない。
+
+以下は2026年1月2〜5日を指定した合成テスト。既存の記録の補正や権限追加は行わない。
+
+| UTC 終了時刻 | 現地終了日 | 終了時の時差 | 期待結果 |
+|---|---|---|---|
+| 1月1日 22:00 | 1月2日 | なし | 1月2日に460分。1月1日の行を作らない |
+| 1月1日 22:00 | なし | +9時間 | 日付をまたぎ1月2日に460分 |
+| 1月2日 00:00 | なし | 0秒 | 初日に含める |
+| 1月1日 14:59:59 | なし | +9時間 | 初日の直前なので除外 |
+| 1月5日 14:59:59 | なし | +9時間 | 末日に含める |
+| 1月5日 15:00 | なし | +9時間 | 翌日午前0時なので除外 |
+| 1月6日 01:00 | なし | −5時間 | 現地では末日なので1月5日に含める |
+| 1月1日 22:00 | なし | なし・形式不正 | 取得失敗。途中の結果も保存しない |
 
 ### HRV
 

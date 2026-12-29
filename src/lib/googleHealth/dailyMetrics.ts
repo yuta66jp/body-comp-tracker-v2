@@ -1,3 +1,4 @@
+import { isValidDateParam } from "@/lib/utils/date";
 import {
   fetchGoogleHealthPoc,
   INCOMPLETE_PAGE_ERROR,
@@ -184,20 +185,22 @@ function parseGoogleDate(value: unknown): string | null {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function parseOffsetSeconds(value: unknown): number {
-  if (typeof value !== "string") return 0;
+function parseOffsetSeconds(value: unknown): number | null {
+  if (typeof value !== "string") return null;
   const match = value.match(/^(-?\d+(?:\.\d+)?)s$/);
-  if (!match) return 0;
+  if (!match) return null;
   const seconds = Number(match[1]);
-  return Number.isFinite(seconds) ? seconds : 0;
+  return Number.isFinite(seconds) ? seconds : null;
 }
 
-function deriveCivilDateFromTimestamp(timestamp: unknown, utcOffset: unknown): string | null {
+function deriveCivilDateFromTimestamp(timestamp: unknown, utcOffset: unknown, requireOffset = false): string | null {
   if (typeof timestamp !== "string") return null;
   const time = Date.parse(timestamp);
   if (!Number.isFinite(time)) return null;
 
-  const local = new Date(time + parseOffsetSeconds(utcOffset) * 1000);
+  const offset = parseOffsetSeconds(utcOffset);
+  if (requireOffset && offset === null) return null;
+  const local = new Date(time + (offset ?? 0) * 1000);
   const year = local.getUTCFullYear();
   const month = String(local.getUTCMonth() + 1).padStart(2, "0");
   const day = String(local.getUTCDate()).padStart(2, "0");
@@ -340,13 +343,19 @@ function normalizeSteps(
 function normalizeSleep(
   map: Map<string, GoogleHealthDailyMetric>,
   dataPoints: unknown[],
-): void {
+  range: GoogleHealthPocRange,
+): boolean {
   for (const rawPoint of dataPoints) {
     const point = asRecord(rawPoint);
     const sleep = asRecord(point?.sleep);
     const interval = asRecord(sleep?.interval);
-    const date = deriveCivilDateFromTimestamp(interval?.endTime, interval?.endUtcOffset);
-    if (!date) continue;
+    // 取得フィルタと同じ現地終了日を優先する。時差の欠落と明示的な 0s は区別する。
+    const civilDate = parseGoogleDate(asRecord(interval?.civilEndTime)?.date);
+    const date = civilDate && isValidDateParam(civilDate)
+      ? civilDate
+      : deriveCivilDateFromTimestamp(interval?.endTime, interval?.endUtcOffset, true);
+    if (!date || !isValidDateParam(date)) return false;
+    if (date < range.startDate || date >= range.endExclusiveDate) continue;
 
     const summary = asRecord(sleep?.summary);
     const sleepMinutes =
@@ -361,6 +370,7 @@ function normalizeSleep(
     metric.deepSleepMinutes = addNullableNumbers(metric.deepSleepMinutes, deepSleepMinutes);
     applySleepInterval(metric, interval?.startTime, interval?.endTime);
   }
+  return true;
 }
 
 function normalizeHrv(
@@ -848,11 +858,18 @@ function stepsDataPointsForNormalization(result: GoogleHealthStepsResult): unkno
   return result.source === "dailyRollUp" ? result.rollupDataPoints : result.dataPoints;
 }
 
-export function normalizeGoogleHealthDailyMetrics(args: {
+type DailyMetricsInput = {
   range: GoogleHealthPocRange;
   stepsRollupDataPoints?: unknown[];
   sourceResults: GoogleHealthPocTargetResult[];
-}): GoogleHealthDailyMetric[] {
+};
+
+export function normalizeGoogleHealthDailyMetrics(args: DailyMetricsInput): GoogleHealthDailyMetric[] {
+  return buildDailyMetrics(args) ?? [];
+}
+
+// 起床日を特定できないセッションがある場合、睡眠の欠測として既存値を上書きさせない。
+function buildDailyMetrics(args: DailyMetricsInput): GoogleHealthDailyMetric[] | null {
   const { range, stepsRollupDataPoints = [], sourceResults } = args;
   const map = new Map<string, GoogleHealthDailyMetric>();
   for (const date of eachDateInRange(range)) {
@@ -860,7 +877,7 @@ export function normalizeGoogleHealthDailyMetrics(args: {
   }
 
   normalizeSteps(map, stepsRollupDataPoints);
-  normalizeSleep(map, dataPointsFor(sourceResults, "sleep"));
+  if (!normalizeSleep(map, dataPointsFor(sourceResults, "sleep"), range)) return null;
   normalizeHrv(map, dataPointsFor(sourceResults, "heartRateVariability"));
   normalizeRhr(map, dataPointsFor(sourceResults, "restingHeartRate"));
 
@@ -882,19 +899,25 @@ export async function fetchGoogleHealthDailyMetrics(args: {
     return { sourceResults, stepsResult, weightResult, weightMetrics: { metrics: [], skipped: [] }, dailyMetrics: [] };
   }
 
+  const dailyMetrics = buildDailyMetrics({
+    range,
+    stepsRollupDataPoints: stepsDataPointsForNormalization(stepsResult),
+    sourceResults,
+  });
+  if (dailyMetrics === null) {
+    return {
+      sourceResults: sourceResults.map((source) => {
+        if (source.key !== "sleep" || !source.ok) return source;
+        const { key, label, dataType, filter } = source;
+        return { ok: false, key, label, dataType, filter, status: 502, message: "睡眠の起床日を特定できません。" };
+      }),
+      stepsResult, weightResult, weightMetrics: { metrics: [], skipped: [] }, dailyMetrics: [],
+    };
+  }
+
   const weightMetrics = weightResult.ok
     ? weightResult.weightMetrics
     : { metrics: [], skipped: [] };
 
-  return {
-    sourceResults,
-    stepsResult,
-    weightResult,
-    weightMetrics,
-    dailyMetrics: normalizeGoogleHealthDailyMetrics({
-      range,
-      stepsRollupDataPoints: stepsDataPointsForNormalization(stepsResult),
-      sourceResults,
-    }),
-  };
+  return { sourceResults, stepsResult, weightResult, weightMetrics, dailyMetrics };
 }
