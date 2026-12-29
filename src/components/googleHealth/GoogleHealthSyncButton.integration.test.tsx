@@ -129,6 +129,23 @@ describe("GoogleHealthSyncButton", () => {
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["weight_save_failed", [], [], "体重・日次指標の保存", 0],
+    ["daily_metrics_save_failed", ["2026-06-02"], [], "日次指標の保存", 1],
+    ["sync_timestamp_update_failed", ["2026-06-02"], ["2026-06-03"], "同期日時の更新", 1],
+  ] as const)("未完了の段階 %s を示し、保存済みのときだけ再表示する", async (code, weightDates, metricDates, pending, count) => {
+    const result = { status: "error", code: "google_health_" + code, saved: { weightDates, metricDates } };
+    Object.defineProperty(global, "fetch", { value: jest.fn().mockResolvedValue(jsonResponse(result, 500)), writable: true });
+    render(<GoogleHealthSyncButton initialStatus={makeStatus({ status: "connected", missingScopes: [] })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Google Health 同期" }));
+    const message = await screen.findByText(/未完了/);
+    expect(message).toHaveTextContent(pending);
+    for (const date of [...weightDates, ...metricDates]) expect(message).toHaveTextContent(date);
+    expect(screen.queryByText(/同期しました/)).toBeNull();
+    expect(mockRefresh).toHaveBeenCalledTimes(count);
+    expect(screen.getByRole("button", { name: "Google Health 同期" })).toBeEnabled();
+  });
+
   it("必須データの一時障害後は自動で再送せず、次の手動同期で成功に戻る", async () => {
     const status = makeStatus({ status: "connected", grantedScopes: REQUIRED_SCOPES, missingScopes: [] });
     const failed = { status: "google_health_api_error", code: "google_health_required_sources_api_error" };

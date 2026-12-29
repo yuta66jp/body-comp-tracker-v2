@@ -7,6 +7,7 @@ import type {
   GoogleHealthStatusApiResponse,
   GoogleHealthStatusSnapshot,
 } from "@/lib/googleHealth/status";
+import { useSWRConfig } from "swr";
 import { resolveSyncStatus } from "@/lib/googleHealth/syncStatus";
 import { addDaysStr, toJstDateStr } from "@/lib/utils/date";
 
@@ -39,6 +40,7 @@ type GoogleHealthSyncSuccessResponse = {
 type GoogleHealthSyncErrorResponse = {
   error?: string;
   code?: string;
+  saved?: { weightDates: string[]; metricDates: string[] };
   status?: string;
   missingScopes?: string[];
 };
@@ -109,6 +111,17 @@ function buildSyncSuccessMessage(result: GoogleHealthSyncSuccessResponse): strin
 }
 
 function buildSyncErrorMessage(result: GoogleHealthSyncErrorResponse): string {
+  if (result.saved) {
+    const { weightDates, metricDates } = result.saved;
+    const saved = [
+      weightDates.length ? "体重（" + weightDates.join("、") + "）" : "",
+      metricDates.length ? "日次指標（" + metricDates.join("、") + "）" : "",
+    ].filter(Boolean);
+    const pending = result.code === "google_health_weight_save_failed" ? "体重・日次指標の保存と同期日時の更新"
+      : result.code === "google_health_daily_metrics_save_failed" ? "日次指標の保存と同期日時の更新" : "同期日時の更新";
+    return (saved.length ? saved.join("、") + "は保存済みです。" : "保存を確認できたデータはありません。")
+      + pending + "が未完了です。再度同期してください。";
+  }
   if (result.code) {
     const status = resolveSyncStatus("error", result.code);
     if (status === "connected") return "同期できませんでした。時間をおいて再度同期してください。";
@@ -136,6 +149,16 @@ function getSettingsLinkLabel(status: GoogleHealthStatusSnapshot["status"]): str
 
 export function GoogleHealthSyncButton({ initialStatus }: GoogleHealthSyncButtonProps) {
   const router = useRouter();
+  const { mutate } = useSWRConfig();
+
+  function refreshLogs(dates: string[]) {
+    if (dates.length === 0) return;
+    void mutate("daily_logs");
+    for (const date of new Set(dates)) {
+      void mutate(["daily_log_by_date", date], undefined, { revalidate: true });
+    }
+  }
+
   const [status, setStatus] = useState<GoogleHealthStatusSnapshot>(initialStatus);
   const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -185,9 +208,15 @@ export function GoogleHealthSyncButton({ initialStatus }: GoogleHealthSyncButton
         const errorBody = isSyncSuccessResponse(body) ? {} : body;
         applySyncErrorStatus(errorBody);
         setErrorMessage(buildSyncErrorMessage(errorBody));
+        if (errorBody.saved) {
+          const { weightDates, metricDates } = errorBody.saved;
+          refreshLogs(weightDates);
+          if (weightDates.length || metricDates.length) router.refresh();
+        }
         return;
       }
 
+      if (body.weightSync) refreshLogs([...body.weightSync.createdDates, ...body.weightSync.updatedDates]);
       let statusRefreshFailed = false;
       try {
         setStatus(await fetchStatusSnapshot());
