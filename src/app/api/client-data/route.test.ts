@@ -129,6 +129,20 @@ describe("GET /api/client-data", () => {
     expect(response.status).toBe(400);
   });
 
+  it("照合の最終ページまで取得し、途中失敗時は日付の一部を返さない", async () => {
+    mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
+    const first = { data: [{ log_date: "2026-04-01" }], count: 2, error: null };
+    const last = { data: [{ log_date: "2026-04-02" }], count: 2, error: null };
+    const range = jest.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(last)
+      .mockResolvedValueOnce(first).mockResolvedValueOnce({ error: { message: "offline" } });
+    const query = { select: jest.fn().mockReturnThis(), gte: jest.fn().mockReturnThis(), lte: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(), range };
+    mockCreateClient.mockResolvedValue({ from: () => query });
+    const request = () => GET(makeRequest({ resource: "daily_log_dates", start: "2026-04-01", end: "2026-04-02" }));
+    expect(await (await request()).json()).toEqual({ data: [...first.data, ...last.data] });
+    expect(query.order).toHaveBeenCalledWith("log_date", { ascending: true });
+    expect((await request()).status).toBe(500);
+  });
+
   it("validates date range for daily_log_dates", async () => {
     mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
 

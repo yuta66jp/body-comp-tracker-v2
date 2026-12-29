@@ -32,6 +32,7 @@
  * 詳細: docs/daily-logs-read-inventory.md
  */
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import type { DailyLog, DashboardDailyLog, MacroDailyLog, TdeeDailyLog, CareerLog, Prediction } from "@/lib/supabase/types";
 import type { DataQualityLog } from "@/lib/utils/calcDataQuality";
 import type { QueryResult } from "./queryResult";
@@ -80,15 +81,19 @@ import type { QueryResult } from "./queryResult";
  */
 export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDailyLog[]>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("daily_logs")
-    .select(
-      "log_date, weight, calories, protein, fat, carbs, " +
-      "is_cheat_day, is_refeed_day, is_eating_out, is_travel_day, " +
-      "is_tanning_day, is_posing_day, " +
-      "had_bowel_movement, training_type, work_mode, updated_at, season_id"
-    )
-    .order("log_date", { ascending: true });
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("daily_logs")
+      .select(
+        "log_date, weight, calories, protein, fat, carbs, " +
+        "is_cheat_day, is_refeed_day, is_eating_out, is_travel_day, " +
+        "is_tanning_day, is_posing_day, " +
+        "had_bowel_movement, training_type, work_mode, updated_at, season_id",
+        { count: "exact" }
+      )
+      .order("log_date", { ascending: true })
+      .range(from, to)
+  );
   if (error) {
     console.error("[fetchDashboardDailyLogs] daily_logs fetch error:", error.message, { code: error.code });
     return { kind: "error", message: error.message };
@@ -210,10 +215,13 @@ export async function fetchSeasonHistoryDailyLogs(): Promise<
   QueryResult<SeasonHistoryDailyLog[]>
 > {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("daily_logs")
-    .select("log_date, weight, season_id")
-    .order("log_date", { ascending: true });
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("daily_logs")
+      .select("log_date, weight, season_id", { count: "exact" })
+      .order("log_date", { ascending: true })
+      .range(from, to)
+  );
 
   if (error) {
     console.error("[fetchSeasonHistoryDailyLogs] daily_logs fetch error:", error.message, {
@@ -243,13 +251,17 @@ export async function fetchSeasonHistoryDailyLogs(): Promise<
  */
 export async function fetchDailyLogsForSettings(): Promise<QueryResult<DataQualityLog[]>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("daily_logs")
-    .select(
-      "log_date, weight, calories, " +
-      "had_bowel_movement, work_mode, training_type"
-    )
-    .order("log_date", { ascending: true });
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("daily_logs")
+      .select(
+        "log_date, weight, calories, " +
+        "had_bowel_movement, work_mode, training_type",
+        { count: "exact" }
+      )
+      .order("log_date", { ascending: true })
+      .range(from, to)
+  );
   if (error) {
     console.error("[fetchDailyLogsForSettings] daily_logs fetch error:", error.message, { code: error.code });
     return { kind: "error", message: error.message };
@@ -269,10 +281,14 @@ export async function fetchDailyLogsForSettings(): Promise<QueryResult<DataQuali
  */
 export async function fetchCareerLogs(): Promise<QueryResult<CareerLog[]>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("career_logs")
-    .select("*")
-    .order("log_date", { ascending: true });
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("career_logs")
+      .select("*", { count: "exact" })
+      .order("log_date", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
   if (error) {
     console.error("[fetchCareerLogs] career_logs fetch error:", error.message, { code: error.code });
     return { kind: "error", message: error.message };
@@ -289,10 +305,14 @@ export async function fetchCareerLogs(): Promise<QueryResult<CareerLog[]>> {
  */
 export async function fetchCareerLogsForDashboard(): Promise<Pick<CareerLog, "log_date" | "season" | "target_date">[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("career_logs")
-    .select("log_date, season, target_date")
-    .order("log_date");
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("career_logs")
+      .select("log_date, season, target_date", { count: "exact" })
+      .order("log_date")
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
   if (error) return [];
   return (data as Pick<CareerLog, "log_date" | "season" | "target_date">[]) ?? [];
 }

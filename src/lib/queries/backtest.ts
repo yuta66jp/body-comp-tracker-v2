@@ -10,6 +10,7 @@
  * UI 固有の表示文言はここに含めない。
  */
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import type { ForecastBacktestRun, ForecastBacktestMetric, Json } from "@/lib/supabase/types";
 import type { QueryResult } from "./queryResult";
 
@@ -173,12 +174,15 @@ export async function fetchFlaggedLogsForRun(
   maxDate: string,
 ): Promise<Array<{ log_date: string; is_cheat_day: boolean | null; is_travel_day: boolean | null }>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("daily_logs")
-    .select("log_date, is_cheat_day, is_travel_day")
-    .gte("log_date", minDate)
-    .lte("log_date", maxDate)
-    .order("log_date", { ascending: true });
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("daily_logs")
+      .select("log_date, is_cheat_day, is_travel_day", { count: "exact" })
+      .gte("log_date", minDate)
+      .lte("log_date", maxDate)
+      .order("log_date", { ascending: true })
+      .range(from, to)
+  );
 
   if (error) {
     console.error("[fetchFlaggedLogsForRun] daily_logs fetch error:", error.message);

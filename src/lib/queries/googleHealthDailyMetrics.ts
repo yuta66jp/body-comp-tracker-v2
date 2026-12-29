@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import type { GoogleHealthDailyMetricForDisplay } from "@/lib/googleHealth/displayMetrics";
 import type { QueryResult } from "./queryResult";
 
@@ -12,12 +13,15 @@ export async function fetchGoogleHealthDailyMetricsForRange(
   if (startDate > endDate) return { kind: "ok", data: [] };
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("google_health_daily_metrics")
-    .select(GOOGLE_HEALTH_DAILY_METRIC_COLUMNS)
-    .gte("metric_date", startDate)
-    .lte("metric_date", endDate)
-    .order("metric_date", { ascending: true });
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("google_health_daily_metrics")
+      .select(GOOGLE_HEALTH_DAILY_METRIC_COLUMNS, { count: "exact" })
+      .gte("metric_date", startDate)
+      .lte("metric_date", endDate)
+      .order("metric_date", { ascending: true })
+      .range(from, to)
+  );
 
   if (error) {
     console.error("[fetchGoogleHealthDailyMetricsForRange] google_health_daily_metrics fetch error:", error.message, { code: error.code });

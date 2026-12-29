@@ -1076,7 +1076,7 @@ def test_backtest_saves_only_owner_period_and_metrics(batch_client, monkeypatch,
     monkeypatch.setattr(sys, "argv", ["backtest", "--series-type", series])
     monkeypatch.setattr(backtest, "build_models", lambda config: {"Naive": backtest.predict_naive})
     backtest.main()
-    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,is_cheat_day,is_travel_day")
+    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,is_cheat_day,is_travel_day", count="exact")
     run = batch_client.table("forecast_backtest_runs").insert.call_args.args[0]
     metrics = batch_client.table("forecast_backtest_metrics").insert.call_args.args[0]
     predictions = batch_client.table("forecast_backtest_predictions").insert.call_args.args[0]

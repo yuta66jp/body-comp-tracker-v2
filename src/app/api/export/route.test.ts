@@ -144,6 +144,7 @@ type ChainableQuery = Promise<QueryResult> & {
   order: jest.Mock;
   gte: jest.Mock;
   lte: jest.Mock;
+  range: jest.Mock;
 };
 
 function makeChainableQuery(result: QueryResult): ChainableQuery {
@@ -152,6 +153,7 @@ function makeChainableQuery(result: QueryResult): ChainableQuery {
   for (const m of ["select", "order", "gte", "lte"] as const) {
     p[m] = jest.fn().mockReturnValue(p);
   }
+  p.range = jest.fn().mockResolvedValue({ ...result, count: result.data?.length ?? 0 });
   return p;
 }
 
@@ -200,6 +202,20 @@ function parseCsv(csv: string): Array<Record<string, string>> {
 describe("GET /api/export — daily_logs + Google Health CSV", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it.each(["daily_logs", "google_health_daily_metrics"])("%s の2ページ目の失敗で途中のCSVを返さない", async (table) => {
+    const partial = makeChainableQuery({ data: [], error: null });
+    partial.range.mockResolvedValueOnce({ data: [table === "daily_logs" ? SAMPLE_LOG : SAMPLE_GOOGLE_HEALTH_METRIC], count: 2, error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "offline" } });
+    mockCreateClient.mockReturnValue({
+      from: (name: string) => name === table ? partial : makeChainableQuery({ data: [], error: null }),
+    });
+    const res = await GET(makeRequest({ table: "daily_logs", start: "2026-04-01", end: "2026-04-30" }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "offline" });
+    expect(partial.gte).toHaveBeenCalledTimes(2);
+    expect(partial.lte).toHaveBeenCalledTimes(2);
   });
 
   it("日次ログと Google Health metrics を日付でマージして CSV を返す", async () => {

@@ -18,6 +18,7 @@ import type {
   SeasonStartInput,
 } from "@/lib/schemas/seasonLifecycleSchema";
 import { createClient, requireCurrentUser } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import type { Json } from "@/lib/supabase/types";
 import { addDaysStr, toJstDateStr } from "@/lib/utils/date";
 import { buildSeasonMonthlyPlanSnapshot } from "@/lib/utils/seasonMonthlyPlan";
@@ -245,12 +246,15 @@ async function preparePlanSnapshot(
     };
   }
 
-  const { data: logs, error: logsError } = await supabase
-    .from("daily_logs")
-    .select("log_date, weight")
-    .gte("log_date", season.start_date)
-    .lte("log_date", snapshotDate)
-    .order("log_date", { ascending: true });
+  const { data: logs, error: logsError } = await fetchAllPages((from, to) =>
+    supabase
+      .from("daily_logs")
+      .select("log_date, weight", { count: "exact" })
+      .gte("log_date", season.start_date)
+      .lte("log_date", snapshotDate)
+      .order("log_date", { ascending: true })
+      .range(from, to)
+  );
   if (logsError) return { ok: false, result: databaseError(logsError) };
 
   const snapshot = buildSeasonMonthlyPlanSnapshot(
