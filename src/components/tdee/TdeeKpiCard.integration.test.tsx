@@ -120,6 +120,13 @@ describe("TdeeKpiCard — enriched stale", () => {
     staleDays: 4,
   };
 
+  it("更新日時の取得失敗時は計算結果と確認できない旨を示す", () => {
+    render(<TdeeKpiCard {...baseProps} avgTdee={2200} avgTdee14d={2210} theoreticalTdee={null}
+      enrichedAvailability={{ status: "unknown", lastUpdatedDate: "2026-12-29", staleDays: null }} />);
+    expect(screen.getByText(/更新日時を確認できません/)).toHaveTextContent("2026-12-29");
+    expect(screen.queryByText(/未計算|未実行/)).not.toBeInTheDocument();
+  });
+
   it("stale のとき「再計算前データ」注記が表示される", () => {
     render(
       <TdeeKpiCard

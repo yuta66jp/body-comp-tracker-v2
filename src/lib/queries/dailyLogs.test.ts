@@ -19,7 +19,8 @@ import {
 
 // fetchMacroDailyLogs, fetchTdeeDailyLogs, fetchSeasonHistoryDailyLogs,
 // fetchDailyLogsForSettings, fetchCareerLogs は QueryResult<T> を返す。
-// fetchLatestUpdatedAt, fetchCareerLogsForDashboard, fetchPredictions はベストエフォートで null/空配列を返す。
+// fetchLatestUpdatedAt は失敗時に undefined、0件時に null を返す。
+// fetchCareerLogsForDashboard, fetchPredictions はベストエフォートで null/空配列を返す。
 
 // ── Mock ──────────────────────────────────────────────────────────────────────
 
@@ -203,10 +204,10 @@ describe("fetchLatestUpdatedAt", () => {
     expect(result).toBeNull();
   });
 
-  it("異常系: DB エラーのとき null を返す", async () => {
+  it("異常系: DB エラーのとき undefined を返す", async () => {
     setupLimitChain({ data: null, error: { message: "DB error" } });
     const result = await fetchLatestUpdatedAt();
-    expect(result).toBeNull();
+    expect(result).toBeUndefined();
   });
 });
 

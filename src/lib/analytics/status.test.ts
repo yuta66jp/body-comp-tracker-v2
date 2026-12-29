@@ -20,10 +20,10 @@ describe("getAnalyticsAvailability", () => {
     expect(r.status).toBe("unavailable");
   });
 
-  it("latestDependencyUpdatedAt が undefined (取得失敗) → unavailable", () => {
+  it("latestDependencyUpdatedAt が undefined (取得失敗) → unknown", () => {
     const r = getAnalyticsAvailability("2026-03-14T12:00:00Z", undefined);
-    expect(r.status).toBe("unavailable");
-    expect(r.lastUpdatedDate).toBeNull();
+    expect(r.status).toBe("unknown");
+    expect(r.lastUpdatedDate).toBe("2026-03-14");
     expect(r.staleDays).toBeNull();
   });
 
@@ -57,7 +57,7 @@ describe("getAnalyticsAvailability", () => {
   });
 
   it("1日だけ古い → stale / staleDays = 1", () => {
-    const r = getAnalyticsAvailability("2026-03-13T23:59:59Z", "2026-03-14");
+    const r = getAnalyticsAvailability("2026-03-13T23:59:59+09:00", "2026-03-14");
     expect(r.status).toBe("stale");
     expect(r.staleDays).toBe(1);
   });
@@ -86,11 +86,23 @@ describe("getAnalyticsAvailability", () => {
     expect(r.status).toBe("fresh");
   });
 
+  it.each([
+    ["2026-12-29T03:00:00Z", "stale", 0],
+    ["2026-12-29T00:00:01+09:00", "fresh", null],
+    ["2026-12-29T15:00:00Z", "stale", 1],
+    ["2026-12-28T18:00:00.001Z", "stale", 0],
+    ["invalid", "unknown", null],
+  ])("日本時間29日午前3時の計算と %s の入力を時刻で比較する", (latest, status, staleDays) => {
+    expect(getAnalyticsAvailability("2026-12-28T18:00:00Z", latest)).toEqual({
+      status, staleDays, lastUpdatedDate: "2026-12-29",
+    });
+  });
+
   // ── ISO 8601 パース ──────────────────────────────────────────────────────
 
-  it("ISO 8601 timestamp から日付部分のみ抽出される", () => {
+  it("UTC の深夜は日本時間の翌日になる", () => {
     const r = getAnalyticsAvailability("2026-03-10T23:59:59.000Z", "2026-03-12");
-    expect(r.lastUpdatedDate).toBe("2026-03-10");
+    expect(r.lastUpdatedDate).toBe("2026-03-11");
     expect(r.status).toBe("stale");
   });
 
@@ -133,9 +145,9 @@ describe("getEnrichedLogsAvailability", () => {
     expect(r.status).toBe("unavailable");
   });
 
-  it("latestRawLogDate が undefined (取得失敗) → unavailable", () => {
+  it("latestRawLogDate が undefined (取得失敗) → unknown", () => {
     const r = getEnrichedLogsAvailability("2026-03-14T12:00:00Z", undefined);
-    expect(r.status).toBe("unavailable");
+    expect(r.status).toBe("unknown");
   });
 
   it("stale 判定が伝播する", () => {

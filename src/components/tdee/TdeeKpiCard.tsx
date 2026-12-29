@@ -206,8 +206,8 @@ export function TdeeKpiCard({
               <> — 理論値 {Math.round(theoreticalTdee).toLocaleString()} kcal</>
             )}
           </p>
-          {/* stale のときだけ注記（unavailable はページ上部バナーで説明済み） */}
-          {enrichedAvailability && enrichedAvailability.status === "stale" && (
+          {/* 未反映または鮮度不明のときに注記（unavailable はページ上部バナーで説明済み） */}
+          {enrichedAvailability && (enrichedAvailability.status === "stale" || enrichedAvailability.status === "unknown") && (
             <div className="mt-1">
               <AnalyticsStatusNote
                 availability={enrichedAvailability}

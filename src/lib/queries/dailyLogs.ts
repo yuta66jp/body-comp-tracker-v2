@@ -25,7 +25,7 @@
  * | fetchDashboardDailyLogs()   | 17列（season_id含む）       | Dashboard 専用 (#165, #765)          | QueryResult |
  * | fetchMacroDailyLogs(days)   | 6列・DESC LIMIT days         | Macro 専用 (#166)                    | QueryResult |
  * | fetchTdeeDailyLogs(limit)   | 3列・DESC LIMIT limit        | TDEE raw fallback 専用 (#166)        | QueryResult |
- * | fetchLatestUpdatedAt()      | updated_at 1行               | TDEE stale 判定用                    | ベストエフォート |
+ * | fetchLatestUpdatedAt()      | updated_at 1行               | TDEE stale 判定用                    | 0件は null、失敗は undefined |
  * | fetchSeasonHistoryDailyLogs() | log_date, weight, season_id | History ページのシーズン所属判定     | QueryResult |
  * | fetchDailyLogsForSettings() | log_date, weight, calories   | Settings DataQuality 計算            | QueryResult |
  *
@@ -182,11 +182,9 @@ export async function fetchTdeeDailyLogs(limit = 180): Promise<QueryResult<TdeeD
  * MAX(log_date) ではなく MAX(updated_at) を使うことで、
  * 過去日ログの更新でも正しく stale を検知できる。
  *
- * フォールバック: エラー時は null を返す（ベストエフォート）。
- * stale 判定が null になると fetchEnrichedLogs が
- * キャッシュを常に fresh とみなすため、最悪ケースでも表示は崩れない。
+ * ログ0件は null、確認失敗は undefined として区別する。
  */
-export async function fetchLatestUpdatedAt(): Promise<string | null> {
+export async function fetchLatestUpdatedAt(): Promise<string | null | undefined> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("daily_logs")
@@ -195,10 +193,10 @@ export async function fetchLatestUpdatedAt(): Promise<string | null> {
     .limit(1);
   if (error) {
     console.error("[fetchLatestUpdatedAt] daily_logs fetch error:", error.message);
-    return null;
+    return undefined;
   }
-  const row = (data as { updated_at: string }[] | null)?.[0];
-  return row?.updated_at ?? null;
+  if (!data || data.length === 0) return data ? null : undefined;
+  return data[0]?.updated_at ?? undefined;
 }
 
 export type SeasonHistoryDailyLog = Pick<
