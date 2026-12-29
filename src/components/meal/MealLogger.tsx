@@ -26,6 +26,7 @@ import {
   type WorkMode,
 } from "@/lib/utils/trainingType";
 import { useDailyLogByDate, useDailyLogs } from "@/lib/hooks/useDailyLogs";
+import { dailyLogNumberError } from "@/lib/schemas/dailyLogNumbers";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
 import { isAllZeroNutrition } from "@/lib/utils/nutritionRecord";
 
@@ -208,6 +209,8 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
   // 取得結果と入力値を分け、応答が遅れても操作済みの欄だけは入力を優先する。
   const weight = weightTouched ? weightInput : String(hydratedLog?.weight ?? "");
+  const weightValue = !weightTouched ? undefined : weight === null ? null : parseStrictNumber(weight) ?? NaN;
+  const weightError = dailyLogNumberError({ weight: weightValue });
   const note = noteTouched ? noteInput : hydratedLog?.note ?? "";
   const hadBowelMovement = hadBowelMovementTouched ? bowelInput : hydratedLog?.had_bowel_movement ?? null;
   const trainingType = trainingTypeTouched ? trainingInput : hydratedLog?.training_type ?? null;
@@ -319,7 +322,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
   const clearingNutrition = changingNutrition && isAllZeroNutrition(totals);
 
   async function handleSave() {
-    if (!logReady || saving || hasInvalidRecipeAmount) return;
+    if (!logReady || saving || weightError || hasInvalidRecipeAmount) return;
 
     const version = editVersion.current;
     setSaving(true);
@@ -343,9 +346,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
           log_date: date,
           // touched=true かつユーザーが操作した場合のみ送信。
           // touched=false (hydrate のみ) は undefined → 既存値を保持。
-          weight:   weightTouched
-            ? (weight === null   ? null   : parseStrictNumber(weight)   ?? undefined)
-            : undefined,
+          weight: weightValue,
           // カートに一度でも追加後に空にした → null 送信（マクロをクリア）
           calories: cartItems.length > 0 ? totals.calories : (cartEverHadItems ? null : undefined),
           protein:  cartItems.length > 0 ? totals.protein  : (cartEverHadItems ? null : undefined),
@@ -450,7 +451,8 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
             {weight === null ? (
               <input type="number" disabled placeholder="削除予定" className={inputClearedCls} />
             ) : (
-              <input id="meal-log-weight" type="number" inputMode="decimal" step="0.1" min="0" placeholder="70.5" value={weight}
+              <input id="meal-log-weight" type="number" inputMode="decimal" step="0.1" min="0" max="300" placeholder="70.5"
+                aria-invalid={!!weightError} aria-describedby={weightError ? "meal-log-weight-error" : undefined} value={weight}
                 onChange={(e) => { markEdited(); setWeight(e.target.value); setWeightTouched(true); }}
                 className={`${inputCls} ${weight !== "" ? "pr-8" : ""}`} />
             )}
@@ -464,6 +466,14 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
               </button>
             )}
           </div>
+          {weightError && (
+            <p id="meal-log-weight-error" role="alert" className="mt-1 text-xs text-rose-500">
+              {weightError}。
+              <button type="button" className="ml-1 underline" onClick={() => { markEdited(); setWeightTouched(false); }}>
+                元に戻す
+              </button>
+            </p>
+          )}
           {weight === null && (
             <p className="mt-1 flex items-center gap-1 text-xs text-rose-500">
               <Undo2 size={11} className="shrink-0" />
@@ -686,7 +696,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
       <div className="flex items-center justify-end">
         <button
           onClick={handleSave}
-          disabled={saving || !hasContent || !logReady || hasInvalidRecipeAmount}
+          disabled={saving || !!weightError || !hasContent || !logReady || hasInvalidRecipeAmount}
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md disabled:opacity-40"
         >
           {saving
