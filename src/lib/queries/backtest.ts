@@ -78,7 +78,7 @@ function isRunComparable(current: ForecastBacktestRun, prev: ForecastBacktestRun
 }
 
 /**
- * 最新 20 件の run を取得し、daily / sma7 それぞれの最新 run と直前 run を返す。
+ * 有効な指標のある最新 20 件の run を取得し、daily / sma7 それぞれの最新 run と直前 run を返す。
  * 旧来の run (config.series_type なし) は daily として扱う。
  *
  * 戻り値:
@@ -100,7 +100,9 @@ export async function fetchLatestRuns(): Promise<QueryResult<{
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("forecast_backtest_runs")
-    .select("*")
+    // 保存中・保存失敗・旧バッチの空実行を件数制限より前に除く。
+    .select("*, forecast_backtest_metrics!inner(n_predictions)")
+    .gt("forecast_backtest_metrics.n_predictions", 0)
     .order("created_at", { ascending: false })
     .limit(20);
 

@@ -47,6 +47,7 @@ from backtest import (
     predict_ma7,
     predict_naive,
     run_backtest,
+    save_results,
     select_origins,
 )
 
@@ -155,6 +156,13 @@ class TestBuildConfig:
 # ── select_origins ─────────────────────────────────────────────────────────────
 
 class TestSelectOrigins:
+    @pytest.mark.parametrize("count,step,expected", [
+        (59, 7, []), (60, 7, [30]), (61, 7, [30]), (61, 1, [30, 31]), (67, 7, [30, 37]),
+    ])
+    def test_last_target_is_inclusive(self, count, step, expected):
+        config = default_config(horizons=[30], origin_step_days=step)
+        assert select_origins(make_df(count), config) == expected
+
     def test_returns_empty_on_insufficient_data(self):
         df = make_df(10)
         config = default_config(horizons=[14])
@@ -167,7 +175,7 @@ class TestSelectOrigins:
         max_h = max(config.horizons)
         for idx in origins:
             assert idx >= config.min_train_rows_np, "起点は最低学習数以上"
-            assert idx < len(df) - max_h, "起点の後にホライズン分のデータがある"
+            assert idx <= len(df) - max_h, "起点の後にホライズン分のデータがある"
 
     def test_max_origins_limit(self):
         df = make_df(200)
@@ -281,6 +289,41 @@ class TestComputeActualSma7:
 # ── run_backtest (ベースラインモデルのみ) ────────────────────────────────────────
 
 class TestRunBacktest:
+    @pytest.mark.parametrize("series", [SERIES_DAILY, SERIES_SMA7])
+    def test_exact_window_and_no_future_training(self, monkeypatch, series):
+        df = make_df(60, weight_start=60, slope=1)
+        df.loc[31, "weight"] = np.nan  # 30日先は残り、後半の観測は29件
+        config = default_config(horizons=[30], series_type=series)
+
+        def predict(train, horizon):
+            assert len(train) == 30 and train["weight"].max() == 89
+            assert horizon == 30
+            return 90.0
+
+        monkeypatch.setattr("backtest.build_models", lambda _: {"test": predict})
+        rows = run_backtest(df, config)["test"][30]
+        assert len(rows) == 1
+        _, actual, _, origin, target = rows[0]
+        assert (origin, target) == (date(2026, 1, 30), date(2026, 3, 1))
+        assert actual == (119 if series == SERIES_DAILY else 116)
+
+    @pytest.mark.parametrize("problem,reason", [
+        ("missing", "評価対象日の実測"), ("models", "全モデル"), ("insufficient", "有効な起点"),
+    ])
+    def test_no_empty_run(self, batch_client, monkeypatch, caplog, problem, reason):
+        df = make_df(59 if problem == "insufficient" else 61)
+        if problem == "missing":
+            df.loc[59, "weight"] = np.nan
+        config = default_config(horizons=[30])
+        monkeypatch.setattr("backtest.build_models", lambda _: {
+            "failed": lambda *_: None, "invalid": lambda *_: np.nan,
+        })
+        results = run_backtest(df, config)
+        assert reason in caplog.text
+        assert save_results(batch_client, df, results, config) is None
+        for table in ("runs", "metrics", "predictions"):
+            batch_client.table("forecast_backtest_" + table).insert.assert_not_called()
+
     def _config_no_np(self, **kwargs) -> BacktestConfig:
         """NeuralProphet を除外した config (テスト高速化)。"""
         base = default_config(**kwargs)
