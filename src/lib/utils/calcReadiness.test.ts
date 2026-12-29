@@ -503,3 +503,17 @@ describe("残り週数の計算", () => {
     expect(weeksLeft).toBeNull();
   });
 });
+
+describe("現在体重の基準日", () => {
+  it.each([
+    ["2026-08-30", "2026-08-31"],
+    ["2026-08-31", "2026-09-01"],
+    ["2026-12-31", "2027-01-01"],
+  ])("%s の時点では翌日を実測に含めない", (today, next) => {
+    const logs = [makeDailyLog(today, 70), makeDailyLog(next, 66)];
+    expect(calcReadiness(logs, {}, today).current_weight).toBe(70);
+    expect(calcReadiness(logs, {}, next).current_weight).toBe(66);
+    expect(calcReadiness(logs.slice(1), {}, today).current_weight).toBeNull();
+    expect(calcReadiness([...logs, makeDailyLog("2027-01-02", null)], {}, "2027-01-02").current_weight).toBe(66);
+  });
+});
