@@ -452,6 +452,29 @@ describe("calcMonthsLeft — 例外・null ケース", () => {
   });
 });
 
+describe("タイムゾーンに依存しない暦日計算", () => {
+  test("12月29日の単日と直近7日間の開始日", () => {
+    expect(dateRangeStr("2026-12-29", "2026-12-29")).toEqual(["2026-12-29"]);
+    expect(addDaysStr("2026-12-29", -6)).toBe("2026-12-23");
+  });
+
+  test.each([
+    ["2026-12-31", "2027-01-01", "2027-01-02"],
+    ["2024-02-28", "2024-02-29", "2024-03-01"],
+    ["2026-04-04", "2026-04-05", "2026-04-06"], // Sydney 夏時間終了
+    ["2026-10-03", "2026-10-04", "2026-10-05"], // Sydney 夏時間開始
+  ])("%s からの3日間を欠落や重複なく列挙する", (start, middle, end) => {
+    expect(dateRangeStr(start, end)).toEqual([start, middle, end]);
+    expect(addDaysStr(start, 1)).toBe(middle);
+    expect(addDaysStr(end, -1)).toBe(middle);
+  });
+
+  test.each(["2026-02-29", "2026-02-31", "2026-1-01", "2026-01-01T00:00:00Z"])("無効な暦日 %s", value => {
+    expect(addDaysStr(value, 0)).toBeNull();
+    expect(dateRangeStr(value, "2026-03-01")).toEqual([]);
+  });
+});
+
 describe("dateRangeStr — 日付範囲生成", () => {
   test("3日間の範囲", () => {
     expect(dateRangeStr("2026-03-01", "2026-03-03")).toEqual([
