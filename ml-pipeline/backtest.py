@@ -383,17 +383,16 @@ def select_origins(df: pd.DataFrame, config: BacktestConfig) -> list[int]:
       - config.origin_step_days おきにサンプリング
       - 直近 config.max_origins 件に絞る
     """
-    max_h = max(config.horizons)
-    valid_indices = [
-        i for i in range(config.min_train_rows_np, len(df) - max_h)
-    ]
-    if not valid_indices:
+    if len(df) <= config.min_train_rows_np:
         return []
-    sampled = valid_indices[::config.origin_step_days]
-    # 直近優先で max_origins 件に絞る
-    if len(sampled) > config.max_origins:
-        sampled = sampled[-config.max_origins:]
-    return sampled
+    # i は学習件数。最終学習日は i-1 で、最終観測日も評価対象に含む。
+    dates = df["log_date"].dt.date.tolist()
+    last_origin = dates[-1] - timedelta(days=max(config.horizons))
+    sampled = [
+        i for i in range(config.min_train_rows_np, len(df), config.origin_step_days)
+        if dates[i - 1] <= last_origin
+    ]
+    return sampled[-config.max_origins:]
 
 
 # ── SMA7 実測値計算 (リークなし) ───────────────────────────────────────────────
@@ -728,6 +727,7 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> BacktestResults:
 
     results: BacktestResults = {m: {h: [] for h in config.horizons} for m in models}
 
+    n_targets = 0
     for origin_idx in origins:
         train = df.iloc[:origin_idx].copy()
         origin_date: date = train["log_date"].iloc[-1].date()
@@ -758,6 +758,7 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> BacktestResults:
                     continue
                 actual = float(target_rows["weight"].iloc[0])
 
+            n_targets += 1
             for model_name, predict_fn in models.items():
                 min_rows = (
                     config.min_train_rows_np
@@ -776,6 +777,10 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> BacktestResults:
                     (error, actual, pred, origin_date, target_date)
                 )
 
+    if not n_targets:
+        log.warning("評価対象日の実測が不足しています。")
+    elif not any(records for model in results.values() for records in model.values()):
+        log.warning("全モデルで有効な予測が得られませんでした。")
     return results
 
 
@@ -786,8 +791,8 @@ def save_results(
     df: pd.DataFrame,
     results: BacktestResults,
     config: BacktestConfig,
-) -> str:
-    """バックテスト結果を DB に保存し、run_id を返す。
+) -> str | None:
+    """バックテスト結果を DB に保存し、run_id を返す。評価が空なら保存しない。
 
     config の全パラメータを runs.config JSONB に記録することで、
     後から実験条件を再現・比較できる。
@@ -825,7 +830,7 @@ def save_results(
         config.long_event_recovery_days,
     )
 
-    # 1. runs テーブルに実行メタ情報を挿入
+    # 1. 実行メタ情報を準備（評価点を確認してから保存）
     run_row = {
         "id":            run_id,
         "model_name":    "all",
@@ -871,9 +876,6 @@ def save_results(
             "long_event_recovery_days": config.long_event_recovery_days,
         },
     }
-    sb.from_("forecast_backtest_runs").insert(run_row).execute()
-    log.info("runs に挿入: run_id=%s, series_type=%s, feature_set=%s",
-             run_id, config.series_type, config.feature_set)
 
     # 2. metrics テーブルに集計結果を挿入 (policy ごとに 1 行)
     metric_rows = []
@@ -944,9 +946,15 @@ def save_results(
                     "ape":                  round(ape, 4) if ape is not None else None,
                 })
 
-    if metric_rows:
-        sb.from_("forecast_backtest_metrics").insert(metric_rows).execute()
-        log.info("metrics に挿入: %d 件", len(metric_rows))
+    if not metric_rows:
+        log.warning("評価指標がないため実行履歴を保存しません。")
+        return None
+
+    sb.from_("forecast_backtest_runs").insert(run_row).execute()
+    log.info("runs に挿入: run_id=%s, series_type=%s, feature_set=%s",
+             run_id, config.series_type, config.feature_set)
+    sb.from_("forecast_backtest_metrics").insert(metric_rows).execute()
+    log.info("metrics に挿入: %d 件", len(metric_rows))
 
     if pred_rows:
         # バッチ挿入 (リクエストサイズ制限を回避)
@@ -1174,14 +1182,8 @@ def main() -> None:
     log.info("体重履歴を取得中...")
     df = fetch_weight_history(sb, owner_id)
 
-    min_required = config.min_train_rows_np + max(config.horizons)
-    n_observed = len(observed_weights(df))
-    if n_observed < min_required:
-        log.warning(
-            "バックテストに必要なデータが不足しています "
-            "(有=%d 件, 必要最低=%d 件)。スキップします。",
-            n_observed, min_required,
-        )
+    if not select_origins(observed_weights(df), config):
+        log.warning("学習件数または最大予測日までの評価期間が不足しています。")
         return
 
     results = run_backtest(df, config)
@@ -1203,6 +1205,8 @@ def main() -> None:
     except Exception:
         log.error("バックテスト結果を保存できません。")
         raise SystemExit(1) from None
+    if run_id is None:
+        return
     log.info(
         "バックテスト完了。run_id=%s, series_type=%s, feature_set=%s",
         run_id, config.series_type, config.feature_set,

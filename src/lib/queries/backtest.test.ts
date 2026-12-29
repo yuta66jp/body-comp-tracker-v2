@@ -12,6 +12,7 @@ import { fetchLatestRuns, fetchMetrics } from "./backtest";
 const mockLimit = jest.fn();
 const mockOrder = jest.fn();
 const mockEq = jest.fn();
+const mockGt = jest.fn();
 const mockSelect = jest.fn();
 const mockFrom = jest.fn();
 
@@ -29,7 +30,8 @@ describe("fetchLatestRuns", () => {
   function setupRunsChain(result: ChainResult) {
     mockLimit.mockReturnValue(Promise.resolve(result));
     mockOrder.mockReturnValue({ limit: mockLimit });
-    mockSelect.mockReturnValue({ order: mockOrder });
+    mockGt.mockReturnValue({ order: mockOrder });
+    mockSelect.mockReturnValue({ gt: mockGt });
     mockFrom.mockReturnValue({ select: mockSelect });
   }
 
@@ -40,6 +42,8 @@ describe("fetchLatestRuns", () => {
     ];
     setupRunsChain({ data: rows, error: null });
     const result = await fetchLatestRuns();
+    expect(mockSelect).toHaveBeenCalledWith("*, forecast_backtest_metrics!inner(n_predictions)");
+    expect(mockGt).toHaveBeenCalledWith("forecast_backtest_metrics.n_predictions", 0);
     expect(result.kind).toBe("ok");
     if (result.kind === "ok") {
       expect(result.data.dailyRun?.id).toBe("run-1");
