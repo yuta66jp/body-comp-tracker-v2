@@ -7,4 +7,5 @@
 #               → import enrich は supabase 不要になった。
 pandas==2.*
 scikit-learn>=1.3
+PyYAML==6.*  # Read the ML workflows without executing them.
 pytest

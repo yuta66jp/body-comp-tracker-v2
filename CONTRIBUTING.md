@@ -131,10 +131,10 @@ Smoke tests は主要ページの表示と最低限のナビゲーションを�
 
 ---
 
-In addition, the following Python tests run as a separate `python-test` job on the same triggers:
-`test_predict.py`, `test_enrich.py`, `test_backtest.py`.
-To run Python tests locally: `cd ml-pipeline && pytest test_predict.py test_enrich.py test_backtest.py -v`
-Dependencies: `pip install -r ml-pipeline/requirements-ci.txt` (pandas / scikit-learn / pytest — no torch required).
+The `python-test` job checks the ML scripts and workflow configuration without
+connecting to a database. Install the test dependencies (including PyYAML)
+with `python -m pip install -r ml-pipeline/requirements-ci.txt` from the repository root.
+Run `cd ml-pipeline && python -m pytest test_predict.py test_enrich.py test_backtest.py test_ml_workflows.py -v`.
 
 ## GitHub Actions
 
