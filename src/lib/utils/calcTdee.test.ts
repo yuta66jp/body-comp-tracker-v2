@@ -1,4 +1,5 @@
 import {
+  batchTdeeAverage,
   calcTdeeFromChange,
   calcMetabolicSim,
   calcBmr,
@@ -325,5 +326,34 @@ describe("buildTdeeInterpretation", () => {
     // balance=400(増量方向), theoretical=0.39, measured=-0.20 → gap=-0.59, gapAbs=0.59
     const r = buildTdeeInterpretation(400, 0.39, -0.20);
     expect(r).toContain("乖離が大きく");
+  });
+});
+
+describe("batchTdeeAverage", () => {
+  const row = (day: number) => ({
+    log_date: `2026-01-${String(day).padStart(2, "0")}`, weight_sma7: 70, tdee_estimated: 2300,
+  });
+
+  it("明示した未算出の値を過去の推定で埋めず、収支も未算出にする", () => {
+    const rows = [...Array.from({ length: 14 }, (_, i) => row(i + 1)), {
+      ...row(15), avg_tdee_7d: null, avg_tdee_14d: null,
+    }];
+    expect(batchTdeeAverage(rows, 7)).toBeNull();
+    expect(calcEnergyBalance(2100, batchTdeeAverage(rows, 14))).toBeNull();
+  });
+
+  it("バッチ値をそのまま使い、収支は14日平均を基準にする", () => {
+    const rows = [{ ...row(15), avg_tdee_7d: 2400, avg_tdee_14d: 2500 }];
+    expect(batchTdeeAverage(rows, 7)).toBe(2400);
+    expect(calcEnergyBalance(2100, batchTdeeAverage(rows, 14))).toBe(-400);
+  });
+
+  it("旧バッチの平均は末日の7暦日に3件・14暦日に7件以上あるときだけ補う", () => {
+    const sparse = [1, 2, 3, 4, 5, 9, 15].map(row);
+    expect(batchTdeeAverage(sparse, 7)).toBeNull();
+    expect(batchTdeeAverage(sparse, 14)).toBeNull();
+    const enough = [2, 3, 4, 5, 9, 10, 15].map(row);
+    expect(batchTdeeAverage(enough, 7)).toBe(2300);
+    expect(batchTdeeAverage(enough, 14)).toBe(2300);
   });
 });

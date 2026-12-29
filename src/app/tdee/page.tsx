@@ -2,7 +2,7 @@
 // このページは canonical 値の表示・fallback・整形のみを担う。
 // TDEE の再計算・再集約・再平滑化はここでは行わない。
 //
-// 平滑化仕様: enrich.py の tdee_estimated は weight_sma7.diff() + rolling median (window=7, min_periods=3)
+// 平滑化仕様: enrich.py の tdee_estimated は 実測日の体重移動平均差を日割りし、7暦日中3日以上の候補から中央値を採用
 // 係数: KCAL_PER_KG_FAT = 7200 kcal/kg (Hall et al., 2012)
 // 14日平均 TDEE: enrichedRows の avg_tdee_14d (enrich.py で事前計算済み、傾向判断用の基準線)
 // 7日平均 TDEE:  enrichedRows の avg_tdee_7d  (enrich.py で事前計算済み、短期変化確認用)
@@ -13,6 +13,7 @@ import { TdeeDetailChart } from "@/components/tdee/TdeeDetailChart";
 import { TdeeDailyTable } from "@/components/tdee/TdeeDailyTable";
 import { TdeeRefreshButton } from "@/components/tdee/TdeeRefreshButton";
 import {
+  batchTdeeAverage,
   calcTheoreticalTdee,
   calcEnergyBalance,
   calcTheoreticalWeightChangePerWeek,
@@ -87,8 +88,6 @@ export default async function TdeePage() {
   // avg_tdee_7d / avg_tdee_14d / avg_calories_7d は新規フィールド。古いバッチ結果では undefined になる。
   // per-row 値は chartData / tableData で直接参照する。
   const lastEnrichedRow = enrichedRows.at(-1);
-  const batchAvgTdee7d: number | null = lastEnrichedRow?.avg_tdee_7d ?? null;
-  const batchAvgTdee14d: number | null = lastEnrichedRow?.avg_tdee_14d ?? null;
   const batchAvgCalories7d: number | null =
     enrichedResult.availability.status === "fresh"
       ? recordedCaloriesOrNull(lastEnrichedRow?.avg_calories_7d)
@@ -121,27 +120,8 @@ export default async function TdeePage() {
         theoretical: theoreticalTdee,
       }));
 
-  // KPI: 直近7日平均 TDEE — canonical は batchAvgTdee7d (enrich.py の avg_tdee_7d 最終値)。
-  // 旧バッチ互換 fallback: enrichedRows 末尾 7 件の tdee_estimated 平均（batch canonical ではない）。
-  // 用途: 収支計算・解釈・信頼度の 短期指標 (short-term)。
-  const avgTdee: number | null = batchAvgTdee7d ?? (() => {
-    const vals = enrichedRows.slice(-7)
-      .map((r) => r.tdee_estimated)
-      .filter((v): v is number => v !== null);
-    return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-  })();
-
-  // KPI: 直近14日平均 TDEE — canonical は batchAvgTdee14d (enrich.py の avg_tdee_14d 最終値)。
-  // 旧バッチ互換 fallback: enrichedRows 末尾 14 件の tdee_estimated 平均。
-  // ただし canonical の min_periods=7 に合わせて 7 件未満のときは null を返し、
-  // サンプル不足区間で「14日平均」ラベルを露出しない。
-  // 用途: 傾向判断の基準線 (trend reference)。KPI 主表示・チャート ReferenceLine に使う。
-  const avgTdee14d: number | null = batchAvgTdee14d ?? (() => {
-    const vals = enrichedRows.slice(-14)
-      .map((r) => r.tdee_estimated)
-      .filter((v): v is number => v !== null);
-    return vals.length >= 7 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-  })();
+  const avgTdee = batchTdeeAverage(enrichedRows, 7);
+  const avgTdee14d = batchTdeeAverage(enrichedRows, 14);
 
   // KPI: 直近7日平均カロリー — canonical は batchAvgCalories7d (enrich.py の avg_calories_7d 最終値)。
   // 旧バッチ互換 fallback: 直近7暦日の rawLogs calories 平均。
@@ -212,7 +192,7 @@ export default async function TdeePage() {
   const enrichedTdeeMap = new Map<string, number | null>(
     enrichedRows.map((r) => [r.log_date, r.tdee_estimated])
   );
-  const tableData = sortedRaw.slice(-14).map((row) => ({
+  const tableData = sortedRaw.filter((row) => row.log_date >= d14Start && row.log_date <= today).map((row) => ({
     date: row.log_date,
     calories: recordedCaloriesOrNull(row.calories),
     tdee: enrichedTdeeMap.get(row.log_date) ?? null,
@@ -260,6 +240,12 @@ export default async function TdeePage() {
           実測 TDEE は再計算前のデータを表示しています（最終更新: {enrichedAvailability.lastUpdatedDate}、
           {enrichedAvailability.staleDays}日前の計算）。
           直近入力が反映されるのは次回バッチ実行後です。手動バッチ実行後は「表示を更新」で最新表示にできます。
+        </StatusNotice>
+      )}
+
+      {hasEnrichedData && avgTdee14d === null && (
+        <StatusNotice status="caution" className="mb-5">
+          14日平均と収支を表示するには、直近14日間に実測TDEEを推定できた日が7日以上必要です。
         </StatusNotice>
       )}
 
