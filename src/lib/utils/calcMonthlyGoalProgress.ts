@@ -307,10 +307,14 @@ export function calcMonthlyGoalProgress(input: {
 
   const isCut = phase !== "Bulk";
   const state = calcMonthlyProgressState(deltaKg, requiredPaceKgPerWeek, isCut);
+  // 月次計画の期限警告は月単位のため、当日以降は残り期間の案内だけを外す。
+  const dashboardWarnings = today >= contestDate
+    ? plan.warnings.filter((w) => w.code !== "DEADLINE_TOO_CLOSE")
+    : plan.warnings;
   const dashboardWarningLabel =
     state === "over_pace"
       ? `⚠ 今月末目標を${deltaKg.toFixed(1)}kg上回っています`
-      : getDashboardMonthlyGoalWarningLabel(plan.warnings, today);
+      : getDashboardMonthlyGoalWarningLabel(dashboardWarnings, today);
 
   return {
     hasData: true,

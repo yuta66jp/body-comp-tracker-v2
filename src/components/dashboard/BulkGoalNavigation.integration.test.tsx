@@ -12,7 +12,8 @@ import { calcWeeklyReview } from "@/lib/utils/calcWeeklyReview";
 import { calcDataQuality } from "@/lib/utils/calcDataQuality";
 import { mapToAppSettings } from "@/lib/domain/settings";
 import type { DashboardDailyLog } from "@/lib/supabase/types";
-import type { MonthlyGoalProgress } from "@/lib/utils/calcMonthlyGoalProgress";
+import { addDaysStr } from "@/lib/utils/date";
+import { calcMonthlyGoalProgress, type MonthlyGoalProgress } from "@/lib/utils/calcMonthlyGoalProgress";
 
 const today = "2026-04-14";
 const input = {
@@ -68,6 +69,39 @@ function renderPanels({
 function metricValue(label: string): Element {
   return within(screen.getByTestId("navigator")).getByText(label).parentElement!.lastElementChild!;
 }
+
+describe("月途中の大会日と月末目標", () => {
+  it.each([
+    ["2026-12-10", 5, "大会日直前", 21, -0.33, "計画内"],
+    ["2026-12-14", 1, "大会日直前", 17, -0.41, "計画内"],
+    ["2026-12-15", 0, "本日が大会日", 16, -0.44, "計画内"],
+    ["2026-12-16", -1, "終了済", 15, -0.47, "計画内"],
+    ["2026-12-31", -16, "終了済", 0, null, "再計画推奨"],
+  ] as const)("%s は大会日と月末の残日数・ペース・判定を分ける", (date, days, status, monthDays, pace, label) => {
+    const contestDate = "2026-12-15";
+    const logs = makeLogs(0).map((log, i) => ({ ...log, weight: 71, log_date: addDaysStr(date, i - 13)! }));
+    const metrics = calcReadiness(logs, { contest_date: contestDate, goal_weight: 70 }, date);
+    const monthly = calcMonthlyGoalProgress({
+      contestDate, targetWeight: 70, monthlyPlanStartMonth: "2026-11", monthlyPlanStartWeight: 72,
+      monthlyPlanOverrides: [], comparisonWeight: 71, today: date, phase: "Cut",
+    });
+    expect(metrics.days_to_contest).toBe(days);
+    expect(monthly).toMatchObject({ daysToMonthEnd: monthDays, requiredPaceKgPerWeek: pace });
+    render(<GoalNavigator metrics={metrics} phase="Cut" goalWeight={70} contestDate={contestDate}
+      avgCalories={2300} monthlyGoalProgress={monthly} />);
+
+    expect(screen.getByText(status)).toBeVisible();
+    expect(screen.getByText("月末目標の進捗（最新体重）")).toBeVisible();
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.queryByText(/期限まで残り1ヶ月以下/) !== null).toBe(days > 0);
+    if (days >= 0 && pace !== null) {
+      expect(screen.getByText(/月末までの必要ペース/)).toHaveTextContent(`${pace.toFixed(1)} kg/週`);
+      expect(screen.getByText(`(月末まで残り${monthDays}日)`)).toBeVisible();
+    } else {
+      expect(screen.queryByText(/月末までの必要ペース/)).toBeNull();
+    }
+  });
+});
 
 describe("Cutの目標達成ナビの摂取量", () => {
   function renderCut(days: number, goalWeight: number, avgCalories: number | null) {
@@ -212,7 +246,7 @@ describe("BulkのKPI・目標達成ナビ・週次サマリーの共通判定", 
     expect(nav.getByText(state === "ahead" ? "月末目標を上回る" : "月末目標を超過")).toBeInTheDocument();
     expect(nav.getByText("月末目標との差（最新体重）")).toBeInTheDocument();
     expect(nav.queryByText("増量ペース超過")).not.toBeInTheDocument();
-    expect(nav.queryByText(/先行|残必要ペース/)).not.toBeInTheDocument();
+    expect(nav.queryByText(/先行|月末までの必要ペース/)).not.toBeInTheDocument();
   });
 
   it("月末目標超過でも週次ペースが計画内なら別の注意を残す", () => {

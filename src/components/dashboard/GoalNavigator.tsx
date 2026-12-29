@@ -565,7 +565,7 @@ export function GoalNavigator({
             {/* セクションラベル + 状態バッジ */}
             <div className="flex items-center gap-2 shrink-0">
               <SectionLabel icon={<CalendarDays size={12} />} mb="mb-0">
-                {isCut ? "今月目標進捗" : "月末目標との差（最新体重）"}
+                {isCut ? "月末目標の進捗（最新体重）" : "月末目標との差（最新体重）"}
               </SectionLabel>
               <span
                 className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
@@ -634,13 +634,13 @@ export function GoalNavigator({
             {/* 残必要ペース */}
             {isCut && !reached && status !== "deadline_ended" && monthlyGoalProgress.requiredPaceKgPerWeek !== null && (
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                残必要ペース:{" "}
+                月末までの必要ペース:{" "}
                 <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                   {monthlyGoalProgress.requiredPaceKgPerWeek > 0 ? "+" : ""}
                   {monthlyGoalProgress.requiredPaceKgPerWeek.toFixed(1)} kg/週
                 </span>
                 <span className="ml-1 text-[10px] text-slate-400 dark:text-slate-500">
-                  (残{monthlyGoalProgress.daysToMonthEnd}日)
+                  (月末まで残り{monthlyGoalProgress.daysToMonthEnd}日)
                 </span>
               </span>
             )}
@@ -664,7 +664,7 @@ export function GoalNavigator({
       {/* ── フッター注記 ── */}
       <div className="border-t border-slate-50 bg-slate-50 px-5 py-2 text-[11px] text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
         {isCut
-          ? "体重進捗は 7 日移動平均ベース / 今月進捗は最新体重ベース / ペースは 14 日線形回帰・kg/2週 表示 / 推定値のため目安としてご利用ください"
+          ? "体重進捗は 7 日移動平均ベース / 月末目標の進捗は最新体重ベース / 実績ペースは 14 日線形回帰・kg/2週 表示 / 推定値のため目安としてご利用ください"
           : "今シーズン内のみ / 実績ペースは直近7日平均 − 前の7日平均 / 計画ペースは同じ記録日の月次計画平均との差 / 月末目標との差は最新体重ベース"}
       </div>
     </div>
