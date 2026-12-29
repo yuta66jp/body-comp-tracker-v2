@@ -1,0 +1,63 @@
+name: Dependency Audit
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "ml-pipeline/requirements*.txt"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/ml-*.yml"
+      - ".github/workflows/dependency-audit.yml"
+      - ".github/scripts/*dependency_audit.py"
+  schedule:
+    - cron: "17 22 * * 0" # 月曜 07:17 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: python -m unittest discover -s .github/scripts -p test_dependency_audit.py
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [npm-production, npm-all, python-test, python-ml]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v6
+        if: startsWith(matrix.target, 'npm-')
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Install auditor outside the target environment
+        if: startsWith(matrix.target, 'python-')
+        run: |
+          if ! python -m pip install pip-audit==2.10.1 >/dev/null 2>&1; then
+            echo "::error::Audit setup failed"
+            exit 2
+          fi
+      - name: Check resolved dependencies
+        env:
+          TARGET: ${{ matrix.target }}
+        run: python .github/scripts/dependency_audit.py "$TARGET"

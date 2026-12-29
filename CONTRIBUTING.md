@@ -74,6 +74,33 @@ Recheck overrides when their parent packages change. Run `npm ci` followed by
 zero findings. Run `npm test -- --runInBand --coverage --coverageReporters=text-summary`
 to verify both Jest projects and the existing coverage thresholds.
 
+### 依存関係の点検（#807）
+
+GitHub Actions の **Dependency Audit** は、依存定義・CI / ML ワークフロー・監査処理を変更する `main` 向け PR、毎週月曜 07:17 JST、手動実行で動く。マージ時の二重実行は避ける。Dependabot の通知や CodeQL とは別に、ロックファイルとその時点で解決される Python の間接依存も確認する。
+
+再現には Ubuntu、Node.js 24、Python 3.11 を使う。リポジトリのルートで、監査専用の仮想環境にのみ `python -m pip install pip-audit==2.10.1` を実行し、`python -m pip_audit --version` で版を確認する。アプリの環境変数・本番の認証情報は不要。
+
+| 実行コマンド | 確認対象 |
+|---|---|
+| `python .github/scripts/dependency_audit.py npm-production` | `package-lock.json` の本番用依存（`--omit=dev`） |
+| `python .github/scripts/dependency_audit.py npm-all` | 開発用を含む同じロックファイル（`--include=dev`）。本番用と重複するため件数を合算しない |
+| `python .github/scripts/dependency_audit.py python-test` | `ml-pipeline/requirements-ci.txt` の解決結果 |
+| `python .github/scripts/dependency_audit.py python-ml` | 日次・バックテストと同じ順で `requirements-torch.txt`、`requirements-actions.txt` を導入した結果 |
+| `python -m unittest discover -s .github/scripts -p test_dependency_audit.py` | 合成データの判定テスト。すべて成功すれば `OK` |
+
+Python は対象ごとに空の仮想環境を作り、`pip check` 後の全パッケージを版指定して PyPI に照会する。Linux では PyTorch の CPU 版を確認し、照会時のみ `+cpu` を外す。再解決や自動修正は行わない。
+
+| 表示 | 終了コード | 対応 |
+|---|---|---|
+| `OK` | 0 | 指摘なし |
+| `warning` | 0 | 下記の期限付き例外を再確認 |
+| `action required` | 1 | 重要度を問わず指摘あり。マージを保留し、非公開で対応を判断 |
+| `audit failed` / `Audit setup failed` | 2 | 通信・導入・監査結果の欠落や不整合を確認し再実行。未完了のままマージしない |
+
+詳細は非公開の環境でのみ確認する。npm は対象のオプションで `npm audit --package-lock-only` を実行する。Python は同じ順で導入した環境の解決済み一覧（`名前==版`、上記の CPU 版表記を調整）を使い、監査環境で `python -m pip_audit --strict --no-deps --disable-pip -r resolved.txt` を実行する。共有は [SECURITY.md](SECURITY.md) に従い、公開ログ・Issue・成果物に詳細を残さない。
+
+例外は #802 で非公開記録した ML の1件に限る。正規化した名前・版・指摘 ID がすべて一致し、修正版の報告がない場合のみ **2027-01-12 UTC 末まで** 警告とする。各回で修正版と影響を見直し、修正版の公開・期限切れ・別の指摘があれば失敗させる。修正後は例外を外して再検査する。延長は自動化せず、必要性・期限を非公開で再評価し、承認と PR レビューを経る。
+
 ## E2E Tests (Playwright)
 
 E2E テストは Playwright (Chromium) で実装している。
