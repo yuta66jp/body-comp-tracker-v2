@@ -287,8 +287,8 @@ Client Components のデータ取得も `/api/client-data` 経由で server-side
 | テーブル群 | anon | authenticated | service_role |
 |---|---|---|---|
 | `daily_logs` / `google_health_daily_metrics` / `food_master` / `menu_master` / `settings` | なし | 自分の `user_id` 行のみ SELECT / INSERT / UPDATE / DELETE | RLS バイパス |
-| `predictions` / `analytics_cache` | なし | SELECT のみ | RLS バイパス（ML バッチが書き込み） |
-| `career_logs` / `forecast_backtest_*` | なし | SELECT のみ | ALL（ML バッチが書き込み） |
+| `predictions` / `analytics_cache` / `forecast_backtest_*` | なし | 登録した所有者のみ SELECT | RLS バイパス（ML バッチが書き込み） |
+| `career_logs` | なし | SELECT のみ | ALL |
 
 ### 個人利用デプロイ時の成立条件
 
@@ -296,6 +296,7 @@ Client Components のデータ取得も `/api/client-data` 経由で server-side
 - 公開 signup を無効化するか、invite / 手動作成のみにしている
 - 本番 / preview では server-only `ALLOWED_AUTH_EMAIL` に許可メールを設定している
 - 既存データの `user_id` backfill を完了している
+- [予測・分析結果の所有者](docs/security-single-user-auth.md#予測分析結果の所有者)を確認し、`private.ml_owner` に登録している。未登録時は派生データを表示しない
 - `SUPABASE_SERVICE_ROLE_KEY` はサーバー専用（GitHub Secrets / `.env.local`）に限定し、クライアントバンドルに含めない
 
 本番 / preview で `ALLOWED_AUTH_EMAIL` が未設定の場合、Auth gate は fail-closed になり、Supabase Auth ユーザーが存在してもログインを許可しない。
@@ -398,7 +399,7 @@ npm run build
 ### 4.1 個人利用デプロイ時のアクセス制御
 
 Vercel などにデプロイする場合は、個人利用でも Supabase Auth + RLS を前提にする。
-主要なユーザー入力テーブルは `user_id = auth.uid()` で owner scoped にし、派生データ系テーブルも authenticated read に限定する。
+主要なユーザー入力テーブルは `user_id = auth.uid()` で所有者を判定し、予測・分析・バックテスト結果は登録した所有者のみに読み取りを許可する。
 そのため anon key だけでは、ユーザー入力データもバッチ生成・分析データも読めない。
 
 初回移行時は Supabase Auth の自分用ユーザーを作成し、server-only `ALLOWED_AUTH_EMAIL` を設定した上で、

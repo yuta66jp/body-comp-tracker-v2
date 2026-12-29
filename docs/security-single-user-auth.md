@@ -17,12 +17,13 @@
 
 - `private.google_health_connections`
 
-以下のバッチ生成・派生データは `user_id` を持たないため owner scoped にはしないが、読み取りは authenticated session に限定する。
+以下の派生データは単一の所有者に属する一組として扱い、登録した本人の session にだけ読み取りを許可する。
 
 - `predictions`
 - `analytics_cache`
-- `career_logs`
-- `forecast_backtest_*`
+- `forecast_backtest_runs` / `forecast_backtest_metrics` / `forecast_backtest_predictions`
+
+`career_logs` は従来どおり authenticated session の読み取りに限定する。
 
 ## Supabase Auth 設定
 
@@ -83,6 +84,22 @@ SELECT 'menu_master', COUNT(*) FROM menu_master WHERE user_id IS NULL;
 全行の `null_user_id_count` が `0` であれば、既存データの owner backfill は完了している。
 いずれかが `0` 以外の場合、そのテーブルの既存行は RLS によりアプリから見えない可能性がある。
 
+## 予測・分析結果の所有者
+
+`20261229000001_restrict_derived_data_to_owner.sql` は空の `private.ml_owner` を作る。
+登録するまで上記 5 テーブルの既存行は保持され、アプリからは見えない。予測 CSV もデータ行を返さない。
+メールアドレスや登録順、入力行数から所有者を自動で決める処理はない。
+
+1. 対象環境への適用と登録は別途承認を得て行う。切り替え中は旧バッチを含め書き込みを止める。
+2. 管理者が `ALLOWED_AUTH_EMAIL` で許可した本人の `auth.users.id` と、既存の全結果がその本人だけに属することを確認する。
+   帰属が不明な結果や混在があれば登録せず、データの扱いを別途決める。
+3. 確認済みの UUID を管理者が `private.ml_owner(user_id)` に 1 件だけ INSERT する。
+   実際の UUID はリポジトリやログに残さない。登録後は下記の動作確認を行う。
+
+設定は 1 行に制限され、アプリとバッチからは変更できない。バッチ用の `get_ml_owner_id()` は
+`service_role` だけが実行でき、未登録時は NULL を返す。
+Auth ユーザーを削除すると登録も解除される。アカウントの再作成や変更時は既存の結果を別の UUID に引き継がず、帰属を再確認する。
+
 ## 動作確認
 
 - 未ログイン状態でアプリを開くとログイン画面だけが表示される。
@@ -90,7 +107,8 @@ SELECT 'menu_master', COUNT(*) FROM menu_master WHERE user_id IS NULL;
 - `daily_logs` などの主要テーブルは、Supabase anon key だけでは読み書きできない。
 - `google_health_daily_metrics` はログイン済み session の自分の `user_id` 行だけを読み書きできる。
 - `private.google_health_connections` は service role 専用で、ブラウザや anon / authenticated role から直接読ませない。
-- `predictions` / `analytics_cache` / `career_logs` / `forecast_backtest_*` も anon key だけでは読み取りできない。
+- 予測・分析結果は所有者だけがダッシュボード、TDEE、予測精度、予測 CSV で確認でき、別の session と未ログインでは取得できない。
+- 空のローカル DB で `supabase/tests/derived_data_owner.test.sql` を実行し、5 テーブルの読み取りとバッチの保存を確認する。
 - 自分の session で作成した行には `user_id` が入る。
 - CSV export / Google Health 同期はログイン済み session の行だけを対象にする。
 
