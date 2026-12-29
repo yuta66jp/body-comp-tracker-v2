@@ -7,6 +7,7 @@ import type {
   GoogleHealthStatusApiResponse,
   GoogleHealthStatusSnapshot,
 } from "@/lib/googleHealth/status";
+import { resolveSyncStatus } from "@/lib/googleHealth/syncStatus";
 import { addDaysStr, toJstDateStr } from "@/lib/utils/date";
 
 type GoogleHealthSyncButtonProps = {
@@ -37,6 +38,7 @@ type GoogleHealthSyncSuccessResponse = {
 
 type GoogleHealthSyncErrorResponse = {
   error?: string;
+  code?: string;
   status?: string;
   missingScopes?: string[];
 };
@@ -107,6 +109,11 @@ function buildSyncSuccessMessage(result: GoogleHealthSyncSuccessResponse): strin
 }
 
 function buildSyncErrorMessage(result: GoogleHealthSyncErrorResponse): string {
+  if (result.code) {
+    const status = resolveSyncStatus("error", result.code);
+    if (status === "connected") return "同期できませんでした。時間をおいて再度同期してください。";
+    if (status === "scope_missing" || status === "reauthorization_required") return "Google Health の再認可が必要です。";
+  }
   if (result.status === "incomplete") {
     return "Google Health のデータを最後まで取得できず、保存していません。再度同期してください。";
   }
@@ -148,18 +155,19 @@ export function GoogleHealthSyncButton({ initialStatus }: GoogleHealthSyncButton
   }
 
   function applySyncErrorStatus(result: GoogleHealthSyncErrorResponse) {
-    if (!isVisibleStatus(result.status)) return;
+    const next = result.code ? resolveSyncStatus("error", result.code) : result.status;
+    if (!isVisibleStatus(next)) return;
 
     setStatus((current) => ({
       ...current,
-      status: result.status as GoogleHealthStatusSnapshot["status"],
+      status: next as GoogleHealthStatusSnapshot["status"],
       missingScopes: result.missingScopes ?? current.missingScopes,
-      lastErrorCode: result.status ?? current.lastErrorCode,
+      lastErrorCode: result.code ?? result.status ?? current.lastErrorCode,
     }));
   }
 
   async function syncNow() {
-    if (status.status !== "connected") return;
+    if (syncing || status.status !== "connected") return;
 
     setSyncing(true);
     setMessage(null);
@@ -193,7 +201,7 @@ export function GoogleHealthSyncButton({ initialStatus }: GoogleHealthSyncButton
       }
       router.refresh();
     } catch {
-      setErrorMessage("Google Health 同期に失敗しました。");
+      setErrorMessage("Google Health 同期に失敗しました。時間をおいて再度同期してください。");
     } finally {
       setSyncing(false);
     }

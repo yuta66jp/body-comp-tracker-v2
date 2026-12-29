@@ -93,3 +93,15 @@ describe("Google Health status helpers", () => {
     });
   });
 });
+
+it.each([
+  ["google_health_required_sources_api_error", "connected"],
+  ["google_health_api_unauthorized", "reauthorization_required"],
+  ["google_health_steps_api_forbidden", "scope_missing"],
+  ["lookup_failed", "error"],
+])("同期エラー %s を画面上で %s に切り分ける", (code, status) => {
+  const connection = makeConnection({ status: "error", last_error_code: code });
+  expect(buildGoogleHealthConnectionStatus(connection).status).toBe(status);
+  expect(buildGoogleHealthConnectionStatus({ ...connection, granted_scopes: [] }).status).toBe("scope_missing");
+  expect(buildGoogleHealthConnectionStatus({ ...connection, status: "reauthorization_required" }).status).toBe("reauthorization_required");
+});

@@ -1,3 +1,4 @@
+import { resolveSyncStatus } from "./syncStatus";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import type {
   Database,
@@ -147,7 +148,7 @@ export async function saveGoogleHealthOAuthConnection(args: {
   const existing = await getGoogleHealthConnectionByUserId(args.userId, client);
   const missingScopes = getMissingGoogleHealthOAuthScopes(args.token.grantedScopes);
 
-  if (existing?.status === "connected" && missingScopes.length > 0) {
+  if (existing && resolveSyncStatus(existing.status, existing.last_error_code) === "connected" && missingScopes.length > 0) {
     return { connection: existing, missingScopes, status: "scope_missing" };
   }
   if (existing?.status === "reauthorization_required" && !args.token.refreshToken) {
@@ -219,11 +220,12 @@ export async function resolveGoogleHealthStoredAccessToken(
     });
   }
 
-  if (connection.status !== "connected") {
+  const status = resolveSyncStatus(connection.status, connection.last_error_code);
+  if (status !== "connected") {
     return toAccessTokenResultError({
-      status: connection.status,
+      status,
       statusCode: 409,
-      message: `Google Health connection status is ${connection.status}.`,
+      message: `Google Health connection status is ${status}.`,
     });
   }
 
@@ -309,7 +311,7 @@ export async function resolveGoogleHealthStoredAccessToken(
     await updateGoogleHealthConnection(client, userId, {
       status: reauthorizationRequired ? "reauthorization_required" : "error",
       last_checked_at: new Date().toISOString(),
-      last_error_code: error instanceof Error ? error.message : "google_health_oauth_token_refresh_failed",
+      last_error_code: reauthorizationRequired && error instanceof Error ? error.message : "google_health_oauth_token_refresh_failed",
       last_error_message: reauthorizationRequired
         ? "Google Health OAuth refresh token is no longer valid."
         : "Google Health OAuth token refresh failed.",

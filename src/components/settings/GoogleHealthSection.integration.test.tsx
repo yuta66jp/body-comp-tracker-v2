@@ -150,3 +150,12 @@ describe("GoogleHealthSection", () => {
     expect(screen.getByRole("button", { name: "連携を解除" })).toBeInTheDocument();
   });
 });
+
+it("連携済みで同期に失敗した場合は再認可を求めずダッシュボードへ案内する", () => {
+  render(<GoogleHealthSection initialStatus={makeStatus({
+    status: "connected", grantedScopes: REQUIRED_SCOPES, missingScopes: [],
+    lastErrorCode: "google_health_required_sources_api_error",
+  })} />);
+  expect(screen.getByText(/ダッシュボードから再度同期/)).toBeVisible();
+  expect(screen.queryByText("再認可する")).toBeNull();
+});

@@ -129,6 +129,26 @@ describe("GoogleHealthSyncButton", () => {
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it("必須データの一時障害後は自動で再送せず、次の手動同期で成功に戻る", async () => {
+    const status = makeStatus({ status: "connected", grantedScopes: REQUIRED_SCOPES, missingScopes: [] });
+    const failed = { status: "google_health_api_error", code: "google_health_required_sources_api_error" };
+    const fetchMock = jest.fn()
+      .mockResolvedValueOnce(jsonResponse(failed, 502))
+      .mockResolvedValueOnce(jsonResponse(failed, 502))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, savedCount: 1, skippedCount: 0 }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, ...status }));
+    Object.defineProperty(global, "fetch", { value: fetchMock, writable: true });
+    render(<GoogleHealthSyncButton initialStatus={status} />);
+    for (const attempt of [1, 2]) {
+      fireEvent.click(screen.getByRole("button", { name: "Google Health 同期" }));
+      expect(await screen.findByText(/時間をおいて再度同期/)).toBeVisible();
+      expect(fetchMock).toHaveBeenCalledTimes(attempt);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Google Health 同期" }));
+    expect(await screen.findByText(/同期しました/)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it("ページ取得が未完了なら保存していないことを示し、連携を維持して再試行できる", async () => {
     const fetchMock = jest.fn().mockImplementation(() => Promise.resolve(jsonResponse({ status: "incomplete" }, 502)));
     Object.defineProperty(global, "fetch", { value: fetchMock, writable: true });
