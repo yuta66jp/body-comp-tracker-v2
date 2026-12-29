@@ -18,6 +18,7 @@ jest.mock("@/lib/supabase/server", () => ({
 
 import { NextRequest } from "next/server";
 import { isValidDateParam } from "@/lib/utils/date";
+import { parseCSV } from "@/lib/utils/csvParser";
 import { GET } from "./route";
 import { createClient } from "@/lib/supabase/server";
 
@@ -262,6 +263,13 @@ describe("GET /api/export — daily_logs + Google Health CSV", () => {
     expect(lines[0]).not.toContain("sleep_wake_time");
     expect(lines[0]).not.toContain("last_meal_end_time");
     expect(lines[0]!.split(",")).not.toContain("step_count");
+
+    const imported = parseCSV(csv);
+    const headers = lines[0]!.split(",");
+    expect(imported.errors).toEqual([]);
+    expect(imported.columns.slice(0, 17)).toEqual(headers.slice(0, 17).map(name => ({ name, key: name })));
+    expect(imported.columns.slice(17)).toEqual(headers.slice(17).map(name => ({ name, key: null })));
+    expect(imported.rows[0]).toEqual(SAMPLE_LOG);
 
     const rows = parseCsv(csv);
     expect(rows.map((row) => row.log_date)).toEqual([

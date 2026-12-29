@@ -23,6 +23,29 @@ function previewValue(value: number | string | null | undefined) {
   return value ?? "空欄";
 }
 
+function ColumnPreview({ columns }: Pick<ParseResult, "columns">) {
+  const included: string[] = [];
+  const ignored: string[] = [];
+  columns.forEach(({ name, key }, index) => {
+    if (!key) ignored.push(name || `${index + 1}列目（列名なし）`);
+    else if (key !== "leg_flag") included.push(name === key ? name : `${name} → ${key}`);
+  });
+
+  return (
+    <div className="space-y-2 break-all rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+      <p><strong>取り込む列（{included.length}）</strong><br />{included.join("、") || "なし"}</p>
+      {columns.some(({ key }) => key === "leg_flag") && (
+        <p>leg_flag は形式のみ確認します。保存時は training_type から判定し、CSV の値は使いません。</p>
+      )}
+      {ignored.length > 0 && (
+        <p className="text-amber-800 dark:text-amber-300">
+          <strong>取り込まない列（{ignored.length}）</strong><br />{ignored.join("、")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ImportSection() {
   const fileRef = useRef<HTMLInputElement>(null);
   // 同名のファイルを選び直した場合も、以前の読み込み・照合結果を破棄する。
@@ -61,7 +84,7 @@ export function ImportSection() {
     const reader = new FileReader();
     reader.onerror = () => {
       if (selection !== selectionRef.current) return;
-      setParsed({ rows: [], errors: ["ファイルを読み込めませんでした。選び直してください。"] });
+      setParsed({ columns: [], rows: [], errors: ["ファイルを読み込めませんでした。選び直してください。"] });
     };
     reader.onload = (ev) => {
       if (selection !== selectionRef.current) return;
@@ -71,7 +94,7 @@ export function ImportSection() {
       // これにより preflight 件数・プレビュー key・実保存件数が一致する。
       const { deduped, duplicateCount } = deduplicateByLogDate(parseResult.rows);
       setCsvDuplicateCount(duplicateCount);
-      const deduped_result: ParseResult = { rows: deduped, errors: parseResult.errors };
+      const deduped_result: ParseResult = { ...parseResult, rows: deduped };
       setParsed(deduped_result);
       if (deduped.length > 0) {
         void runPreflight(selection, deduped, deduped_result.errors.length);
@@ -219,6 +242,8 @@ export function ImportSection() {
               <X size={16} />
             </button>
           </div>
+
+          {parsed.columns.length > 0 && <ColumnPreview columns={parsed.columns} />}
 
           {/* 事前集計サマリー（照合中 or 結果表示） */}
           {parsed.rows.length > 0 && (
@@ -474,7 +499,8 @@ export function ImportSection() {
         <code className="font-mono">log_date, weight, calories, protein, fat, carbs, note, is_cheat_day, ...</code>
         <p className="mt-1">・CSVにない列は保持します。空欄は既存値を消去し、タグは空欄・false・0で解除します。</p>
         <p>・カロリーとPFCがすべて0の場合は食事未記録として扱います。</p>
-        <p>・エクスポートしたCSVをそのままインポート可能です</p>
+        <p>・日次CSVから体重・食事・メモ・行動タグなどを取り込めます。</p>
+        <p>・Google Health の9列（歩数・睡眠・HRV・安静時心拍数・取得元・同期日時）は出力専用で、CSV から復元できません。</p>
         <p className="mt-1">・note フィールドのセル内改行（改行を含むクォートフィールド）にも対応しています</p>
       </div>
     </div>
