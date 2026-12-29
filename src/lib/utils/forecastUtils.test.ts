@@ -1,3 +1,5 @@
+import cases from "@/test/ewTrendCases.json";
+import { addDaysStr } from "./date";
 import { buildForecastMap, calcEwLinearForecast, buildYAxisConfig } from "./forecastUtils";
 
 // ─── calcEwLinearForecast ─────────────────────────────────────────────────────
@@ -247,4 +249,25 @@ describe("buildYAxisConfig", () => {
     // 55,60,65,70,75 は 3kg 倍数にならないものも ticks に含まれない（3kg 刻みのみ）
     expect(ticks[0]).toBeCloseTo(57.0); // ceil(55/3)*3 = 57
   });
+});
+
+it.each(cases)("Pythonと共通の $name の7・14日先が1e-6kg以内で一致する", ({ start, weights, expected }) => {
+  const observed = weights.flatMap((weight, i) => {
+    if (weight === null) return [];
+    const window = weights.slice(Math.max(0, i - 6), i + 1).filter((v) => v !== null);
+    return [{ date: addDaysStr(start, i)!, value: window.reduce((a, b) => a + b, 0) / window.length }];
+  });
+  const points = calcEwLinearForecast(observed, observed.at(-1)!.date);
+  for (const [i, horizon] of [7, 14].entries()) {
+    expect(Math.abs(points[horizon - 1]!.value - expected[i]!)).toBeLessThan(1e-6);
+  }
+});
+
+it("平均の最終有効点と起点の間も暦日で延長し、起点後の値は使わない", () => {
+  const points = calcEwLinearForecast([
+    { date: "2026-12-01", value: 70 }, { date: "2026-12-08", value: 69 },
+    { date: "2026-12-16", value: 80 },
+  ], "2026-12-14");
+  expect(points[0]!.date).toBe("2026-12-15");
+  expect(points[0]!.value).toBeCloseTo(68, 6);
 });
