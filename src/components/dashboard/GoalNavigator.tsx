@@ -485,6 +485,14 @@ export function GoalNavigator({
                 記録日平均の前週比を比較しているため、ペース差からのカロリー自動換算は行いません。
               </p>
             </>
+          ) : recommendedIntake !== null && recommendedIntake <= 0 ? (
+            <p className="text-sm leading-relaxed text-amber-700 dark:text-amber-400">
+              現在の条件では目標摂取量を提案できません。大会日と目標体重を見直してください。
+            </p>
+          ) : avgCalories === null && kcalCorrection !== null ? (
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              摂取カロリーを記録すると、平均摂取量に基づく調整案を表示します。
+            </p>
           ) : (
           <>
           {kcalCorrection !== null && Math.abs(kcalCorrection) >= 50 && (
