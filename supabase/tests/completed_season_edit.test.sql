@@ -240,4 +240,67 @@ BEGIN
 END
 $$;
 
+-- #842: 前シーズンの78kgを採用せず、期間内の記録だけで終了体重を決める。
+INSERT INTO auth.users(id) VALUES ('84200000-0000-0000-0000-000000000001');
+
+DO $$
+DECLARE
+  v_owner UUID := '84200000-0000-0000-0000-000000000001';
+  v_id BIGINT;
+BEGIN
+  INSERT INTO seasons (user_id, name, phase, start_date, start_weight, target_date, target_weight,
+                       status, end_date, end_weight, monthly_plan_snapshot)
+  VALUES (v_owner, 'previous', 'Cut', '1905-01-01', 78, '1905-01-31', 74, 'completed', '1905-01-31', 78, NULL),
+         (v_owner, 'no-data', 'Bulk', '1905-04-01', 68, '1905-05-31', 73, 'completed', '1905-05-31', 72, NULL);
+
+  INSERT INTO seasons (user_id, name, phase, start_date, start_weight, target_date, target_weight,
+                       status, end_date, end_weight, monthly_plan_snapshot)
+  VALUES (v_owner, 'legacy', 'Cut', '1905-02-01', 74, '1905-03-31', 67, 'completed', '1905-03-01', 68,
+          '[{"month":"1905-02","actualWeight":68,"targetWeight":67}]')
+  RETURNING id INTO v_id;
+
+  INSERT INTO career_logs(user_id, season_id, log_date, weight, season, target_date)
+  VALUES (v_owner, v_id, '1905-02-20', 68, 'legacy', '1905-03-31');
+  INSERT INTO daily_logs(user_id, log_date, weight)
+  VALUES (v_owner, '1905-01-01', 78), (v_owner, '1905-03-10', 67),
+         (v_owner, '1905-04-15', NULL);
+END
+$$;
+
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '84200000-0000-0000-0000-000000000001';
+
+DO $$
+DECLARE
+  v_season seasons%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT v_season FROM seasons WHERE name = 'legacy';
+  PERFORM update_completed_season(v_season.id, v_season.updated_at, 'renamed', 'Cut', '1905-03-01');
+  IF NOT EXISTS (SELECT 1 FROM seasons WHERE id = v_season.id AND name = 'renamed'
+                 AND end_weight = 68 AND monthly_plan_snapshot = v_season.monthly_plan_snapshot) THEN
+    RAISE EXCEPTION 'rename changed end weight or frozen monthly actuals';
+  END IF;
+
+  SELECT * INTO STRICT v_season FROM seasons WHERE id = v_season.id;
+  PERFORM update_completed_season(v_season.id, v_season.updated_at, 'renamed', 'Bulk', '1905-03-10');
+  IF NOT EXISTS (SELECT 1 FROM seasons WHERE id = v_season.id AND end_weight = 67) THEN
+    RAISE EXCEPTION 'newly included daily weight was ignored';
+  END IF;
+
+  SELECT * INTO STRICT v_season FROM seasons WHERE id = v_season.id;
+  PERFORM update_completed_season(v_season.id, v_season.updated_at, 'renamed', 'Bulk', '1905-02-20');
+  IF NOT EXISTS (SELECT 1 FROM seasons WHERE id = v_season.id AND end_weight = 68)
+     OR NOT EXISTS (SELECT 1 FROM career_logs WHERE season_id = v_season.id AND weight = 68) THEN
+    RAISE EXCEPTION 'in-range career weight was not preserved on shortening';
+  END IF;
+
+  SELECT * INTO STRICT v_season FROM seasons WHERE name = 'no-data';
+  PERFORM update_completed_season(v_season.id, v_season.updated_at, 'no-data', 'Bulk', '1905-04-16');
+  IF NOT EXISTS (SELECT 1 FROM seasons WHERE id = v_season.id AND end_weight IS NULL)
+     OR NOT EXISTS (SELECT 1 FROM seasons WHERE name = 'previous' AND end_weight = 78) THEN
+    RAISE EXCEPTION 'used a weight outside the season or modified another season';
+  END IF;
+END
+$$;
+
 ROLLBACK;

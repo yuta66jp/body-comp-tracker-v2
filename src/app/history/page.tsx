@@ -51,6 +51,9 @@ export default async function HistoryPage() {
         unassignedLogCount={history.unassignedLogCount}
         today={today}
         dailyLogs={dailyLogsResult.kind === "ok" ? dailyLogsResult.data : []}
+        careerWeights={careerLogsResult.kind === "ok" ? careerLogsResult.data.map(
+          ({ season_id, log_date, weight }) => ({ season_id: season_id ?? null, log_date, weight })
+        ) : []}
       />
     </PageShell>
   );

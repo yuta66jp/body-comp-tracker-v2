@@ -9,6 +9,7 @@ import type { SeasonHistoryDailyLog } from "@/lib/queries/dailyLogs";
 interface CompletedSeasonEditorProps {
   season: Season;
   dailyLogs: SeasonHistoryDailyLog[];
+  careerWeights: SeasonHistoryDailyLog[];
   nextSeasonStartDate: string | null;
   today: string;
 }
@@ -26,6 +27,7 @@ function previousDate(date: string): string {
 export function CompletedSeasonEditor({
   season,
   dailyLogs,
+  careerWeights,
   nextSeasonStartDate,
   today,
 }: CompletedSeasonEditorProps) {
@@ -61,24 +63,26 @@ export function CompletedSeasonEditor({
         log.log_date > oldEndDate &&
         log.log_date <= endDate
     ).length;
-    const newEndWeight = [...dailyLogs]
-      .reverse()
-      .find((log) => log.log_date <= endDate && log.weight !== null)?.weight ?? null;
+    if (endDate === oldEndDate) {
+      return { removedCount, addedCount, newEndWeight: season.endWeight, changedActualMonths: 0 };
+    }
+
+    // DBと同じく、昇順の同一シーズンの記録と延長で所属する日次記録を対象にする。
+    const inPeriod = (log: SeasonHistoryDailyLog) =>
+      log.weight !== null && log.log_date >= season.startDate && log.log_date <= endDate;
+    const dailyWeights = dailyLogs.filter((log) =>
+      inPeriod(log) && (log.season_id === season.id || (log.season_id === null && log.log_date > oldEndDate))
+    );
+    const newEndWeight = dailyWeights.at(-1)?.weight
+      ?? careerWeights.filter((log) => log.season_id === season.id && inPeriod(log)).at(-1)?.weight
+      ?? null;
     const changedActualMonths = (season.monthlyPlanSnapshot ?? []).filter((entry) => {
-      const actualWeight = [...dailyLogs]
-        .reverse()
-        .find(
-          (log) =>
-            log.weight !== null &&
-            log.log_date >= season.startDate &&
-            log.log_date <= endDate &&
-            log.log_date.slice(0, 7) === entry.month
-        )?.weight ?? null;
+      const actualWeight = dailyWeights.filter((log) => log.log_date.slice(0, 7) === entry.month).at(-1)?.weight ?? null;
       return actualWeight !== entry.actualWeight;
     }).length;
 
     return { removedCount, addedCount, newEndWeight, changedActualMonths };
-  }, [dailyLogs, endDate, season]);
+  }, [careerWeights, dailyLogs, endDate, season]);
 
   function closeEditor() {
     setIsOpen(false);
@@ -203,7 +207,9 @@ export function CompletedSeasonEditor({
             <div><dt className="text-xs text-slate-400">終了時体重</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{formatWeight(season.endWeight)} → {formatWeight(preview.newEndWeight)}</dd></div>
           </dl>
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-700 dark:border-amber-700/50 dark:bg-amber-900/30 dark:text-amber-300">
-            月次計画の目標値・前月比・設定元は維持し、実績を再計算します（変更対象 {preview.changedActualMonths} か月）。
+            {endDate === season.endDate
+              ? "終了日が変わらないため、終了時体重と月次実績を維持します。"
+              : <>終了時体重には期間内の最新の日次体重を使い、なければ同じシーズンの履歴を使います。どちらもなければ未記録になります。月次計画の目標値・前月比・設定元は維持し、実績を再計算します（変更対象 {preview.changedActualMonths} か月）。</>}
             {phase !== season.phase && " フェーズ変更により、比較グループと目標達成判定も変わります。"}
           </div>
           {message && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{message}</p>}

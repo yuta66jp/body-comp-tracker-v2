@@ -139,6 +139,35 @@ describe("SeasonHistoryExplorer", () => {
     expect(within(legacySection).getByText(/Legacy:/)).toBeInTheDocument();
   });
 
+  it.each([
+    ["2022-03-01", "68.0 kg"],
+    ["2022-02-20", "68.0 kg"],
+    ["2022-03-10", "67.0 kg"],
+  ])("終了日 %s のプレビューは対象シーズン内の体重だけを使う", (endDate, expected) => {
+    const completed = { ...season(2, "旧名称", "Cut", "completed"), startDate: "2022-02-01", endDate: "2022-03-01" };
+    render(
+      <SeasonHistoryExplorer
+        records={[record(completed)]}
+        legacyRecords={[]}
+        unassignedLogCount={1}
+        today="2024-12-31"
+        dailyLogs={[
+          { log_date: "2022-01-01", weight: 78, season_id: 1 },
+          { log_date: "2022-02-15", weight: 77, season_id: 3 },
+          { log_date: "2022-03-10", weight: 67, season_id: null },
+        ]}
+        careerWeights={[{ log_date: "2022-02-20", weight: 68, season_id: 2 }]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "シーズン情報を編集" }));
+    fireEvent.change(screen.getByLabelText("シーズン名"), { target: { value: "新名称" } });
+    fireEvent.change(screen.getByLabelText("終了日"), { target: { value: endDate } });
+    fireEvent.click(screen.getByRole("button", { name: "変更内容を確認" }));
+    expect(screen.getByText(`68.0 kg → ${expected}`)).toBeInTheDocument();
+    if (endDate === completed.endDate) expect(screen.getByText(/月次実績を維持/)).toBeInTheDocument();
+  });
+
   it("終了済みseasonの変更内容と日次ログへの影響を保存前に確認できる", () => {
     render(
       <SeasonHistoryExplorer
