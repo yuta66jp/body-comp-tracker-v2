@@ -1,0 +1,7 @@
+# Limit the additional wheel source to PyTorch. Linux and Windows require
+# the explicit CPU build. The macOS wheel has no +cpu suffix.
+--find-links https://download.pytorch.org/whl/cpu/torch/
+torch==2.16.0+cpu ; sys_platform != "darwin"
+torch==2.16.0 ; sys_platform == "darwin"
+# Use the same setuptools even if the Python 3.11 environment bundles an older version.
+setuptools==84.2.1
