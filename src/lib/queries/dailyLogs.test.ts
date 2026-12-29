@@ -4,6 +4,7 @@
  * Supabase client をモックして、各クエリ関数の戻り値・エラー処理を検証する。
  */
 
+import { buildForecastMap } from "@/lib/utils/forecastUtils";
 import {
   fetchDashboardDailyLogs,
   fetchMacroDailyLogs,
@@ -335,24 +336,60 @@ describe("fetchCareerLogsForDashboard", () => {
 describe("fetchPredictions", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("正常系: Prediction[] を返す", async () => {
-    const rows = [
-      { id: 1, ds: "2026-03-15", yhat: 72.0, model_version: "v1", created_at: "2026-03-14T00:00:00Z" },
-    ];
-    setupChain({ data: rows, error: null });
-    const result = await fetchPredictions();
-    expect(result).toHaveLength(1);
-    expect(result[0]!.ds).toBe("2026-03-15");
+  const day = (d: number) => new Date(Date.UTC(2026, 0, d)).toISOString().slice(0, 10);
+  const series = (anchor: number, run: number) => Array.from({ length: 180 }, (_, i) => ({
+    ds: day(anchor + i + 1), created_at: `2026-01-20T01:00:0${run}Z`, yhat: 70 + run,
+  }));
+
+  function setupPredictions(result: ChainResult) {
+    mockLimit.mockResolvedValue(result);
+    mockOrder.mockReturnValue({ order: mockOrder, limit: mockLimit });
+    mockSelect.mockReturnValue({ order: mockOrder });
+    mockFrom.mockReturnValue({ select: mockSelect });
+  }
+
+  it("起点の前進・旅行5日目の後退・同日再実行でも最新回だけを全体表示に渡す", async () => {
+    const saved = new Map<string, ReturnType<typeof series>[number]>();
+    for (const [run, anchor] of [15, 19, 15, 15].entries()) {
+      const rows = series(anchor, run);
+      rows.forEach(row => saved.set(row.ds, row));
+      const ordered = [...saved.values()].sort((a, b) =>
+        b.created_at.localeCompare(a.created_at) || a.ds.localeCompare(b.ds)
+      );
+      setupPredictions({ data: ordered.slice(0, 180), error: null });
+      const latest = await fetchPredictions();
+      expect(mockOrder).toHaveBeenCalledWith("created_at", { ascending: false });
+      expect(mockOrder).toHaveBeenCalledWith("ds", { ascending: true });
+      expect(mockLimit).toHaveBeenCalledWith(180);
+      expect(latest).toEqual(rows);
+      if (run >= 2) {
+        expect(ordered.filter(row => row.ds > day(20))).toHaveLength(179);
+        const map = buildForecastMap(latest, day(20));
+        expect(map.size).toBe(175);
+        expect([...map.keys()][0]).toBe(day(21));
+        expect([...map.keys()].at(-1)).toBe(day(195));
+        expect(map.has(day(20))).toBe(false);
+        expect(new Set(map.values())).toEqual(new Set([70 + run]));
+      }
+    }
+  });
+
+  it("欠落や別の計算回との混在を完全な結果として扱わない", async () => {
+    const rows = series(15, 1);
+    for (const data of [rows.slice(1), [...rows.slice(1), series(16, 0)[179]], [...rows.slice(1), rows[179]]]) {
+      setupPredictions({ data, error: null });
+      expect(await fetchPredictions()).toEqual([]);
+    }
   });
 
   it("正常系: データが空のとき空配列を返す", async () => {
-    setupChain({ data: [], error: null });
+    setupPredictions({ data: [], error: null });
     const result = await fetchPredictions();
     expect(result).toEqual([]);
   });
 
   it("異常系: DB エラーのとき空配列を返す", async () => {
-    setupChain({ data: null, error: { message: "DB error" } });
+    setupPredictions({ data: null, error: { message: "DB error" } });
     const result = await fetchPredictions();
     expect(result).toEqual([]);
   });

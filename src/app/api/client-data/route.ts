@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import { readLatestPredictions } from "@/lib/queries/dailyLogs";
 import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import { isValidDateParam } from "@/lib/utils/date";
 import { fetchRecipes } from "@/lib/queries/recipes";
@@ -82,10 +83,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (resource === "predictions") {
-    const { data, error } = await supabase
-      .from("predictions")
-      .select("*")
-      .order("ds", { ascending: true });
+    const { data, error } = await readLatestPredictions(supabase);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ data: data ?? [] });
   }

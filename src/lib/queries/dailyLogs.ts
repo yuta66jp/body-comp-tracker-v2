@@ -32,6 +32,7 @@
  * 詳細: docs/daily-logs-read-inventory.md
  */
 import { createClient } from "@/lib/supabase/server";
+import { daysBetween } from "@/lib/utils/date";
 import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import type { DailyLog, DashboardDailyLog, MacroDailyLog, TdeeDailyLog, CareerLog, Prediction } from "@/lib/supabase/types";
 import type { DataQualityLog } from "@/lib/utils/calcDataQuality";
@@ -317,8 +318,26 @@ export async function fetchCareerLogsForDashboard(): Promise<Pick<CareerLog, "lo
   return (data as Pick<CareerLog, "log_date" | "season" | "target_date">[]) ?? [];
 }
 
+// ml-pipeline/predict.py の FORECAST_DAYS と合わせる。
+const FORECAST_DAYS = 180;
+
+/** 最新の計算回を1クエリで読む。起点が戻ると以前の末尾が残るので混在させない。 */
+export async function readLatestPredictions(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { data, error } = await supabase
+    .from("predictions")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .order("ds", { ascending: true })
+    .limit(FORECAST_DAYS);
+  const first = data?.[0];
+  const complete = first && data.length === FORECAST_DAYS && data.every((row, i) =>
+    row.created_at === first.created_at && Number.isFinite(row.yhat) && daysBetween(first.ds, row.ds) === i
+  );
+  return { data: complete ? data : [], error };
+}
+
 /**
- * predictions を全カラム・日付昇順で取得する。
+ * 直近の完全な predictions を日付昇順で取得する。
  * Dashboard ページの ForecastChart 用。
  *
  * フォールバック: エラー時は空配列を返す（ベストエフォート）。
@@ -327,13 +346,10 @@ export async function fetchCareerLogsForDashboard(): Promise<Pick<CareerLog, "lo
  */
 export async function fetchPredictions(): Promise<Prediction[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("predictions")
-    .select("*")
-    .order("ds", { ascending: true });
+  const { data, error } = await readLatestPredictions(supabase);
   if (error) {
     console.error("predictions fetch error:", error.message);
     return [];
   }
-  return (data as Prediction[]) ?? [];
+  return data;
 }
