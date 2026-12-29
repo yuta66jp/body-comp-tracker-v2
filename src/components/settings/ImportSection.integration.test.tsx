@@ -19,8 +19,8 @@ function deferred<T>() {
 
 function renderImport() {
   const { container } = render(<ImportSection />);
-  return (rows: string[]) => {
-    const file = new File([["log_date,weight", ...rows].join("\n")], "logs.csv", { type: "text/csv" });
+  return (rows: string[], header = "log_date,weight") => {
+    const file = new File([[header, ...rows].join("\n")], "logs.csv", { type: "text/csv" });
     fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
   };
 }
@@ -33,6 +33,34 @@ beforeEach(() => {
   jest.mocked(fetchClientData).mockResolvedValue([]);
   jest.mocked(importDailyLogs).mockImplementation(async rows => ({ ok: true, count: rows.length, skipped: 0 }));
   jest.mocked(revalidateAfterImport).mockResolvedValue({ ok: true });
+});
+
+it("通常列だけなら対象外の警告を出さず、派生値の扱いを区別する", async () => {
+  const select = renderImport();
+  expect(screen.getByText(/Google Health の9列.*出力専用/)).toBeVisible();
+  select(["2026-04-01,70,chest,true"], "log_date,weight,training_type,leg_flag");
+  await screen.findByRole("button", { name: confirmName });
+  expect(screen.getByText("取り込む列（3）").parentElement).toHaveTextContent("log_date、weight、training_type");
+  expect(screen.getByText(/leg_flag .*CSV の値は使いません/)).toBeVisible();
+  expect(screen.queryByText(/取り込まない列/)).toBeNull();
+});
+
+it("確認前から別名の対応先と出力専用・未対応列を表示し、対応列のみ取り込む", async () => {
+  const select = renderImport();
+  select(["2026-04-01,70,確認用,460,x,y,z"], '\uFEFFdate,Weight (kg),memo,google_health_sleep_minutes,"custom,field",,constructor');
+  const confirm = await screen.findByRole("button", { name: confirmName });
+  expect(screen.getByText("取り込む列（3）").parentElement).toHaveTextContent(
+    "date → log_date、Weight (kg) → weight、memo → note",
+  );
+  expect(screen.getByText("取り込まない列（4）").parentElement).toHaveTextContent(
+    "google_health_sleep_minutes、custom,field、6列目（列名なし）、constructor",
+  );
+  expect(importDailyLogs).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  expect(screen.getByText("取り込まない列（4）")).toBeVisible();
+  fireEvent.click(button("実行する"));
+  await screen.findByText("1 件をインポートしました");
+  expect(importDailyLogs).toHaveBeenCalledWith([{ log_date: "2026-04-01", weight: 70, note: "確認用" }]);
 });
 
 async function reselect() {

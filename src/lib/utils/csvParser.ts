@@ -41,6 +41,7 @@ export interface ParsedRow {
 }
 
 export interface ParseResult {
+  columns: { name: string; key: keyof ParsedRow | null }[];
   rows: ParsedRow[];
   errors: string[];
 }
@@ -67,7 +68,8 @@ const ALIASES: Record<string, keyof ParsedRow> = {
 };
 
 export function normalizeKey(raw: string): keyof ParsedRow | null {
-  return ALIASES[raw.toLowerCase().trim().replace(/\s+/g, "")] ?? null;
+  const name = raw.toLowerCase().trim().replace(/\s+/g, "");
+  return Object.hasOwn(ALIASES, name) ? ALIASES[name]! : null;
 }
 
 export function parseNum(v: string): number | null {
@@ -205,7 +207,7 @@ export function deduplicateByLogDate(rows: ParsedRow[]): {
  * CSV テキストを ParsedRow の配列に変換する。
  *
  * @param text - CSV 文字列（UTF-8 想定）
- * @returns rows: 有効な行、errors: スキップされた行の説明
+ * @returns columns: ヘッダーと対応先（未対応は null）、rows: 有効な行、errors: スキップされた行の説明
  */
 export function parseCSV(text: string): ParseResult {
   // multiline 対応のトークナイザーで全セルを取得
@@ -213,14 +215,16 @@ export function parseCSV(text: string): ParseResult {
   // 全セルが空文字の行は除外
   const nonEmpty = allRows.filter(({ cells }) => cells.some((c) => c.trim() !== ""));
 
-  if (nonEmpty.length < 2) return { rows: [], errors: ["データ行がありません"] };
+  const columns = (nonEmpty[0]?.cells ?? []).map((cell) => ({
+    name: cell.trim(), key: normalizeKey(cell),
+  }));
+  if (nonEmpty.length < 2) return { columns, rows: [], errors: ["データ行がありません"] };
 
-  const headerCells = nonEmpty[0]!.cells;
-  const headers = headerCells.map((h) => h.trim());
-  const keyMap = headers.map(normalizeKey);
+  const keyMap = columns.map(({ key }) => key);
 
   if (!keyMap.includes("log_date")) {
     return {
+      columns,
       rows: [],
       errors: ["日付列（log_date または date）が見つかりません"],
     };
@@ -228,7 +232,7 @@ export function parseCSV(text: string): ParseResult {
 
   const duplicate = keyMap.find((key, i) => key !== null && keyMap.indexOf(key) !== i);
   if (duplicate) {
-    return { rows: [], errors: [`行 ${nonEmpty[0]!.line}: ${duplicate} の列が重複しています`] };
+    return { columns, rows: [], errors: [`行 ${nonEmpty[0]!.line}: ${duplicate} の列が重複しています`] };
   }
 
   const rows: ParsedRow[] = [];
@@ -238,10 +242,10 @@ export function parseCSV(text: string): ParseResult {
     const { cells, line } = nonEmpty[i]!;
 
     // 列数不足の行はスキップして errors に記録する。
-    // 余剰列（cells.length > headers.length）は keyMap の範囲外として自然に無視される。
-    if (cells.length < headers.length) {
+    // 余剰列（cells.length > columns.length）は keyMap の範囲外として自然に無視される。
+    if (cells.length < columns.length) {
       errors.push(
-        `行 ${line}: 列数が不足しています（期待 ${headers.length} 列、実際 ${cells.length} 列）— スキップ`
+        `行 ${line}: 列数が不足しています（期待 ${columns.length} 列、実際 ${cells.length} 列）— スキップ`
       );
       continue;
     }
@@ -313,5 +317,5 @@ export function parseCSV(text: string): ParseResult {
     rows.push({ ...row, ...normalizeNutritionFields(row) });
   }
 
-  return { rows, errors };
+  return { columns, rows, errors };
 }
