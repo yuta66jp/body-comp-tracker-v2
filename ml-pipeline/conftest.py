@@ -2,6 +2,7 @@
 import logging
 import sys
 from collections import defaultdict
+from contextlib import contextmanager
 from datetime import date, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -50,3 +51,41 @@ def batch_client(monkeypatch, caplog):
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "synthetic")
     monkeypatch.setattr(sys, "argv", ["batch"])
     return client
+
+
+@pytest.fixture
+def neuralprophet_runtime(monkeypatch):
+    """重い依存を導入せずに fit 中の許可範囲を記録する。"""
+    import pandas as pd
+
+    torch = MagicMock()
+    original_load = torch.load
+    module = MagicMock()
+    model = module.NeuralProphet.return_value
+    events = []
+
+    @contextmanager
+    def safe_globals(allowed):
+        assert module.configure.ConfigSeasonality in allowed
+        events.append("enter")
+        try:
+            yield
+        finally:
+            events.append("exit")
+
+    def fit(*args, **kwargs):
+        assert torch.load is original_load
+        events.append("fit")
+
+    def predict(future):
+        events.append("predict")
+        return pd.DataFrame({"ds": [pd.Timestamp("2026-01-01")], "yhat1": [74.0]})
+
+    torch.serialization.safe_globals.side_effect = safe_globals
+    model.fit.side_effect = fit
+    model.predict.side_effect = predict
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "neuralprophet", module)
+    monkeypatch.setitem(sys.modules, "neuralprophet.df_utils", MagicMock())
+    yield SimpleNamespace(module=module, model=model, events=events)
+    assert torch.load is original_load

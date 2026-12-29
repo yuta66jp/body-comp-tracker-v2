@@ -454,99 +454,33 @@ class TestBaselinePredictors:
         assert abs(pred - train["weight"].iloc[-1]) < 1e-6
 
 
-# ── NeuralProphet PyTorch 2.6+ patch ──────────────────────────────────────────
+# ── 学習時のチェックポイント互換処理 ─────────────────────────────────────────
 
-class TestNeuralProphetPyTorchPatch:
-    """make_neuralprophet_predictor の PyTorch 2.6+ weights_only 互換 patch を検証する。
+class TestNeuralProphetCheckpoint:
+    def test_scope_only_during_fit(self, neuralprophet_runtime):
+        runtime = neuralprophet_runtime
+        predict_fn = make_neuralprophet_predictor(BacktestConfig(np_epochs=1))
 
-    torch / neuralprophet は CI 環境に存在しないため sys.modules をモックして検証する。
-    """
+        assert predict_fn(make_df(35), 7) == 74.0
+        assert runtime.events == ["enter", "fit", "exit", "predict"]
+        assert runtime.module.NeuralProphet.call_args.kwargs["epochs"] == 1
+        assert runtime.model.make_future_dataframe.call_args.kwargs["periods"] == 7
 
-    def _make_mock_modules(self, torch_version: str):
-        """torch / neuralprophet のモックを返す。"""
-        import sys
-        from unittest.mock import MagicMock
+    def test_fit_failure_closes_scope_and_skips_origin(self, neuralprophet_runtime):
+        runtime = neuralprophet_runtime
+        runtime.model.fit.side_effect = RuntimeError("fit failed")
+        predict_fn = make_neuralprophet_predictor(BacktestConfig(np_epochs=1))
 
-        mock_torch = MagicMock()
-        mock_torch.__version__ = torch_version
-        original_load = MagicMock(name="original_load")
-        mock_torch.load = original_load
+        assert predict_fn(make_df(35), 7) is None
+        assert runtime.events == ["enter", "exit"]
 
-        mock_np_instance = MagicMock()
-        # forecast["yhat1"].iloc[-1] が float を返すよう設定
-        forecast_df = pd.DataFrame({"yhat1": [74.0] * 10})
-        mock_np_instance.predict.return_value = forecast_df
-        mock_np_instance.make_future_dataframe.return_value = pd.DataFrame({"ds": []})
-
-        mock_neuralprophet = MagicMock()
-        mock_neuralprophet.NeuralProphet.return_value = mock_np_instance
-
-        return mock_torch, mock_neuralprophet, original_load
-
-    def test_torch_load_patched_for_torch26(self):
-        """torch >= 2.6 では torch.load が weights_only=False patch に差し替えられること。"""
-        import sys
-        from unittest.mock import patch as mock_patch
-
-        mock_torch, mock_neuralprophet, original_load = self._make_mock_modules("2.6.0")
-        config = BacktestConfig(np_epochs=1)
-        predict_fn = make_neuralprophet_predictor(config)
+    def test_each_fit_has_its_own_scope(self, neuralprophet_runtime):
+        predict_fn = make_neuralprophet_predictor(BacktestConfig(np_epochs=1))
         train = make_df(35)
 
-        with mock_patch.dict(sys.modules, {
-            "torch": mock_torch,
-            "neuralprophet": mock_neuralprophet,
-        }):
-            predict_fn(train, 7)
-
-        assert mock_torch.load is not original_load, (
-            "torch >= 2.6 では torch.load は weights_only=False patch に差し替えられるべき"
-        )
-
-    def test_torch_load_not_patched_for_torch25(self):
-        """torch < 2.6 では torch.load が変更されないこと。"""
-        import sys
-        from unittest.mock import patch as mock_patch
-
-        mock_torch, mock_neuralprophet, original_load = self._make_mock_modules("2.5.1")
-        config = BacktestConfig(np_epochs=1)
-        predict_fn = make_neuralprophet_predictor(config)
-        train = make_df(35)
-
-        with mock_patch.dict(sys.modules, {
-            "torch": mock_torch,
-            "neuralprophet": mock_neuralprophet,
-        }):
-            predict_fn(train, 7)
-
-        assert mock_torch.load is original_load, (
-            "torch < 2.6 では torch.load は変更されるべきでない"
-        )
-
-    def test_patch_applied_only_once(self):
-        """複数回呼ばれても patch は一度だけ適用されること (二重 wrap 防止)。"""
-        import sys
-        from unittest.mock import patch as mock_patch
-
-        mock_torch, mock_neuralprophet, original_load = self._make_mock_modules("2.6.0")
-        config = BacktestConfig(np_epochs=1)
-        predict_fn = make_neuralprophet_predictor(config)
-        train = make_df(35)
-
-        with mock_patch.dict(sys.modules, {
-            "torch": mock_torch,
-            "neuralprophet": mock_neuralprophet,
-        }):
-            predict_fn(train, 7)
-            patched_load_after_first = mock_torch.load  # patch 適用後の load
-
-            predict_fn(train, 14)
-            patched_load_after_second = mock_torch.load  # 2回目呼び出し後
-
-        # 2回目呼び出しで torch.load がさらに差し替えられていないこと
-        assert patched_load_after_first is patched_load_after_second, (
-            "patch は一度だけ適用されるべき (二重 wrap になっていないこと)"
-        )
+        assert predict_fn(train, 7) == 74.0
+        assert predict_fn(train, 14) == 74.0
+        assert neuralprophet_runtime.events == ["enter", "fit", "exit", "predict"] * 2
 
 
 # ── ManualEventPeriod / parse_event_period ───────────────────────────────────

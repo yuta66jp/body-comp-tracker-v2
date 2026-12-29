@@ -5,8 +5,8 @@ predict.py — NeuralProphet 体重予測バッチ
 実行: python ml-pipeline/predict.py
 
 ■ モジュール構成 (責務分離):
-    トップレベル import: 軽量標準ライブラリ + pandas + ml_owner
-    torch          : run_model() 内で遅延 import（重い + CVE patch が必要なため実行時のみ）
+    トップレベル import: 軽量標準ライブラリ + pandas + ml_owner + neuralprophet_compat
+    torch          : run_model() 内で遅延 import（学習時のみ必要）
     neuralprophet  : run_model() 内で遅延 import（torch 依存のため実行時のみ必要）
     supabase       : get_client() 内で遅延 import（I/O 実行時のみ必要）
 
@@ -28,6 +28,7 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 
 from ml_owner import fetch_owner_daily_logs, get_client, require_ml_owner
+from neuralprophet_compat import neuralprophet_checkpoint_scope
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -134,43 +135,10 @@ def build_clean_series(
     return df.loc[mask, ["ds", "y"]].copy()
 
 
-def patch_torch_load_for_neuralprophet(torch_module) -> bool:
-    """torch 2.6+ の weights_only default 変更を NeuralProphet 用に補正する。
-
-    Returns:
-        patch を適用した場合 true。torch 2.5 以下では false。
-    """
-    if tuple(int(x) for x in torch_module.__version__.split(".")[:2]) < (2, 6):
-        return False
-
-    original_torch_load = torch_module.load
-
-    def trusted_load(
-        f,
-        map_location=None,
-        pickle_module=None,
-        weights_only=None,
-        mmap=None,
-        **kw,
-    ):
-        return original_torch_load(
-            f,
-            map_location=map_location,
-            pickle_module=pickle_module,
-            weights_only=False,
-            mmap=mmap,
-            **kw,
-        )
-
-    torch_module.load = trusted_load
-    return True
-
-
 def run_model(df: pd.DataFrame) -> pd.DataFrame:
     """NeuralProphet で予測を実行して予測 DataFrame を返す。
 
     torch / neuralprophet はこの関数内で遅延 import する（重い依存かつ実行時のみ必要）。
-    torch 2.6+ の weights_only デフォルト変更に対する patch もここで適用する。
     import predict 時に torch / neuralprophet が要求されないよう意図的に遅延させている。
 
     Args:
@@ -183,21 +151,15 @@ def run_model(df: pd.DataFrame) -> pd.DataFrame:
         import torch as _torch
     except ImportError as e:
         raise ImportError(
-            "torch が未導入です。pip install torch でインストールしてください。"
+            "torch が未導入です。ml-pipeline/requirements.txt をインストールしてください。"
         ) from e
 
     try:
         from neuralprophet import NeuralProphet
     except ImportError as e:
         raise ImportError(
-            "neuralprophet が未導入です。pip install neuralprophet でインストールしてください。"
+            "neuralprophet が未導入です。ml-pipeline/requirements.txt をインストールしてください。"
         ) from e
-
-    # torch 2.6+ changed weights_only default to True, which breaks pytorch-lightning's
-    # LR-finder checkpoint restore when loading NeuralProphet objects.
-    # This pipeline only ever loads checkpoints it wrote itself in the same run (trusted),
-    # so overriding weights_only=False is safe here.
-    patch_torch_load_for_neuralprophet(_torch)
 
     model = NeuralProphet(
         n_lags=0,
@@ -205,7 +167,8 @@ def run_model(df: pd.DataFrame) -> pd.DataFrame:
         weekly_seasonality=True,
         daily_seasonality=False,
     )
-    model.fit(df, freq="D", progress=None)
+    with neuralprophet_checkpoint_scope(_torch):
+        model.fit(df, freq="D", progress=None)
 
     future = model.make_future_dataframe(df, periods=FORECAST_DAYS, n_historic_predictions=0)
     forecast = model.predict(future)

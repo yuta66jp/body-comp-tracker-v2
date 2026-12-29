@@ -70,6 +70,7 @@ import numpy as np
 import pandas as pd
 
 from ml_owner import fetch_owner_daily_logs, get_client, require_ml_owner
+from neuralprophet_compat import neuralprophet_checkpoint_scope
 
 logging.basicConfig(
     level=logging.INFO,
@@ -308,45 +309,15 @@ def make_neuralprophet_predictor(config: BacktestConfig) -> Callable:
     CLI で --np-epochs を変えれば再学習コストを調整できる。
     """
     np_epochs = config.np_epochs
-    _pytorch26_patched = False  # torch.load patch を一度だけ適用するためのフラグ
 
     def _predict(train: pd.DataFrame, horizon: int) -> Optional[float]:
         """NeuralProphet: 学習データで再訓練し horizon 日先を予測する。
 
         訓練失敗時は None を返し、その起点をスキップする。
-
-        torch 2.6+ の weights_only=True デフォルト変更への対応:
-          predict.py と同じ torch.load patch を適用する。
-          このプロセス内で生成した checkpoint のみ読み込む (trusted) ため
-          weights_only=False は安全。patch は初回呼び出し時に一度だけ適用する
-          (複数起点で繰り返し呼ばれるため、二重 wrap による連鎖を防ぐ)。
         """
-        nonlocal _pytorch26_patched
         try:
             import torch as _torch  # noqa: PLC0415
             from neuralprophet import NeuralProphet  # noqa: PLC0415
-
-            # torch 2.6+ changed weights_only default to True, which breaks
-            # NeuralProphet's checkpoint restore (Unsupported global:
-            # neuralprophet.configure.ConfigSeasonality).
-            # This pipeline only loads checkpoints it wrote itself (trusted),
-            # so overriding weights_only=False is safe here.
-            if not _pytorch26_patched and (
-                tuple(int(x) for x in _torch.__version__.split(".")[:2]) >= (2, 6)
-            ):
-                _orig_load = _torch.load
-
-                def _trusted_load(
-                    f, map_location=None, pickle_module=None, weights_only=None,
-                    mmap=None, **kw
-                ):
-                    return _orig_load(f, map_location=map_location, weights_only=False, **kw)
-
-                _torch.load = _trusted_load
-                _pytorch26_patched = True
-                log.debug(
-                    "PyTorch 2.6+ 互換 patch を適用 (backtest, weights_only=False)"
-                )
 
             df_np = train[["log_date", "weight"]].rename(
                 columns={"log_date": "ds", "weight": "y"}
@@ -358,7 +329,8 @@ def make_neuralprophet_predictor(config: BacktestConfig) -> Callable:
                 daily_seasonality=False,
                 yearly_seasonality=False,
             )
-            m.fit(df_np, freq="D", progress="none")
+            with neuralprophet_checkpoint_scope(_torch):
+                m.fit(df_np, freq="D", progress="none")
             future = m.make_future_dataframe(df_np, periods=horizon, n_historic_predictions=0)
             forecast = m.predict(future)
             return float(forecast["yhat1"].iloc[-1])
