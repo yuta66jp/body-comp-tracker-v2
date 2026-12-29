@@ -52,7 +52,7 @@ export default async function ForecastAccuracyPage() {
           <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
             GitHub Actions の{" "}
             <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded">ml-backtest.yml</code>{" "}
-            を手動実行するか、毎週月曜 AM 4:00 JST の自動実行をお待ちください。
+            を手動実行するか、毎週土曜午前4時（日本時間）の自動実行をお待ちください。
           </p>
           <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">ローカルでの実行:</p>
           <div className="mt-1 flex flex-col items-center gap-1 text-xs">
