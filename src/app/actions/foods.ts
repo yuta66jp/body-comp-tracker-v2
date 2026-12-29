@@ -4,6 +4,7 @@ import { createClient, requireCurrentUser } from "@/lib/supabase/server";
 import { AUTH_REQUIRED_MESSAGE, isAuthRequiredError } from "@/lib/auth/actionErrors";
 import { revalidateAfterFoodMutation } from "@/lib/cache/revalidate";
 import type { Database, Json } from "@/lib/supabase/types";
+import { MENU_AMOUNT_ERROR, validMenuAmounts } from "@/lib/schemas/menuAmount";
 import type { RecipeItem } from "@/lib/supabase/types";
 
 type FoodMasterInsert = Database["public"]["Tables"]["food_master"]["Insert"];
@@ -54,6 +55,7 @@ export async function insertMenu(payload: {
 }): Promise<FoodActionResult> {
   const auth = await getCurrentUserIdForFoodAction();
   if (!auth.ok) return { error: auth.error, reason: auth.reason };
+  if (!validMenuAmounts(payload.recipe)) return { error: MENU_AMOUNT_ERROR };
 
   const supabase = await createClient();
   const { error } = await supabase.from("menu_master").insert({
@@ -72,6 +74,7 @@ export async function updateMenu(
 ): Promise<FoodActionResult> {
   const auth = await getCurrentUserIdForFoodAction();
   if (!auth.ok) return { error: auth.error, reason: auth.reason };
+  if (!validMenuAmounts(payload.recipe)) return { error: MENU_AMOUNT_ERROR };
 
   const supabase = await createClient();
   const { error } = await supabase

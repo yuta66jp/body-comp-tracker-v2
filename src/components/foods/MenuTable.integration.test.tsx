@@ -347,3 +347,78 @@ describe("MenuTable — 削除", () => {
     expect(screen.getAllByText("鶏飯セット").length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("セットの分量", () => {
+  const change = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+  const pick = (value: string) => {
+    change(screen.getByRole("combobox"), "鶏むね肉");
+    change(screen.getByLabelText("セットに追加する分量 (g)"), value);
+    fireEvent.click(screen.getByRole("button", { name: "セットに食品を追加" }));
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockInsertMenu.mockResolvedValue({ error: null });
+    mockUpdateMenu.mockResolvedValue({ error: null });
+    render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
+  });
+
+  it.each(["", "0", "-1", "0.5", "10000", "1e2"])("分量「%s」を100gに置き換えず、追加も保存もしない", amount => {
+    fireEvent.click(screen.getByText("新規セット"));
+    change(screen.getByPlaceholderText("セット名（例: 鶏飯セット）"), "新セット");
+    expect(screen.getByLabelText("セットに追加する分量 (g)")).toHaveValue(100);
+    pick(amount);
+    expect(screen.getByRole("alert")).toHaveTextContent(/1.*9999/);
+    expect(screen.queryByLabelText("鶏むね肉の分量 (g)")).toBeNull();
+    fireEvent.click(screen.getByText("保存"));
+    expect(mockInsertMenu).not.toHaveBeenCalled();
+  });
+
+  it("小数同士の合算で不要な桁が残らない", () => {
+    fireEvent.click(screen.getByText("新規セット"));
+    pick("1.1");
+    pick("2.2");
+    expect(screen.getByLabelText("鶏むね肉の分量 (g)")).toHaveValue(3.3);
+  });
+
+  it("1.5gと同一食品の1gを合算し、保存・再表示の分量と合計を保つ", async () => {
+    jest.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByText("新規セット"));
+      change(screen.getByPlaceholderText("セット名（例: 鶏飯セット）"), "新セット");
+      pick("1.5");
+      expect(screen.getByLabelText("鶏むね肉の分量 (g)")).toHaveValue(1.5);
+      pick("1");
+      expect(screen.getByText("計 3 kcal")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("保存"));
+      await screen.findByText("✓ セットを保存しました");
+      expect(mockInsertMenu).toHaveBeenCalledWith({ name: "新セット", recipe: [{ name: "鶏むね肉", amount: 2.5 }] });
+      act(() => { jest.advanceTimersByTime(1300); });
+      fireEvent.click(screen.getAllByText("新セット")[0]!);
+      expect(screen.getAllByText(/2.5g/).length).toBeGreaterThan(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("編集時も不正な分量・合算後の上限超過を拒否し、9999gなら保存する", async () => {
+    fireEvent.click(screen.getAllByText("編集")[0]!);
+    const amount = screen.getByLabelText("鶏むね肉の分量 (g)");
+    change(amount, "");
+    fireEvent.click(screen.getByText("保存"));
+    expect(mockUpdateMenu).not.toHaveBeenCalled();
+    change(amount, "9997.5");
+    pick("2");
+    expect(amount).toHaveValue(9997.5);
+    expect(screen.getByRole("alert")).toHaveTextContent(/9999/);
+    fireEvent.click(screen.getByText("保存"));
+    expect(mockUpdateMenu).not.toHaveBeenCalled();
+    pick("1.5");
+    expect(amount).toHaveValue(9999);
+    fireEvent.click(screen.getByText("保存"));
+    await screen.findByText("✓ セットを保存しました");
+    expect(mockUpdateMenu).toHaveBeenCalledWith("鶏飯セット", {
+      name: "鶏飯セット", recipe: [{ name: "鶏むね肉", amount: 9999 }, { name: "白米", amount: 150 }],
+    });
+  });
+});
