@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { SMOKE_API, SMOKE_EMAIL, SMOKE_FOOD, smokeCredentials } from "./smokeEnv.ts";
+import { RECIPE_FOOD, SMOKE_API, SMOKE_EMAIL, SMOKE_FOOD, smokeCredentials, verifySmokeCleanup } from "./smokeEnv.ts";
 
 // CLI の出力には鍵が含まれるため、失敗時もコマンド出力をそのまま表示しない。
 function run(command, args, options = {}) {
@@ -22,6 +22,9 @@ function parseReport(output, label) {
   }
 }
 
+const write = process.env.E2E_WRITE_TESTS === "true";
+const recipes = process.env.E2E_RECIPE_TESTS === "true";
+
 async function seed({ API_URL, ANON_KEY, SERVICE_ROLE_KEY }, password) {
   if (API_URL !== SMOKE_API || !ANON_KEY || !SERVICE_ROLE_KEY) {
     throw new Error("一時 Supabase の接続情報が不正です。");
@@ -38,6 +41,17 @@ async function seed({ API_URL, ANON_KEY, SERVICE_ROLE_KEY }, password) {
     user_id: data.user.id, name: SMOKE_FOOD, protein: 12, fat: 6, carbs: 60, calories: 342,
   });
   if (food.error) throw new Error("テスト用の食品を登録できませんでした。");
+  if (write) {
+    const age = await admin.from("settings").insert({ user_id: data.user.id, key: "age", value_num: 30 });
+    if (age.error) throw new Error("年齢の初期化に失敗しました。");
+  }
+  if (recipes) {
+    const ingredient = await admin.from("food_master").insert({
+      user_id: data.user.id, name: RECIPE_FOOD, protein: 20, fat: 1, carbs: 0, calories: 100,
+    });
+    if (ingredient.error) throw new Error("料理用の食品を登録できませんでした。");
+  }
+  return data.user.id;
 }
 
 // Next.js が作業中の .env.local 等を読み込まない、専用の checkout で実行する。
@@ -83,7 +97,18 @@ try {
     "realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor");
   const status = parseReport(cli("status", "-o", "json"), "Supabase");
   const password = randomBytes(32).toString("hex");
-  await seed(status, password);
+  // 自分で起動したコンテナにのみ接続し、テスト利用者の作成前に検証する。
+  if (write) {
+    const sqlFiles = readdirSync("supabase/tests").filter(name => name.endsWith(".test.sql")).sort();
+    if (!sqlFiles.length) throw new Error("SQL テストがありません。");
+    for (const name of sqlFiles) {
+      console.log(`SQL test: ${name}`);
+      run("docker", ["exec", "-i", `supabase_db_${projectId}`, "psql", "-X", "-U", "postgres",
+        "-d", "postgres", "-v", "ON_ERROR_STOP=1"], { input: readFileSync(join("supabase/tests", name)) });
+    }
+    console.log(`SQL tests: ${sqlFiles.length} passed`);
+  }
+  const userId = await seed(status, password);
 
   const env = {
     PATH: process.env.PATH,
@@ -95,25 +120,39 @@ try {
     NEXT_PUBLIC_SUPABASE_ANON_KEY: status.ANON_KEY,
     ALLOWED_AUTH_EMAIL: SMOKE_EMAIL,
   };
-  const testEnv = { ...env, E2E_AUTH_EMAIL: SMOKE_EMAIL, E2E_AUTH_PASSWORD: password };
+  const testEnv = {
+    ...env, E2E_AUTH_EMAIL: SMOKE_EMAIL, E2E_AUTH_PASSWORD: password, E2E_TEST_USER_ID: userId,
+    E2E_WRITE_TESTS: String(write), E2E_RECIPE_TESTS: String(recipes),
+  };
   smokeCredentials(testEnv);
   run("npm", ["run", "build"], { env, stdio: "inherit" });
   // JSON には画面や通信の詳細が含まれ得るため、件数と失敗箇所だけをログに出す。
-  const result = spawnSync("npm", ["run", "--silent", "e2e:smoke", "--", "--reporter=json"], {
+  const specs = ["e2e/smoke.spec.ts"];
+  if (write) specs.push("e2e/write-flows.spec.ts");
+  if (recipes) specs.push("e2e/recipes.spec.ts");
+  const expected = 11 + (write ? 2 : 0) + (recipes ? 2 : 0);
+  const result = spawnSync("npm", ["run", "--silent", "e2e", "--", ...specs, "--reporter=json"], {
     env: testEnv, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
   });
   const report = parseReport(result.stdout, "Playwright");
   const { stats } = report;
-  if (result.status !== 0 || stats.expected !== 11 || stats.skipped || stats.flaky || stats.unexpected) {
+  if (result.status !== 0 || stats.expected !== expected || stats.skipped || stats.flaky || stats.unexpected) {
     for (const suite of report.suites) {
       for (const spec of suite.specs) {
-        if (!spec.ok) console.error(`smoke.spec.ts:${spec.line} failed`);
+        if (!spec.ok) console.error(`${spec.file}:${spec.line} failed`);
       }
     }
-    throw new Error("全 11 件の smoke テストが成功する必要があります。");
+    throw new Error(`全 ${expected} 件の E2E テストが成功する必要があります。`);
   }
   console.log("Smoke tests: 11 passed, 0 skipped");
+  if (write) console.log("Write tests: 2 passed, 0 skipped");
+  if (recipes) console.log("Recipe tests: 2 passed, 0 skipped");
 } finally {
   // 毎回生成した専用 project_id の一時環境に限定する。
   cli("stop", "--project-id", projectId, "--no-backup");
+  const label = `label=com.supabase.cli.project=${projectId}`;
+  const containers = run("docker", ["ps", "-aq", "--filter", label]);
+  const volumes = run("docker", ["volume", "ls", "-q", "--filter", label]);
+  verifySmokeCleanup(containers, volumes);
+  console.log("Isolated DB cleanup verified.");
 }

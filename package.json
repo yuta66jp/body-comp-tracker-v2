@@ -14,7 +14,7 @@
     "test:watch": "jest --watch",
     "e2e": "playwright test",
     "e2e:smoke": "playwright test e2e/smoke.spec.ts",
-    "e2e:write": "E2E_WRITE_TESTS=true playwright test e2e/write-flows.spec.ts",
+    "e2e:write": "playwright test e2e/write-flows.spec.ts",
     "e2e:ui": "playwright test --ui"
   },
   "dependencies": {

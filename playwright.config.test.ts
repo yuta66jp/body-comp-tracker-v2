@@ -1,4 +1,4 @@
-import { SMOKE_API, SMOKE_EMAIL, smokeCredentials } from "./e2e/smokeEnv";
+import { SMOKE_API, SMOKE_EMAIL, smokeCredentials, verifySmokeCleanup, writeCredentials } from "./e2e/smokeEnv";
 
 describe("isolated smoke", () => {
   const env = {
@@ -18,6 +18,28 @@ describe("isolated smoke", () => {
     expect(() => smokeCredentials({ NODE_ENV: "test", CI: "true" })).toThrow();
   });
 
+  it("一時コンテナ・ボリュームが残ると失敗する", () => {
+    expect(() => verifySmokeCleanup("db", "")).toThrow();
+    expect(() => verifySmokeCleanup("", "db-data")).toThrow();
+    expect(() => verifySmokeCleanup("", "\n")).not.toThrow();
+  });
+
+  const baseURL = "http://localhost:3000";
+  const fixture = { ...env, E2E_TEST_USER_ID: "86100000-0000-0000-0000-000000000001" };
+
+  it.each([undefined, "", "0", "false", "TRUE", "1"])("フラグ %p では書き込まない", value => {
+    expect(writeCredentials({ ...fixture, E2E_WRITE_TESTS: value }, baseURL, "E2E_WRITE_TESTS")).toBeNull();
+    expect(writeCredentials({ ...fixture, E2E_RECIPE_TESTS: value }, baseURL, "E2E_RECIPE_TESTS")).toBeNull();
+  });
+
+  it("明示的な有効化と専用ユーザー、隔離したサーバーをすべて必要とする", () => {
+    const enabled = { ...fixture, E2E_WRITE_TESTS: "true" };
+    expect(writeCredentials(enabled, baseURL, "E2E_WRITE_TESTS")?.userId).toBe(fixture.E2E_TEST_USER_ID);
+    expect(writeCredentials(enabled, baseURL, "E2E_RECIPE_TESTS")).toBeNull();
+    expect(() => writeCredentials(enabled, "https://example.invalid", "E2E_WRITE_TESTS")).toThrow();
+    expect(() => writeCredentials({ ...enabled, E2E_TEST_USER_ID: undefined }, baseURL, "E2E_WRITE_TESTS")).toThrow();
+  });
+
   it.each([
     { E2E_ISOLATED: undefined },
     { VERCEL: "1" },
@@ -31,5 +53,6 @@ describe("isolated smoke", () => {
     { E2E_AUTH_PASSWORD: " " },
   ])("rejects invalid settings before login %#", (overrides) => {
     expect(() => smokeCredentials({ ...env, ...overrides })).toThrow();
+    expect(() => writeCredentials({ ...fixture, E2E_WRITE_TESTS: "true", ...overrides }, baseURL, "E2E_WRITE_TESTS")).toThrow();
   });
 });

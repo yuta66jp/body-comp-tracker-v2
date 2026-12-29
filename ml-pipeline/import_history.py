@@ -20,8 +20,6 @@ import os
 import sys
 from uuid import UUID
 
-from supabase import create_client
-
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
 
@@ -148,6 +146,8 @@ def main() -> None:
     except ValueError as error:
         logger.error("%s", error)
         sys.exit(1)
+    from supabase import create_client
+
     client = create_client(url, key)
 
     logger.info("Loading %s ...", csv_path)

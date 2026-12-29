@@ -209,10 +209,11 @@ ForecastChart（`src/components/charts/ForecastChart.tsx`）は 3 タブ（7日 
 | 項目 | 内容 |
 |---|---|
 | TypeScript | lint / tsc / jest / build を CI で自動検証 |
-| Python | pytest で `test_predict.py` / `test_enrich.py` / `test_backtest.py` を CI 監視 |
-| E2E smoke | Playwright でログイン画面と認証済み主要画面を読み取り専用で検証 |
+| Python | 予測・分析・バックテスト・ワークフローと履歴取り込みの単体テストを実行 |
+| SQL | 一時DBで `supabase/tests/*.test.sql` を実行。SQL エラーがあれば失敗 |
+| E2E | 認証を含む画面確認11件、体重・年齢の保存2件、料理のPC・スマホ2件を実行 |
 
-#### E2E smoke の独立実行
+#### SQL・E2E の隔離実行
 
 `.github/workflows/e2e.yml` は、ジョブごとに Supabase の Auth・API・DB を起動し、
 `supabase/migrations` を適用する。架空の利用者と食品を作り、同じローカル API を使って
@@ -222,6 +223,7 @@ Next.js をビルド・起動する。E2E 用の GitHub Secrets や常設のク�
 |---|---|---|
 | `npm run e2e:smoke` | 通常のローカル開発で未認証のログイン画面を確認する | 1件成功、認証済み10件はスキップ |
 | `node e2e/run-smoke.mjs` | CI と同じ隔離環境でログインから食品の表示まで確認する | `11 passed, 0 skipped`、終了コード0 |
+| `E2E_WRITE_TESTS=true E2E_RECIPE_TESTS=true node e2e/run-smoke.mjs` | PR と同じ SQL・画面・保存・料理テストを実行する | SQL 全件と E2E 15件が成功し、`Isolated DB cleanup verified.` が表示される |
 
 全件実行には Node.js 24、Docker、Supabase CLI 2.75.0、Google Chrome が必要。
 通常の環境設定を持ち込まない新規チェックアウトで `npm ci` を実行し、依存関係の導入が成功してから開始する。
@@ -232,14 +234,9 @@ Next.js をビルド・起動する。E2E 用の GitHub Secrets や常設のク�
 含み得るレポートは保存しない。終了時には失敗時も今回のプロジェクトだけを停止してボリュームを破棄する。
 設定不足や接続先の不一致で失敗した場合は、通常利用の認証情報を指定せず、実行環境を確認する。
 
-#### 自動 E2E の再開
-
-1. 隔離環境で全11件の成功と通常 CI の成功を確認し、レビュー後に変更を main に取り込む。
-2. 既存の E2E 専用 Secrets の扱いとワークフロー再有効化は別途承認を得る。共有の接続設定は変更しない。
-3. 旧ワークフローを実行しないよう対象ブランチを最新化する。承認後に GitHub Actions の
-   **E2E Smoke Tests** を有効化し、更新済みの main を選んで手動実行する。
-4. スキップなしの全件成功、通常環境への通信がないこと、一時環境の停止を確認する。
-   想定外の接続や失敗があれば再停止し、実行中のジョブも確認する。旧実行の再試行は避ける。
+PR と main 更新時に自動実行し、手動実行にも対応する。保存と SQL は `E2E_WRITE_TESTS=true`、
+料理は `E2E_RECIPE_TESTS=true` のときだけ追加される。通常の開発環境での書き込みは行わない。
+手動の確認範囲と再実行方法は [CONTRIBUTING.md](CONTRIBUTING.md#e2e-tests-playwright) を参照する。
 
 ---
 
