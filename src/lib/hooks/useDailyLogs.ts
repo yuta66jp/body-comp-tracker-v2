@@ -20,7 +20,7 @@
  */
 "use client";
 
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { fetchClientData } from "@/lib/clientData/fetchJson";
 import type { DailyLog } from "@/lib/supabase/types";
 
@@ -34,16 +34,24 @@ async function fetchDailyLogByDate(date: string): Promise<DailyLog | null> {
   );
 }
 
+const dailyLogKey = (date: string) => ["daily_log_by_date", date] as const;
+
 export function useDailyLogs() {
-  return useSWR<DailyLog[]>("daily_logs", fetchDailyLogs, {
+  const { mutate } = useSWRConfig();
+  const logs = useSWR<DailyLog[]>("daily_logs", fetchDailyLogs, {
     revalidateOnFocus: false,
     dedupingInterval: 60_000,
   });
+  return {
+    ...logs,
+    // 送信時の日付を使う。移動して購読が外れていても古い値を残さない。
+    invalidateDate: (date: string) => mutate(dailyLogKey(date), undefined, { revalidate: true }),
+  };
 }
 
 export function useDailyLogByDate(date: string, enabled: boolean) {
   return useSWR<DailyLog | null>(
-    enabled ? ["daily_log_by_date", date] : null,
+    enabled ? dailyLogKey(date) : null,
     () => fetchDailyLogByDate(date),
     {
       revalidateOnFocus: false,

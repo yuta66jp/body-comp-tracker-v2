@@ -20,7 +20,7 @@ const existing = {
   log_date: toJstDateStr(), weight: 70, calories: 2200, protein: 150, fat: 60, carbs: 265,
   note: "元のメモ", is_cheat_day: true, had_bowel_movement: true, training_type: "quads", work_mode: "office",
 };
-const mockList = { data: undefined as Partial<DailyLog>[] | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
+const mockList = { invalidateDate: jest.fn(), data: undefined as Partial<DailyLog>[] | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
 const mockDay = { data: undefined as Partial<DailyLog> | null | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
 const mockByDate = jest.fn((_date: string, _enabled: boolean) => mockDay);
 const button = (name: string) => screen.getByRole("button", { name });
@@ -167,6 +167,7 @@ describe("保存応答と次の編集", () => {
     expect(button("保存")).toBeEnabled();
     expect(close).not.toHaveBeenCalled();
     expect(mockList.mutate).toHaveBeenCalledTimes(1);
+    expect(mockList.invalidateDate).toHaveBeenCalledWith(existing.log_date);
   });
 
   it("保存通知後に再表示した画面を古いタイマーで閉じない", async () => {
@@ -200,4 +201,36 @@ describe("保存応答と次の編集", () => {
     expect(saveDailyLog).toHaveBeenCalledTimes(2);
     await finish();
   });
+});
+
+it.each(["-5", "0", "300.1", "1e2"])("不正な体重 %s の間はメモと食事を残し、修正後にまとめて保存する", async (value) => {
+  mockList.data = [];
+  mockDay.data = null;
+  render(<MealLogger sidebar />);
+  edit("メモ", "訂正待ち");
+  fireEvent.click(button("食品を追加"));
+  fireEvent.click(button("テスト食品を追加"));
+  edit("体重 (kg)", value);
+  expect(screen.getByLabelText("体重 (kg)")).toHaveAccessibleDescription(/体重は 0 kg より大きく 300 kg 以下/);
+  expect(button("保存")).toBeDisabled();
+  fireEvent.click(button("保存"));
+  expect(saveDailyLog).not.toHaveBeenCalled();
+  edit("体重 (kg)", "70.5");
+  await act(async () => { fireEvent.click(button("保存")); });
+  expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ weight: 70.5, note: "訂正待ち", calories: 342 }));
+});
+
+it("体重の未編集・入力途中の空欄・削除予定を区別する", async () => {
+  mockList.data = [existing];
+  render(<MealLogger sidebar />);
+  edit("メモ", "メモのみ");
+  await act(async () => { fireEvent.click(button("保存")); });
+  expect(saveDailyLog).toHaveBeenLastCalledWith(expect.objectContaining({ weight: undefined }));
+  edit("体重 (kg)", "");
+  expect(button("保存")).toBeDisabled();
+  fireEvent.click(button("元に戻す"));
+  expect(screen.getByLabelText("体重 (kg)")).toHaveValue(70);
+  fireEvent.click(button("体重を削除予定にする"));
+  await act(async () => { fireEvent.click(button("保存")); });
+  expect(saveDailyLog).toHaveBeenLastCalledWith(expect.objectContaining({ weight: null }));
 });
