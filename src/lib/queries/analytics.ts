@@ -25,10 +25,10 @@ import type { AnalyticsCache, EnrichedLogPayloadRow } from "@/lib/supabase/types
  * enriched_logs フェッチ結果。
  *
  * status:
- *   fresh / stale / unavailable — analytics/status.ts の AnalyticsAvailability に準じる
+ *   fresh / stale / unknown / unavailable — analytics/status.ts の AnalyticsAvailability に準じる
  *   error                       — Supabase フェッチ失敗
  *
- * rows は status が fresh / stale のときのみ存在する。
+ * rows は status が fresh / stale / unknown のときのみ存在する。
  * updatedAt は analytics_cache.updated_at の値（ISO 8601）。
  */
 export interface EnrichedLogsResult {
@@ -65,13 +65,13 @@ function isValidEnrichedLogRow(val: unknown): boolean {
 
 /**
  * analytics_cache の enriched_logs エントリを取得し、
- * 新鮮さ（fresh / stale / unavailable / error）を判定して返す。
+ * 新鮮さ（fresh / stale / unknown / unavailable / error）を判定して返す。
  *
  * @param latestRawLogUpdatedAt  daily_logs の MAX(updated_at) (ISO 8601)。stale 判定に使用する。
  *                               MAX(log_date) ではなく MAX(updated_at) を使うことで、
  *                               過去日の行修正でも stale を正しく検知できる。
  *                               null      = ログが0件の初期状態（正常）→ fresh を維持
- *                               undefined = daily_logs の取得が失敗している → unavailable を返す
+ *                               undefined = daily_logs の取得が失敗している → キャッシュがあれば unknown
  */
 export async function fetchEnrichedLogs(
   latestRawLogUpdatedAt: string | null | undefined

@@ -98,7 +98,7 @@ export default async function TdeePage() {
   const rawCaloriesMap = new Map<string, number | null>(
     sortedRaw.map((r) => [r.log_date, recordedCaloriesOrNull(r.calories)])
   );
-  const hasEnrichedData = enrichedResult.availability.status === "fresh" || enrichedResult.availability.status === "stale";
+  const hasEnrichedData = enrichedAvailability.status === "fresh" || enrichedAvailability.status === "stale" || enrichedAvailability.status === "unknown";
   const chartData = hasEnrichedData
     ? enrichedRows.map((row) => ({
         date: row.log_date.slice(5),
@@ -235,10 +235,17 @@ export default async function TdeePage() {
           理論 TDEE・平均摂取カロリー・体重推移は引き続き表示しています。
         </StatusNotice>
       )}
+      {enrichedAvailability.status === "unknown" && (
+        <StatusNotice status="caution" className="mb-5">
+          記録の更新日時を確認できないため、最新の入力が反映されたかは不明です。
+          実測 TDEE は {enrichedAvailability.lastUpdatedDate} の計算結果を表示しています。
+        </StatusNotice>
+      )}
       {enrichedAvailability.status === "stale" && (
         <StatusNotice status="caution" className="mb-5">
-          実測 TDEE は再計算前のデータを表示しています（最終更新: {enrichedAvailability.lastUpdatedDate}、
-          {enrichedAvailability.staleDays}日前の計算）。
+          実測 TDEE は再計算前のデータです。最終計算日は {enrichedAvailability.lastUpdatedDate} です。
+          {enrichedAvailability.staleDays !== null && enrichedAvailability.staleDays > 0 &&
+            ` 最新の記録更新日より${enrichedAvailability.staleDays}日遅れています。`}
           直近入力が反映されるのは次回バッチ実行後です。手動バッチ実行後は「表示を更新」で最新表示にできます。
         </StatusNotice>
       )}

@@ -27,6 +27,14 @@ export function AnalyticsStatusNote({
 }: Props) {
   if (availability.status === "fresh") return null;
 
+  if (availability.status === "unknown") {
+    return (
+      <span className="inline-block text-xs text-amber-600">
+        記録の更新日時を確認できません。最終計算日 {availability.lastUpdatedDate}
+      </span>
+    );
+  }
+
   if (availability.status === "stale") {
     const dateStr = availability.lastUpdatedDate ?? "不明";
     // staleDays は「キャッシュ日と最新依存データ日の差」。

@@ -4,6 +4,7 @@
  * AnalyticsStatus の意味:
  *   fresh      — 最新入力に対して整合している（バッチが rawLogs の最新日以降に実行済み）
  *   stale      — データはあるが最新入力に対して再計算未反映（値は表示継続、補助注記を付ける）
+ *   unknown    — キャッシュはあるがログの最終更新日時を確認できない
  *   unavailable— 必要な派生データが未作成（バッチ未実行または条件不足）
  *   error      — Supabase フェッチで予期しないエラー発生（PGRST116 以外）
  *
@@ -13,9 +14,9 @@
  *   fresh:       通常表示（注記なし）
  *   error:       エラー表示を行い、再試行を案内する
  */
-import { daysBetween } from "@/lib/utils/date";
+import { daysBetween, toJstDateStr } from "@/lib/utils/date";
 
-export type AnalyticsStatus = "fresh" | "stale" | "unavailable" | "error";
+export type AnalyticsStatus = "fresh" | "stale" | "unknown" | "unavailable" | "error";
 
 export interface AnalyticsAvailability {
   status: AnalyticsStatus;
@@ -43,11 +44,11 @@ export function errorAvailability(): AnalyticsAvailability {
  * @param cacheUpdatedAt             analytics_cache.updated_at (ISO 8601)。null = バッチ未実行
  * @param latestDependencyUpdatedAt  依存データの最新更新日時 (ISO 8601)。
  *                                   null      = 依存データが存在しない（ログ0件の初期状態）→ fresh
- *                                   undefined = 依存データの取得自体が失敗 → unavailable
+ *                                   undefined = 依存データの取得自体が失敗 → unknown
  *
  * 判定ロジック:
  *   - cacheUpdatedAt が null → unavailable
- *   - latestDependencyUpdatedAt が undefined（取得失敗）→ unavailable
+ *   - latestDependencyUpdatedAt が undefined（取得失敗）→ unknown
  *   - latestDependencyUpdatedAt が null（依存データなし）→ fresh
  *   - cacheUpdatedAt < latestDependencyUpdatedAt → stale
  *   - それ以外 → fresh
@@ -60,12 +61,11 @@ export function getAnalyticsAvailability(
     return unavailableAvailability();
   }
 
-  const lastUpdatedDate = cacheUpdatedAt.slice(0, 10); // "YYYY-MM-DD" (表示用)
-
-  // undefined = 依存データの取得が失敗している。鮮度を判定できないため unavailable を返す。
-  // null = 依存データが存在しない正常な初期状態（ログ0件）。バッチは最新と見なして fresh を返す。
+  const cacheTs = Date.parse(cacheUpdatedAt);
+  if (!Number.isFinite(cacheTs)) return errorAvailability();
+  const lastUpdatedDate = toJstDateStr(new Date(cacheTs));
   if (latestDependencyUpdatedAt === undefined) {
-    return unavailableAvailability();
+    return { status: "unknown", lastUpdatedDate, staleDays: null };
   }
 
   if (latestDependencyUpdatedAt === null) {
@@ -74,15 +74,15 @@ export function getAnalyticsAvailability(
 
   // タイムスタンプ全体で比較することで、同日中の intraday 修正（バッチ実行後・同日中の過去日編集）も検知できる。
   // YYYY-MM-DD 文字列を渡した場合は UTC 0:00 として解釈される (new Date("YYYY-MM-DD"))。
-  const cacheTs = new Date(cacheUpdatedAt).getTime();
-  const latestTs = new Date(latestDependencyUpdatedAt).getTime();
+  const latestTs = Date.parse(latestDependencyUpdatedAt);
+  if (!Number.isFinite(latestTs)) return { status: "unknown", lastUpdatedDate, staleDays: null };
 
   if (cacheTs >= latestTs) {
     return { status: "fresh", lastUpdatedDate, staleDays: null };
   }
 
   // staleDays は表示用のため日付粒度で計算する（分単位の差分は不要）
-  const staleDays = daysBetween(lastUpdatedDate, latestDependencyUpdatedAt.slice(0, 10)) ?? 1;
+  const staleDays = daysBetween(lastUpdatedDate, toJstDateStr(new Date(latestTs)));
   return { status: "stale", lastUpdatedDate, staleDays };
 }
 

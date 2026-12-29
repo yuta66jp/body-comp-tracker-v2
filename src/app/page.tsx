@@ -113,7 +113,7 @@ export default async function DashboardPage() {
   // MAX(log_date) ではなく MAX(updated_at) を使うことで、過去日の行修正でも stale を正しく検知できる。
   //
   // logsResult.kind === "error" のとき undefined を渡すことで、analytics の鮮度判定を
-  // "unavailable" に落とす。null（ログが0件の正常初期状態）と区別するため undefined を使う。
+  // キャッシュがあれば "unknown" にする。null（ログが0件の正常初期状態）と区別するため undefined を使う。
   const latestRawLogUpdatedAt: string | null | undefined =
     logsResult.kind === "error"
       ? undefined

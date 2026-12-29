@@ -80,7 +80,7 @@ Dashboard は 18列中 16列を使用しており全列に近い。ただし:
 | `fetchDashboardDailyLogs()` | `daily_logs` | 17列（season_id 含む） | なし | log_date ASC・全期間 | `QueryResult<DashboardDailyLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchMacroDailyLogs(days)` | `daily_logs` | 6列（log_date/weight/calories/protein/fat/carbs） | なし | log_date DESC LIMIT days | `QueryResult<MacroDailyLog[]>` | error banner 表示・早期 return |
 | `fetchTdeeDailyLogs(limit=180)` | `daily_logs` | 3列（log_date/weight/calories） | なし | log_date DESC LIMIT 180 | `QueryResult<TdeeDailyLog[]>` | error banner 表示、空配列フォールバック |
-| `fetchLatestUpdatedAt()` | `daily_logs` | updated_at | なし | updated_at DESC LIMIT 1 | `string \| null` | null（ベストエフォート） |
+| `fetchLatestUpdatedAt()` | `daily_logs` | updated_at | なし | updated_at DESC LIMIT 1 | `string \| null \| undefined` | 0件は null、取得失敗は undefined（鮮度不明） |
 | `fetchSeasonHistoryDailyLogs()` | `daily_logs` | log_date, weight, season_id | なし | log_date ASC | `QueryResult<SeasonHistoryDailyLog[]>` | error banner + career_logs fallback |
 | `fetchDailyLogsForSettings()` | `daily_logs` | log_date, weight, calories | なし | log_date ASC | `QueryResult<DataQualityLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchCareerLogs()` | `career_logs` | `*` (全列) | なし | log_date ASC | `QueryResult<CareerLog[]>` | error banner 表示、空配列フォールバック |
@@ -373,7 +373,7 @@ Macro ページでは:
 fetchRecentDailyLogs(limit: number): Promise<QueryResult<Pick<DailyLog, "log_date" | "weight" | "calories">[]>>
 // SELECT log_date, weight, calories ORDER BY log_date DESC LIMIT {limit}
 
-fetchLatestUpdatedAt(): Promise<string | null>
+fetchLatestUpdatedAt(): Promise<string | null | undefined>
 // SELECT MAX(updated_at) FROM daily_logs  ← Macro / TDEE 共用の stale 判定クエリ
 // 主担当: #166（Macro で先行実装）、#167 で TDEE に流用
 ```
