@@ -17,12 +17,12 @@ jest.mock("@/app/settings/seasonActions", () => ({
   saveSeasonPlanOverrides: jest.fn(),
 }));
 jest.mock("@/app/settings/actions", () => ({ saveSettings: jest.fn() }));
-jest.mock("@/lib/queries/seasons", () => ({ fetchActiveSeason: async () => ({ kind: "ok", data: mockSeason }) }));
+jest.mock("@/lib/queries/seasons", () => ({ fetchActiveSeason: jest.fn(async () => ({ kind: "ok", data: mockSeason })) }));
 jest.mock("@/lib/queries/settings", () => ({
-  fetchSettingsRows: async () => ({ kind: "ok", data: [{ key: "height_cm", value_num: Number(mockHeight), value_str: null }] }),
+  fetchSettingsRows: jest.fn(async () => ({ kind: "ok", data: [{ key: "height_cm", value_num: Number(mockHeight), value_str: null }] })),
 }));
 jest.mock("@/lib/queries/dailyLogs", () => ({
-  fetchDailyLogsForSettings: async () => ({ kind: "ok", data: [{ log_date: "2026-09-05", weight: 67.8 }] }),
+  fetchDailyLogsForSettings: jest.fn(async () => ({ kind: "ok", data: [{ log_date: "2026-09-05", weight: 67.8 }] })),
 }));
 jest.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => null }));
 jest.mock("@/lib/googleHealth/status", () => ({ buildGoogleHealthNotConnectedStatus: () => ({}) }));
@@ -36,7 +36,11 @@ jest.mock("@/components/settings/ExportSection", () => ({ ExportSection: () => n
 jest.mock("@/components/settings/ImportSection", () => ({ ImportSection: () => null }));
 
 import SettingsPage from "./page";
+import { saveSettings } from "./actions";
 import { updateSeasonGoal, updateSeasonPlanStart } from "./seasonActions";
+import { fetchSettingsRows } from "@/lib/queries/settings";
+import { fetchDailyLogsForSettings } from "@/lib/queries/dailyLogs";
+import { fetchActiveSeason } from "@/lib/queries/seasons";
 
 const initialSeason: Season = {
   id: 20,
@@ -64,6 +68,74 @@ function expectSingleSections() {
   expect(screen.getAllByRole("region", { name: "月別目標" })).toHaveLength(1);
   expect(screen.getAllByRole("heading", { name: "目標・身体情報" })).toHaveLength(1);
 }
+
+describe("SettingsPageの通常設定の読み込み", () => {
+  const failure = { kind: "error", message: "offline" } as const;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSeason = { ...initialSeason };
+    mockHeight = "170";
+    jest.mocked(saveSettings).mockResolvedValue({ ok: true });
+  });
+
+  it("取得失敗時は送信手段を残さず、再取得後に年齢だけ変えると他の7項目を維持する", async () => {
+    const { rerender } = render(await SettingsPage());
+    fireEvent.change(screen.getByPlaceholderText("170"), { target: { value: "180" } });
+    jest.mocked(fetchSettingsRows).mockResolvedValueOnce(failure);
+    rerender(await SettingsPage());
+    expect(screen.getByText(/設定データの取得中にエラー/)).toHaveTextContent("再読み込み");
+    expect(screen.queryByPlaceholderText("30")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "シーズン設定を編集" })).toBeEnabled();
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(saveSettings).not.toHaveBeenCalled();
+
+    const values = {
+      height_cm: 174, age: 31, activity_factor: 1.55, target_calories_kcal: 2200,
+      target_protein_g: 150, target_fat_g: 60, target_carbs_g: 265,
+    };
+    jest.mocked(fetchSettingsRows).mockResolvedValueOnce({
+      kind: "ok",
+      data: [
+        ...Object.entries(values).map(([key, value_num]) => ({ key, value_num, value_str: null, updated_at: null })),
+        { key: "sex", value_str: "male", value_num: null, updated_at: null },
+      ],
+    });
+    rerender(await SettingsPage());
+    expect(screen.getByPlaceholderText("170")).toHaveValue(174);
+    expect(screen.getByPlaceholderText("30")).toHaveValue(31);
+    fireEvent.change(screen.getByPlaceholderText("30"), { target: { value: "32" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByText("保存しました");
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({
+      age: "32", sex: "male", height_cm: "174", activity_factor: "1.55",
+      target_calories_kcal: "2200", target_protein_g: "150", target_fat_g: "60", target_carbs_g: "265",
+    }));
+  });
+
+  it("正常な0件なら初回登録ができる", async () => {
+    jest.mocked(fetchSettingsRows).mockResolvedValueOnce({ kind: "ok", data: [] });
+    render(await SettingsPage());
+    expect(screen.queryByText(/設定データの取得中にエラー/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("30"), { target: { value: "32" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByText("保存しました");
+    expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ age: "32" }));
+  });
+
+  it.each(["ログ", "シーズン"])("%sの取得失敗時も、取得済みの通常設定を明示的に消去できる", async (source) => {
+    if (source === "ログ") jest.mocked(fetchDailyLogsForSettings).mockResolvedValueOnce(failure);
+    else jest.mocked(fetchActiveSeason).mockResolvedValueOnce(failure);
+    render(await SettingsPage());
+    expect(screen.getByPlaceholderText("170")).toHaveValue(170);
+    fireEvent.change(screen.getByPlaceholderText("170"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByText("保存しました");
+    expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ height_cm: "" }));
+  });
+});
 
 describe("SettingsPageのシーズン更新", () => {
   let consoleError: jest.SpyInstance;

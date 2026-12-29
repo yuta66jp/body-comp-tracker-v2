@@ -41,18 +41,16 @@ export default async function SettingsPage() {
     fetchGoogleHealthStatusForSettings(user?.id ?? null),
   ]);
 
-  // QueryResult を展開。エラー時はフォールバック値で graceful degradation を維持する。
-  const settingsRows = settingsRowsResult.kind === "ok" ? settingsRowsResult.data : [];
   const logs = logsResult.kind === "ok" ? logsResult.data : [];
   const activeSeason = activeSeasonResult.kind === "ok" ? activeSeasonResult.data : null;
   const qualityReport = calcDataQuality(logs, today);
 
   return (
     <PageShell title="設定">
-      {/* Read error banners — graceful degradation: コンテンツはブロックしない */}
+      {/* 読み込み失敗の影響は該当するセクションに限定する。 */}
       {settingsRowsResult.kind === "error" && (
-        <div className="mb-5 rounded-2xl border border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-700 dark:border-rose-700/50 dark:bg-rose-900/30 dark:text-rose-400">
-          設定データの取得中にエラーが発生しました。ページを再読み込みしてください。
+        <div role="alert" className="mb-5 rounded-2xl border border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-700 dark:border-rose-700/50 dark:bg-rose-900/30 dark:text-rose-400">
+          設定データの取得中にエラーが発生しました。目標・身体情報と目標マクロを編集するには、ページを再読み込みしてください。
         </div>
       )}
       {logsResult.kind === "error" && (
@@ -76,10 +74,13 @@ export default async function SettingsPage() {
           today={today}
           readError={activeSeasonResult.kind === "error"}
         />
-        <SettingsForm
-          key={activeSeason ? `settings:${activeSeason.id}:${activeSeason.updatedAt}` : "no-active-season"}
-          initialSettings={settingsRows}
-        />
+        {/* 通常設定は一括保存するため、取得失敗時に空の初期値で編集させない。 */}
+        {settingsRowsResult.kind === "ok" && (
+          <SettingsForm
+            key={activeSeason ? `settings:${activeSeason.id}:${activeSeason.updatedAt}` : "no-active-season"}
+            initialSettings={settingsRowsResult.data}
+          />
+        )}
         <DataQualityPanel report={qualityReport} />
 
         {/* データ操作セクション: エクスポート / インポート */}
