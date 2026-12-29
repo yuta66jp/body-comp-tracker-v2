@@ -162,6 +162,12 @@ permissions:
 - Do not include secrets, credentials, or sensitive data in public issues, PR descriptions, or commit messages.
 - For vulnerability reports, follow the process in [SECURITY.md](SECURITY.md). Do not open a public issue with vulnerability details.
 
+### 画面の Content Security Policy（#806）
+
+- Next.js の描画処理と初期テーマのスクリプトには、リクエストごとに Proxy で発行する同じ nonce を使う。React のデバッグ用の動的評価は開発時のみ許可する。
+- グラフのサイズや色の指定に使うインラインスタイルは維持する。スタイルの制限を見直す際はグラフとツールチップの表示を確認する。
+- CSP や配信方式を変更するときは `next.config.test.ts` で環境別の許可範囲を確認する。本番相当のビルドで画面が動的描画（`ƒ`）のままか、再読み込みで HTML と CSP の nonce が一致したまま毎回変わるか、テーマ・認証・画面遷移・グラフで CSP 違反がないかを確認する。
+
 ### Code Scanning
 
 | Severity | Expected action |
