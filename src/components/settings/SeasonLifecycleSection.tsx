@@ -96,8 +96,10 @@ export function SeasonLifecycleSection({
   });
 
   const startWeight = useMemo(
-    () => latestWeightOnOrBefore(weightLogs, startInput.startDate),
-    [weightLogs, startInput.startDate]
+    () => startInput.phase === "Bulk"
+      ? weightLogs.find((log) => log.log_date === startInput.startDate)?.weight ?? null
+      : latestWeightOnOrBefore(weightLogs, startInput.startDate),
+    [weightLogs, startInput.phase, startInput.startDate]
   );
   const switchEndDate = initialSeason ? addDaysStr(startInput.startDate, -1) : null;
   const endWeight = useMemo(
@@ -235,7 +237,12 @@ export function SeasonLifecycleSection({
       return;
     }
     if (startWeight === null) {
-      setMessage({ kind: "error", text: "開始日時点の体重記録がありません。先に体重を記録してください。" });
+      setMessage({
+        kind: "error",
+        text: startInput.phase === "Bulk"
+          ? "増量計画には開始日当日の体重が必要です。先に体重を記録してください。"
+          : "開始日時点の体重記録がありません。先に体重を記録してください。",
+      });
       return;
     }
     if (startBulkViolations.length > 0) {
@@ -386,7 +393,7 @@ export function SeasonLifecycleSection({
               <LifecycleField label="目標体重 (kg)" error={fieldErrors.targetWeight}>
                 <input aria-label="新しい目標体重" type="number" min="20" max="200" step="0.1" className={inputClass} value={startInput.targetWeight} onChange={(event) => setStartInput({ ...startInput, targetWeight: event.target.value })} />
               </LifecycleField>
-              <p className="text-xs text-slate-500 sm:col-span-2 lg:col-span-5">開始体重: <strong>{formatWeight(startWeight)}</strong>（開始日時点の最新記録）</p>
+              <p className="text-xs text-slate-500 sm:col-span-2 lg:col-span-5">開始体重: <strong>{formatWeight(startWeight)}</strong>（{startInput.phase === "Bulk" ? "開始日当日の記録が必要です" : "開始日時点の最新記録"}）</p>
               {startBulkViolations.length > 0 && (
                 <p className="text-xs text-rose-600 sm:col-span-2 lg:col-span-5">
                   {bulkLimitMessage(startBulkViolations.map((violation) => violation.month))}

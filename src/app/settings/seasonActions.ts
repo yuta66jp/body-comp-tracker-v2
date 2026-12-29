@@ -306,14 +306,11 @@ export async function startOrSwitchSeason(
     const { data: startLog, error: startLogError } = await supabase
       .from("daily_logs")
       .select("weight")
-      .lte("log_date", parsed.data.startDate)
-      .not("weight", "is", null)
-      .order("log_date", { ascending: false })
-      .limit(1)
+      .eq("log_date", parsed.data.startDate)
       .maybeSingle();
     if (startLogError) return databaseError(startLogError);
     if (startLog?.weight === null || startLog?.weight === undefined) {
-      return databaseError({ message: "season_start_weight_missing" });
+      return databaseError({ message: "season_plan_start_weight_missing" });
     }
     const violations = validateBulkMonthlyPlanLimit({
       phase: parsed.data.phase,

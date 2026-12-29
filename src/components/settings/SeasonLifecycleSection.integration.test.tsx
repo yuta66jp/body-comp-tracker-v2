@@ -9,12 +9,14 @@ jest.mock("@/app/settings/seasonActions", () => ({
   startOrSwitchSeason: jest.fn(),
   endSeason: jest.fn(),
   updateSeasonGoal: jest.fn(),
+  updateSeasonPlanStart: jest.fn(),
 }));
 
 import {
   endSeason,
   startOrSwitchSeason,
   updateSeasonGoal,
+  updateSeasonPlanStart,
 } from "@/app/settings/seasonActions";
 import { SeasonLifecycleSection } from "./SeasonLifecycleSection";
 import type { Season } from "@/lib/domain/season";
@@ -99,6 +101,41 @@ describe("SeasonLifecycleSection", () => {
       });
       expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("前日の記録しかない場合はBulk開始へ進めず、Cutは直近値を使える", () => {
+    render(<SeasonLifecycleSection initialSeason={null}
+      weightLogs={[{ log_date: "2026-03-31", weight: 75.2 }]} today="2026-04-01" />);
+    fireEvent.click(screen.getByRole("button", { name: "シーズンを開始" }));
+    expect(screen.getByText(/開始体重:/)).toHaveTextContent("75.2 kg");
+    fireEvent.change(screen.getByLabelText("新しいシーズン名"), { target: { value: "増量" } });
+    fireEvent.change(screen.getByLabelText("新しいフェーズ"), { target: { value: "Bulk" } });
+    fireEvent.change(screen.getByLabelText("新しい目標日"), { target: { value: "2026-08-31" } });
+    fireEvent.change(screen.getByLabelText("新しい目標体重"), { target: { value: "76" } });
+    expect(screen.getByText(/開始体重:/)).not.toHaveTextContent("75.2 kg");
+    fireEvent.click(screen.getByRole("button", { name: "内容を確認" }));
+    expect(screen.getByRole("status")).toHaveTextContent("開始日当日");
+    expect(screen.queryByRole("button", { name: "開始を確定" })).not.toBeInTheDocument();
+    expect(mockStart).not.toHaveBeenCalled();
+  });
+
+  it("同じ開始日を再確認でき、月次上限を超える日への変更はできない", async () => {
+    jest.mocked(updateSeasonPlanStart).mockResolvedValue({ ok: true });
+    render(<SeasonLifecycleSection initialSeason={{ ...activeSeason, targetWeight: 76 }}
+      weightLogs={[{ log_date: "2026-03-01", weight: 73 }, { log_date: "2026-03-30", weight: 70 }]}
+      today="2026-04-01" />);
+    fireEvent.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
+    fireEvent.click(screen.getByRole("button", { name: "増量計画開始日" }));
+    const date = screen.getByLabelText("増量計画開始日");
+    fireEvent.change(date, { target: { value: "2026-03-30" } });
+    expect(screen.getByRole("button", { name: "変更内容を確認" })).toBeDisabled();
+    fireEvent.change(date, { target: { value: "2026-03-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "変更内容を確認" }));
+    expect(screen.getByText(/基準体重: 73.0 kg/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "開始日変更を確定" }));
+    await waitFor(() => expect(updateSeasonPlanStart).toHaveBeenCalledWith(
+      expect.objectContaining({ planStartDate: "2026-03-01" })
+    ));
   });
 
   it("開始日時点の体重がない場合は確定へ進めない", () => {

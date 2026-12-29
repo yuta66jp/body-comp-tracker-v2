@@ -260,11 +260,12 @@ BEGIN
     RAISE EXCEPTION 'completed season snapshot was directly deleted';
   END IF;
 
+  -- #843: Bulkは起点の実測が必須。終了体重なしの検証には直近値で開始できるCutを使う。
   v_no_end_weight_id := start_or_switch_season(
     NULL,
     NULL,
-    '1901_Bulk',
-    'Bulk',
+    '1901_Cut',
+    'Cut',
     '1901-01-01',
     '1901-06-30',
     80,
