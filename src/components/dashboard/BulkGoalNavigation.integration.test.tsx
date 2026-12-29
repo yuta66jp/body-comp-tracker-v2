@@ -88,6 +88,18 @@ describe("Cutの目標達成ナビの摂取量", () => {
     }
   );
 
+  it.each([0, 7])("達成範囲内で残り%d日は追加減量を提案しない", (days) => {
+    renderCut(days, 69.857, 2200);
+    expect(screen.getByText("現状維持")).toBeVisible();
+    expect(screen.queryByText(/減量必要|推奨調整|目標摂取|遅いため|停滞/)).toBeNull();
+  });
+
+  it("期限後に調整を提案しない", () => {
+    renderCut(-1, 69.857, 2200);
+    expect(screen.getByText("終了済")).toBeVisible();
+    expect(screen.queryByText(/減量必要|推奨調整|目標摂取|データ不足のため/)).toBeNull();
+  });
+
   it("残り6日は従来どおりペース算出を見送る", () => {
     renderCut(6, 67, 2200);
     expect(screen.getByText(/ペース算出なし/)).toBeInTheDocument();

@@ -188,7 +188,7 @@ export default async function DashboardPage() {
     .filter((p): p is { date: string; weight: number } => p.weight !== null);
   const slopePerDay30 = trend30Data.length >= 2 ? calcWeightTrend(trend30Data).slope : null;
   const goalReachResult = calcGoalReachDate(
-    readinessMetrics.weight_7d_avg,
+    readinessMetrics.days_to_contest !== null && readinessMetrics.days_to_contest < 0 ? null : readinessMetrics.weight_7d_avg,
     slopePerDay30,
     goalWeight ?? null,
     today,
@@ -290,6 +290,7 @@ export default async function DashboardPage() {
     {
       avgTdee14d,
       phase,
+      cutGoalAchieved: phase === "Cut" && goalReachResult.status === "achieved",
       googleHealthMetrics,
       bulkPlanPace,
     }

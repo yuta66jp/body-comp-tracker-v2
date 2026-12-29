@@ -26,7 +26,7 @@ import {
   CalendarDays,
 } from "lucide-react";
 import type { ReadinessMetrics } from "@/lib/utils/calcReadiness";
-import { calcGoalStatus, calcKcalCorrection, PACE_CALC_MIN_DAYS } from "@/lib/utils/calcReadiness";
+import { isCutGoalAchieved, calcGoalStatus, calcKcalCorrection, PACE_CALC_MIN_DAYS } from "@/lib/utils/calcReadiness";
 import type { MonthlyGoalProgress } from "@/lib/utils/calcMonthlyGoalProgress";
 import type { BulkWeeklyPlanPace } from "@/lib/utils/bulkWeeklyPlanPace";
 import { bulkPaceRecordNote, formatBulkChange, getBulkPacePresentation } from "./bulkPacePresentation";
@@ -225,9 +225,9 @@ export function GoalNavigator({
   const monthlyStateLabel =
     (!isCut && bulkMonthlyLabels[monthlyGoalProgress.state]) || MONTHLY_STATE_CONFIG[monthlyGoalProgress.state].label;
 
-  // ── 基準体重: 7日平均 優先、なければ単日最新 ──
-  const refWeight = metrics.weight_7d_avg ?? metrics.current_weight;
-  const refWeightLabel = metrics.weight_7d_avg !== null ? "7日平均" : "最新値";
+  // ── 基準体重: Cut は到達予定と同じ7日平均。Bulk のみ最新値で補完 ──
+  const refWeight = metrics.weight_7d_avg ?? (isCut ? null : metrics.current_weight);
+  const refWeightLabel = isCut || metrics.weight_7d_avg !== null ? "7日平均" : "最新値";
 
   // ── 7d avg ベースで必要ペース・残りを再計算 (kg/2週) ──
   const remainingKg =
@@ -241,8 +241,9 @@ export function GoalNavigator({
   const isTooCloseToContest =
     daysLeft2W !== null && daysLeft2W >= 0 && daysLeft2W < PACE_CALC_MIN_DAYS;
 
+  const reached = isCut && isCutGoalAchieved(remainingKg);
   const requiredRateKg2W =
-    remainingKg !== null && daysLeft2W !== null && daysLeft2W >= PACE_CALC_MIN_DAYS
+    !reached && remainingKg !== null && daysLeft2W !== null && daysLeft2W >= PACE_CALC_MIN_DAYS
       ? (-remainingKg / daysLeft2W) * 14
       : null;
 
@@ -262,7 +263,7 @@ export function GoalNavigator({
   const requiredRateKgWeek =
     requiredRateKg2W !== null ? requiredRateKg2W / 2 : null;
   // Bulkの前週比は記録日平均の差であり、固定7日間の傾きとしてkcal換算しない。
-  const kcalCorrection = isCut ? calcKcalCorrection(actualRateKgWeek, requiredRateKgWeek) : null;
+  const kcalCorrection = isCut && !reached ? calcKcalCorrection(actualRateKgWeek, requiredRateKgWeek) : null;
 
   // ── ステータス (kg/2週 ベースで統一して渡す) ──
   const status = calcGoalStatus(
@@ -378,7 +379,7 @@ export function GoalNavigator({
                 valueColor={
                   remainingKg === null
                     ? "text-slate-400"
-                    : Math.abs(remainingKg) < 0.2
+                    : (isCut ? reached : Math.abs(remainingKg) < 0.2)
                     ? "text-emerald-600"
                     : isCut && remainingKg > 0
                     ? "text-rose-600"
@@ -387,7 +388,7 @@ export function GoalNavigator({
                     : "text-slate-700"
                 }
                 note={
-                  remainingKg !== null && remainingKg > 0 && isCut
+                  remainingKg !== null && remainingKg > 0 && isCut && !reached && status !== "deadline_ended"
                     ? "減量必要"
                     : remainingKg !== null && remainingKg < 0 && !isCut
                     ? "増量必要"
@@ -484,6 +485,16 @@ export function GoalNavigator({
               <p className="mt-auto pt-2 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
                 記録日平均の前週比を比較しているため、ペース差からのカロリー自動換算は行いません。
               </p>
+            </>
+          ) : status === "deadline_ended" || status === "deadline_today" || status === "no_contest" ? (
+            <p className="text-xs text-slate-500">大会日までの追加調整は表示しません。</p>
+          ) : reached ? (
+            <>
+              <p className="text-sm font-semibold">現状維持</p>
+              <p className="text-xs text-slate-500">7日平均が目標体重の範囲内です。追加の減量調整はありません。</p>
+              {avgCalories !== null && avgCalories > 0 && (
+                <MetricRow label="平均摂取" value={`${Math.round(avgCalories).toLocaleString()} kcal/日`} />
+              )}
             </>
           ) : recommendedIntake !== null && recommendedIntake <= 0 ? (
             <p className="text-sm leading-relaxed text-amber-700 dark:text-amber-400">
@@ -621,7 +632,7 @@ export function GoalNavigator({
             )}
 
             {/* 残必要ペース */}
-            {isCut && monthlyGoalProgress.requiredPaceKgPerWeek !== null && (
+            {isCut && !reached && status !== "deadline_ended" && monthlyGoalProgress.requiredPaceKgPerWeek !== null && (
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 残必要ペース:{" "}
                 <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">
