@@ -31,7 +31,6 @@ import { mapToAppSettings } from "@/lib/domain/settings";
 import type { DashboardDailyLog, CareerLog } from "@/lib/supabase/types";
 import type { MonthStats } from "@/components/history/SeasonSummary";
 import {
-  buildGoogleHealthNotConnectedStatus,
   buildGoogleHealthStatusError,
   getGoogleHealthStatusForUser,
 } from "@/lib/googleHealth/status";
@@ -75,17 +74,19 @@ function buildMonthStats(logs: DashboardDailyLog[], months = 3): Omit<MonthStats
     });
 }
 
-async function fetchGoogleHealthStatusForDashboard() {
+async function fetchGoogleHealthStatusForDashboard(userId: string) {
   try {
-    const user = await getCurrentUser();
-    if (!user) return buildGoogleHealthNotConnectedStatus();
-    return await getGoogleHealthStatusForUser(user.id);
+    return await getGoogleHealthStatusForUser(userId);
   } catch {
     return buildGoogleHealthStatusError("google_health_connection_status_lookup_failed");
   }
 }
 
 export default async function DashboardPage() {
+  // レイアウトとページは並行して実行されるため、データ取得前にページ側でも認証を確認する。
+  const user = await getCurrentUser();
+  if (!user) return null;
+
   // 基準日を最初に確定し、以降の全計算・クエリ範囲で共有する。
   // revalidate = 0 によりキャッシュなしでレンダリングされるため、
   // toJstDateStr() は常に JST 当日を返す。
@@ -97,7 +98,7 @@ export default async function DashboardPage() {
     fetchSettings(),
     fetchCareerLogsForDashboard(),
     fetchSeasons(),
-    fetchGoogleHealthStatusForDashboard(),
+    fetchGoogleHealthStatusForDashboard(user.id),
   ]);
 
   // QueryResult を展開。エラー時はフォールバック値で graceful degradation を維持する。

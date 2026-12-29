@@ -3,7 +3,9 @@
 import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import DashboardPage from "./page";
-import { fetchCareerLogsForDashboard, fetchDashboardDailyLogs } from "@/lib/queries/dailyLogs";
+import { fetchCareerLogsForDashboard, fetchDashboardDailyLogs, fetchPredictions } from "@/lib/queries/dailyLogs";
+import { getCurrentUser } from "@/lib/supabase/server";
+import { getGoogleHealthStatusForUser } from "@/lib/googleHealth/status";
 import { fetchSeasons } from "@/lib/queries/seasons";
 import { fetchSettings } from "@/lib/queries/settings";
 import { mapToAppSettings } from "@/lib/domain/settings";
@@ -12,6 +14,7 @@ import type { DashboardDailyLog } from "@/lib/supabase/types";
 import { dateRangeStr } from "@/lib/utils/date";
 import { KpiCards } from "@/components/dashboard/KpiCards";
 import { GoalNavigator } from "@/components/dashboard/GoalNavigator";
+import { ForecastChart } from "@/components/charts/ForecastChart";
 
 // 品質・週次・月別表示は実装を通し、DBと無関係な画面部品だけを分離する。
 jest.mock("@/lib/queries/dailyLogs", () => ({
@@ -30,16 +33,16 @@ jest.mock("@/lib/queries/analytics", () => ({
 jest.mock("@/lib/queries/googleHealthDailyMetrics", () => ({
   fetchGoogleHealthDailyMetricsForRange: jest.fn(async () => ({ kind: "ok", data: [] })),
 }));
-jest.mock("@/lib/supabase/server", () => ({ getCurrentUser: jest.fn(async () => null) }));
+jest.mock("@/lib/supabase/server", () => ({ getCurrentUser: jest.fn(async () => ({ id: "test-user" })) }));
 jest.mock("@/lib/googleHealth/status", () => ({
-  buildGoogleHealthNotConnectedStatus: jest.fn(() => ({ connected: false })),
+  getGoogleHealthStatusForUser: jest.fn(async () => ({ status: "not_connected" })),
 }));
 jest.mock("@/components/dashboard/DashboardLayout", () => ({
   DashboardLayout: ({ children, header }: { children: React.ReactNode; header: React.ReactNode }) => <>{header}{children}</>,
 }));
 jest.mock("@/components/dashboard/KpiCards", () => ({ KpiCards: jest.fn(() => null) }));
 jest.mock("@/components/dashboard/GoalNavigator", () => ({ GoalNavigator: jest.fn(() => null) }));
-jest.mock("@/components/charts/ForecastChart", () => ({ ForecastChart: () => null }));
+jest.mock("@/components/charts/ForecastChart", () => ({ ForecastChart: jest.fn(() => null) }));
 
 const season: Season = {
   id: 1,
@@ -85,7 +88,7 @@ function makeLogs(startDate = "2026-08-24"): DashboardDailyLog[] {
   }));
 }
 
-describe("DashboardPageの週次品質集計", () => {
+describe("DashboardPageの認証・予測表示・週次品質集計", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
@@ -96,6 +99,42 @@ describe("DashboardPageの週次品質集計", () => {
   });
 
   afterEach(() => { jest.useRealTimers(); });
+
+  it("未ログイン時は予測を含むダッシュボードのデータ取得を開始しない", async () => {
+    jest.mocked(getCurrentUser).mockResolvedValueOnce(null);
+
+    const page = await DashboardPage();
+
+    expect(fetchPredictions).not.toHaveBeenCalled();
+    expect(fetchDashboardDailyLogs).not.toHaveBeenCalled();
+    expect(fetchSettings).not.toHaveBeenCalled();
+    expect(fetchCareerLogsForDashboard).not.toHaveBeenCalled();
+    expect(fetchSeasons).not.toHaveBeenCalled();
+    expect(getGoogleHealthStatusForUser).not.toHaveBeenCalled();
+    expect(page).toBeNull();
+  });
+
+  it("ログイン時は予測を1回取得してグラフに渡し、確認済みの利用者で接続状態を取得する", async () => {
+    const predictions = [
+      { id: 1, ds: "2026-08-31", yhat: 70.1, model_version: "test", created_at: "2026-08-30T00:00:00Z" },
+    ];
+    jest.mocked(fetchPredictions).mockResolvedValueOnce(predictions);
+
+    render(await DashboardPage());
+
+    expect(getCurrentUser).toHaveBeenCalledTimes(1);
+    expect(getGoogleHealthStatusForUser).toHaveBeenCalledWith("test-user");
+    expect(fetchPredictions).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(ForecastChart).mock.calls[0]![0].predictions).toEqual(predictions);
+  });
+
+  it("ログイン済みで予測が空ならグラフの代わりに従来の案内を表示する", async () => {
+    render(await DashboardPage());
+
+    expect(fetchPredictions).toHaveBeenCalledTimes(1);
+    expect(ForecastChart).not.toHaveBeenCalled();
+    expect(screen.getByText(/ML バッチ（predict.py）が実行されると表示されます/)).toBeInTheDocument();
+  });
 
   it("Bulk開始2日目はシーズン前を未入力・減点にせず、増量ペースは判定待ちのまま", async () => {
     render(await DashboardPage());
