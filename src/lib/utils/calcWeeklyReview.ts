@@ -38,6 +38,7 @@ import { isRecordedCalories } from "./nutritionRecord";
  * - data_insufficient: trendKgPerWeek が null (データ不足)
  */
 export type StagnationLevel =
+  | "achieved"
   | "advancing"
   | "watching"
   | "suspected"
@@ -587,6 +588,7 @@ export function calcWeeklyReview(
   options: {
     avgTdee14d?: number | null;
     phase?: string;
+    cutGoalAchieved?: boolean;
     today?: string;
     googleHealthMetrics?: GoogleHealthDailyMetricForDisplay[];
     bulkPlanPace?: BulkWeeklyPlanPace | null;
@@ -788,6 +790,8 @@ export function calcWeeklyReview(
     hasAnomalies,
     phase
   );
+
+  if (phase === "Cut" && options.cutGoalAchieved) stagnation.level = "achieved";
 
   // ── Findings ──
   const findings = generateFindings(

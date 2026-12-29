@@ -260,7 +260,7 @@ describe("calcGoalReachDate", () => {
   });
 
   // ── achieved ──
-  test("|gap| < 0.1 → status=achieved (7日平均が目標に到達済み)", () => {
+  test("|gap| < 0.2 → status=achieved (7日平均が目標に到達済み)", () => {
     const r = calcGoalReachDate(68.05, -0.1, 68.0, today);
     expect(r.status).toBe("achieved");
     expect(r.label).toBe("達成済み ✓");
@@ -272,11 +272,10 @@ describe("calcGoalReachDate", () => {
     expect(r.status).toBe("achieved");
   });
 
-  // ── stalled ──
-  test("slopePerDay が null (データ不足) → status=stalled", () => {
+  test("未達で傾きを算出できない場合は停滞と判断しない", () => {
     const r = calcGoalReachDate(70.0, null, 68.0, today);
-    expect(r.status).toBe("stalled");
-    expect(r.label).toBe("停滞中");
+    expect(r.status).toBe("no_data");
+    expect(r.label).toBe("—");
   });
 
   test("slopePerDay = 0 → status=stalled", () => {
@@ -517,3 +516,11 @@ describe("現在体重の基準日", () => {
     expect(calcReadiness([...logs, makeDailyLog("2027-01-02", null)], {}, "2027-01-02").current_weight).toBe(66);
   });
 });
+
+it.each([0.09, 0.10, 0.15, 0.20, -0.09, -0.10, -0.15, -0.20])(
+  "減量の到達予定とナビは丸め前の差 %f kg に同じ0.2kg未満の基準を使う", (gap) => {
+    const reached = Math.abs(gap) < 0.2;
+    expect(calcGoalStatus(0, -0.1, gap, 7) === "achieved").toBe(reached);
+    expect(calcGoalReachDate(70 + gap, 0, 70, "2026-08-30").status === "achieved").toBe(reached);
+  },
+);

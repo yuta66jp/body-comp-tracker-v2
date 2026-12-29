@@ -136,6 +136,12 @@ const STAGNATION_CONFIG: Record<
   StagnationLevel,
   { label: string; color: string; bg: string; icon: typeof CheckCircle2 }
 > = {
+  achieved: {
+    label: "目標範囲内",
+    color: "text-emerald-600 dark:text-emerald-400",
+    bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-700/50",
+    icon: CheckCircle2,
+  },
   advancing: {
     label: "順調",
     color: "text-emerald-600 dark:text-emerald-400",

@@ -149,6 +149,7 @@ export function deriveWeeklyInsightItems(
       });
     } else {
     const statusMap: Record<string, InsightStatus> = {
+      achieved:          "ok",
       advancing:         "ok",
       watching:          "caution",
       suspected:         "alert",
@@ -157,6 +158,7 @@ export function deriveWeeklyInsightItems(
     const status = statusMap[stagnation.level] ?? "neutral";
 
     const stateLabel: Record<string, string> = {
+      achieved:          "目標範囲内",
       advancing:         isCut ? "順調に減量中" : "順調に増量中",
       watching:          isCut ? "減量ペースがやや緩め" : "増量ペースがやや緩め",
       suspected:         "体重が横ばい傾向",

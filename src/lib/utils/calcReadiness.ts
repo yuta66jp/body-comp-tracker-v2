@@ -250,7 +250,7 @@ export const PACE_CALC_MIN_DAYS = 7;
 
 /**
  * 目標達成ステータス。
- * - achieved          : 残り ≤ 0.2 kg
+ * - achieved          : 目標との差の絶対値が 0.2 kg 未満
  * - on_track          : 実績ペース ≥ 必要ペース (比率 ≥ 1.0)
  * - adjust            : 比率 0.5〜1.0 未満
  * - behind            : 比率 0.5 未満 または逆方向
@@ -292,7 +292,7 @@ export function calcGoalStatus(
   if (daysToContest === null) return "no_contest";
   if (daysToContest < 0) return "deadline_ended";
   // 達成済みチェックは deadline_today より前: 最終日に達成済みなら "achieved" を優先する
-  if (remainingToGoalKg !== null && Math.abs(remainingToGoalKg) < 0.2) return "achieved";
+  if (isCutGoalAchieved(remainingToGoalKg)) return "achieved";
   if (daysToContest === 0) return "deadline_today";
   // 大会直前 (1 ≤ days < PACE_CALC_MIN_DAYS): 週次ペース算出不可のため専用状態を返す
   // required_rate は null になるため "unknown" と区別することで UI が明示的な fallback を出せる
@@ -313,9 +313,9 @@ export function calcGoalStatus(
 /**
  * KPI 目標到達予定の計算結果。
  *
- * - no_data   : 7日平均または目標体重が取得できない
- * - achieved  : |7日平均 − 目標体重| < 0.1 kg
- * - stalled   : 到達方向へ進んでいない、またはデータ不足でペース不明
+ * - no_data   : 7日平均・目標体重または未達時の傾きが取得できない
+ * - achieved  : |7日平均 − 目標体重| < 0.2 kg
+ * - stalled   : 到達方向へ進んでいない
  * - projected : 到達予定日が推定できた
  */
 export interface GoalReachResult {
@@ -339,7 +339,7 @@ export interface GoalReachResult {
  * 直近トレンドの短期補助線は ForecastChart の EW Linear Trend 線を参照する。
  *
  * @param weight7dAvg  直近7暦日の体重平均 (kg)。null ならラベル "—" を返す
- * @param slopePerDay  直近30暦日の線形回帰 slope (kg/day)。null なら停滞中扱い
+ * @param slopePerDay  直近30暦日の線形回帰 slope (kg/day)。未達で null ならデータ不足
  * @param goalWeight   目標体重 (kg)。null ならラベル "—" を返す
  * @param today        基準日 (YYYY-MM-DD)
  */
@@ -355,13 +355,14 @@ export function calcGoalReachDate(
 
   const gap = weight7dAvg - goalWeight; // 正=まだ上 (Cut), 負=下回った (Bulk)
 
-  if (Math.abs(gap) < 0.1) {
+  if (isCutGoalAchieved(gap)) {
     return { status: "achieved", date: null, label: "達成済み ✓" };
   }
 
-  // 停滞中: ペース不明 / ゼロ / 到達方向と逆
+  if (slopePerDay === null) return { status: "no_data", date: null, label: "—" };
+
+  // 停滞中: ゼロ / 到達方向と逆
   if (
-    slopePerDay === null ||
     slopePerDay === 0 ||
     (gap > 0 && slopePerDay >= 0) || // Cut: 減量必要なのに増減なし or 増量中
     (gap < 0 && slopePerDay <= 0)    // Bulk: 増量必要なのに増減なし or 減量中
@@ -392,4 +393,9 @@ export function calcKcalCorrection(
   const paceGap = requiredRateKgPerWeek - actualRateKgPerWeek;
   const raw = (paceGap * 7200) / 7;
   return Math.round(raw / 50) * 50;
+}
+
+/** 表示前の差で判定し、体重の減算で生じる 0.2 kg 境界の浮動小数誤差だけを除く。 */
+export function isCutGoalAchieved(gap: number | null): boolean {
+  return gap !== null && Math.abs(gap) < 0.2 - 1e-12;
 }

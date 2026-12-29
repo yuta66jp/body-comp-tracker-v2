@@ -100,6 +100,19 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
 
   afterEach(() => { jest.useRealTimers(); });
 
+  it("減量の7日平均が70.143kgで目標70kgなら到達済みと週次の停滞を併記しない", async () => {
+    jest.mocked(fetchSeasons).mockResolvedValue({ kind: "ok", data: [{
+      ...season, phase: "Cut", targetDate: "2026-09-06", targetWeight: 70,
+    }] });
+    jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok",
+      data: makeLogs("2026-08-17").map(log => ({ ...log, weight: 70.143 })),
+    });
+    render(await DashboardPage());
+    expect(jest.mocked(KpiCards).mock.calls[0]![0].goalReachResult.status).toBe("achieved");
+    expect(screen.getByText("目標範囲内")).toBeVisible();
+    expect(screen.queryByText(/停滞疑い|停滞中/)).toBeNull();
+  });
+
   it.each([["2026-08-30", 70], ["2026-08-31", 66]] as const)(
     "日本時間 %s までの体重だけを現在値・月の比較・最小値に使う", async (today, weight) => {
       jest.setSystemTime(new Date(today + "T01:00:00+09:00"));
