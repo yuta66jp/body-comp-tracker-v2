@@ -197,6 +197,16 @@ describe("calcMacroDiff", () => {
 // ════════════════════════════════════════════════════════════════════════════
 
 describe("calcPfcKcalRatio", () => {
+  it.each([
+    [225, 60, 0, 63, 37, 0],
+    [150, 60, 240, 28, 26, 46],
+    [0, 0, 0.1, 0, 0, 100],
+  ])("P=%i F=%i C=%f の熱量比を合計100%%で配分する", (p, f, c, proteinPct, fatPct, carbsPct) => {
+    expect(calcPfcKcalRatio({
+      avgProtein: p, avgFat: f, avgCarbs: c, avgCalories: null, days: 1,
+    })).toMatchObject({ proteinPct, fatPct, carbsPct });
+  });
+
   it("P=150g F=50g C=200g → 正しい kcal と比率を返す", () => {
     const stats: MacroPeriodStats = {
       avgCalories: 2000, avgProtein: 150, avgFat: 50, avgCarbs: 200, days: 7,

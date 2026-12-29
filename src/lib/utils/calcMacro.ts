@@ -46,6 +46,20 @@ export function calcMacroDiff(
   };
 }
 
+/** 最大剰余法で端数の大きい順に配る。同率なら P → F → C の順。 */
+export function roundPfcPercentages(p: number, f: number, c: number): [number, number, number] | null {
+  const amounts = [p, f, c];
+  const total = p + f + c;
+  if (total <= 0 || !Number.isFinite(total) || amounts.some((value) => value < 0)) return null;
+
+  const percentages = amounts.map((value) => Math.floor(value * 100 / total));
+  const order = amounts.map((value, i) => ({ i, remainder: value * 100 - percentages[i]! * total }))
+    .sort((a, b) => b.remainder - a.remainder);
+  const remaining = 100 - percentages.reduce((sum, value) => sum + value, 0);
+  for (const { i } of order.slice(0, remaining)) percentages[i]!++;
+  return [percentages[0]!, percentages[1]!, percentages[2]!];
+}
+
 /**
  * 今週の P/F/C 平均グラム値から kcal 換算比率を返す。
  * P×4 + C×4 + F×9 を 100% とする。
@@ -58,10 +72,9 @@ export function calcPfcKcalRatio(stats: MacroPeriodStats): PfcKcalRatio | null {
   const fKcal = f * 9;
   const cKcal = c * 4;
   const total = pKcal + fKcal + cKcal;
-  if (total <= 0) return null;
-  const proteinPct = Math.round((pKcal / total) * 100);
-  const fatPct     = Math.round((fKcal / total) * 100);
-  const carbsPct   = 100 - proteinPct - fatPct;
+  const percentages = roundPfcPercentages(pKcal, fKcal, cKcal);
+  if (!percentages) return null;
+  const [proteinPct, fatPct, carbsPct] = percentages;
   return {
     proteinKcal: Math.round(pKcal),
     fatKcal:     Math.round(fKcal),

@@ -27,7 +27,7 @@ export function MacroPfcSummary({ ratio }: MacroPfcSummaryProps) {
   if (!ratio) {
     return (
       <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-        <h2 className="mb-2 text-base font-semibold text-gray-700 dark:text-slate-200">今週の PFC 比率</h2>
+        <h2 className="mb-2 text-base font-semibold text-gray-700 dark:text-slate-200">今週の PFC 熱量比</h2>
         <p className="text-sm text-gray-400 dark:text-slate-500">データ不足のため表示できません（P/F/C いずれかが未入力）</p>
       </div>
     );
@@ -42,7 +42,7 @@ export function MacroPfcSummary({ ratio }: MacroPfcSummaryProps) {
   return (
     <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
       <div className="mb-4 flex items-baseline justify-between">
-        <h2 className="text-base font-semibold text-gray-700 dark:text-slate-200">今週の PFC 比率</h2>
+        <h2 className="text-base font-semibold text-gray-700 dark:text-slate-200">今週の PFC 熱量比</h2>
         <span className="text-xs text-gray-400 dark:text-slate-500">PFC由来 {ratio.totalKcal.toLocaleString()} kcal 基準</span>
       </div>
 

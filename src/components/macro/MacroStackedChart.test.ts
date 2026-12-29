@@ -21,3 +21,10 @@ describe("normalizeMacroPoint", () => {
     expect(point.タンパク質! + point.脂質! + point.炭水化物!).toBe(100);
   });
 });
+
+it("重量比は同率の端数をPから配り、0gの栄養素には割り当てない", () => {
+  expect(normalizeMacroPoint({ date: "09-04", protein: 150, fat: 60, carbs: 240 }))
+    .toMatchObject({ タンパク質: 34, 脂質: 13, 炭水化物: 53 });
+  expect(normalizeMacroPoint({ date: "09-04", protein: 5, fat: 3, carbs: 0 }))
+    .toMatchObject({ タンパク質: 63, 脂質: 37, 炭水化物: 0 });
+});
