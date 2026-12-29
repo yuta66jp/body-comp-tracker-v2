@@ -1,3 +1,4 @@
+import { resolveSyncStatus } from "./syncStatus";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import type {
   GoogleHealthConnectionRow,
@@ -59,13 +60,14 @@ function resolveVisibleStatus(args: {
   missingScopes: readonly string[];
 }): GoogleHealthConnectionStatus {
   if (args.missingScopes.length > 0) return "scope_missing";
+  const status = resolveSyncStatus(args.connection.status, args.connection.last_error_code);
   if (
-    args.connection.status === "connected" &&
+    status === "connected" &&
     (!args.connection.encrypted_access_token || !args.connection.encrypted_refresh_token)
   ) {
     return "reauthorization_required";
   }
-  return args.connection.status;
+  return status;
 }
 
 export function buildGoogleHealthConnectionStatus(

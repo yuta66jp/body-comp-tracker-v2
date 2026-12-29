@@ -515,6 +515,25 @@ describe("POST /api/google-health/daily-metrics", () => {
     expect(mockRevalidate).not.toHaveBeenCalled();
   });
 
+  it.each([503, 401, 0])("必須データの失敗 %i を保存せず再試行と再認可を区別する", async (status) => {
+    mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
+    mockResolveStoredAccessToken.mockResolvedValue({ ok: true, accessToken: "stored-google-token" });
+    if (!status) mockFetchGoogleHealthDailyMetrics.mockRejectedValueOnce(new Error("network private detail"));
+    else mockFetchGoogleHealthDailyMetrics.mockResolvedValue({
+      sourceResults: [{ ok: false, key: "sleep", status, message: "failed" }],
+      stepsResult: { ok: true, source: "reconcile", attempts: [] },
+      weightResult: makeWeightResult(), dailyMetrics: [],
+    });
+    const response = await POST(makeRequest({ start: "2026-06-02", end: "2026-06-02" }));
+    const code = status === 401 ? "google_health_api_unauthorized"
+      : status ? "google_health_required_sources_api_error" : "google_health_network_error";
+    const body = await response.json();
+    expect(body.code).toBe(code);
+    expect(JSON.stringify(body)).not.toMatch(/private detail|stored-google-token/);
+    expect(mockMarkConnectionError).toHaveBeenCalledWith(expect.objectContaining({ code }));
+    expect(mockSaveGoogleHealthDailyMetrics).not.toHaveBeenCalled();
+  });
+
   it("必須sourceの取得に失敗した場合はconnection errorを更新して保存しない", async () => {
     mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
     mockResolveStoredAccessToken.mockResolvedValue({

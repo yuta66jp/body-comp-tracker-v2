@@ -27,6 +27,7 @@ const encryptionKey = Buffer.from("0123456789abcdef0123456789abcdef", "utf8").to
 const mockRefreshGoogleHealthOAuthAccessToken = refreshGoogleHealthOAuthAccessToken as jest.Mock;
 
 type ExistingConnection = {
+  last_error_code?: string;
   encrypted_access_token?: Json | null;
   encrypted_refresh_token: Json | null;
   access_token_expires_at?: string | null;
@@ -190,6 +191,20 @@ describe("Google Health connections", () => {
       last_error_code: "reauthorization_required",
     }), { onConflict: "user_id" });
   });
+
+  it.each(["google_health_required_sources_api_error", "google_health_network_error", "google_health_oauth_token_refresh_failed"])(
+    "一時障害 %s の後も権限と有効期限を確認して手動再試行できる", async (code) => {
+      const { client } = makeClient({
+        status: "error", last_error_code: code,
+        encrypted_access_token: encryptGoogleHealthToken("stored") as unknown as Json,
+        encrypted_refresh_token: encryptGoogleHealthToken("refresh") as unknown as Json,
+        access_token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+        granted_scopes: [...GOOGLE_HEALTH_DAILY_REQUIRED_SCOPES],
+      });
+      await expect(resolveGoogleHealthStoredAccessToken("user-id", client as never))
+        .resolves.toMatchObject({ ok: true, refreshed: false });
+    },
+  );
 
   it("保存済み access token が期限内なら復号して返す", async () => {
     const encryptedAccessToken = encryptGoogleHealthToken("stored-access-token");

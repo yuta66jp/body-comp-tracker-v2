@@ -70,18 +70,21 @@ function sanitizeStepsAttempts(attempts: GoogleHealthStepsAttempt[]) {
 }
 
 function buildStepsApiErrorCode(result: Extract<GoogleHealthStepsResult, { ok: false }>): string {
+  if (result.status === 401) return "google_health_api_unauthorized";
   return result.status === 403
     ? "google_health_steps_api_forbidden"
     : "google_health_steps_api_error";
 }
 
 function buildRequiredSourceApiErrorCode(results: Extract<GoogleHealthPocTargetResult, { ok: false }>[]): string {
+  if (results.some((result) => result.status === 401)) return "google_health_api_unauthorized";
   return results.some((result) => result.status === 403)
     ? "google_health_required_sources_api_forbidden"
     : "google_health_required_sources_api_error";
 }
 
 function buildWeightApiErrorCode(result: Extract<GoogleHealthWeightResult, { ok: false }>): string {
+  if (result.status === 401) return "google_health_api_unauthorized";
   return result.status === 403
     ? "google_health_weight_api_forbidden"
     : "google_health_weight_api_error";
@@ -156,6 +159,7 @@ export async function POST(req: NextRequest) {
       {
         error: tokenResult.message,
         status: tokenResult.status,
+        ...(tokenResult.statusCode === 502 ? { code: "google_health_oauth_token_refresh_failed" } : {}),
         requiredScopes: tokenResult.requiredScopes,
         missingScopes: tokenResult.missingScopes,
       },
@@ -163,10 +167,20 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const dailyResult = await fetchGoogleHealthDailyMetrics({
-    range: rangeResult.range,
-    accessToken: tokenResult.accessToken,
-  });
+  let dailyResult;
+  try {
+    dailyResult = await fetchGoogleHealthDailyMetrics({
+      range: rangeResult.range,
+      accessToken: tokenResult.accessToken,
+    });
+  } catch {
+    const code = "google_health_network_error";
+    await markConnectionErrorSafely({ userId: user.id, code });
+    return NextResponse.json(
+      { status: "error", code, error: "Google Health のデータ取得に失敗しました。" },
+      { status: 502 },
+    );
+  }
 
   // 取得上限は連携自体のエラーではない。再同期できるよう接続状態は維持する。
   if (hasIncompleteGoogleHealthPages(dailyResult)) {

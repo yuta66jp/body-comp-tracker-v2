@@ -235,7 +235,9 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-              {statusMeta.description}
+              {status.status === "connected" && status.lastErrorCode
+                ? "前回の同期は未完了です。ダッシュボードから再度同期してください。"
+                : statusMeta.description}
             </p>
           </div>
         </div>
