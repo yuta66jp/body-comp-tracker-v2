@@ -4,7 +4,7 @@ jest.mock("@supabase/supabase-js", () => ({
 
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
-import { AUTH_ACCESS_TOKEN_COOKIE, AUTH_REFRESH_TOKEN_COOKIE } from "@/lib/auth/session";
+import { AUTH_ACCESS_TOKEN_COOKIE, AUTH_LOGOUT_COOKIE, AUTH_REFRESH_TOKEN_COOKIE } from "@/lib/auth/session";
 import { DELETE, PATCH, POST } from "./route";
 
 const mockCreateClient = createClient as jest.Mock;
@@ -67,6 +67,7 @@ describe("POST /api/auth/session", () => {
     expect(cookie.toLowerCase()).toContain("samesite=lax");
     expect(cookie).toContain("Path=/");
     expect(cookie).toContain(`${AUTH_REFRESH_TOKEN_COOKIE}=refresh-token`);
+    expect(response.cookies.get(AUTH_LOGOUT_COOKIE)?.maxAge).toBe(0);
   });
 
   it("clears the cookie when the payload is invalid", async () => {
@@ -95,6 +96,8 @@ describe("POST /api/auth/session", () => {
 });
 
 describe("PATCH /api/auth/session", () => {
+  const originalAllowedEmail = process.env.ALLOWED_AUTH_EMAIL;
+
   beforeEach(() => {
     process.env.ALLOWED_AUTH_EMAIL = "owner@example.com";
     mockCreateClient.mockReturnValue({
@@ -104,6 +107,21 @@ describe("PATCH /api/auth/session", () => {
       },
     });
     mockRefreshSession.mockReset();
+  });
+
+  afterEach(() => {
+    if (originalAllowedEmail === undefined) delete process.env.ALLOWED_AUTH_EMAIL;
+    else process.env.ALLOWED_AUTH_EMAIL = originalAllowedEmail;
+  });
+
+  it.each(["done", "unconfirmed"])("rejects late refresh cookies after logout (%s)", async (marker) => {
+    const response = await PATCH(new NextRequest("http://localhost/api/auth/session", {
+      method: "PATCH",
+      headers: { cookie: `${AUTH_REFRESH_TOKEN_COOKIE}=late; ${AUTH_LOGOUT_COOKIE}=${marker}` },
+    }));
+    expect(response.status).toBe(401);
+    expect(setCookie(response)).toBe("");
+    expect(mockRefreshSession).not.toHaveBeenCalled();
   });
 
   it("refreshes httpOnly auth cookies from the refresh token cookie", async () => {
@@ -130,6 +148,7 @@ describe("PATCH /api/auth/session", () => {
     expect(setCookie(response)).toContain(`${AUTH_ACCESS_TOKEN_COOKIE}=new-access-token`);
     expect(setCookie(response)).toContain(`${AUTH_REFRESH_TOKEN_COOKIE}=new-refresh-token`);
     expect(setCookie(response)).toContain("HttpOnly");
+    expect(response.cookies.has(AUTH_LOGOUT_COOKIE)).toBe(false);
   });
 
   it("uses expires_in as the access token cookie fallback when expires_at is missing", async () => {
@@ -203,12 +222,81 @@ describe("PATCH /api/auth/session", () => {
 });
 
 describe("DELETE /api/auth/session", () => {
-  it("clears the auth cookie", async () => {
-    const response = await DELETE();
+  const mockSignOut = jest.fn();
+  const originalAllowedEmail = process.env.ALLOWED_AUTH_EMAIL;
+  const access = `${AUTH_ACCESS_TOKEN_COOKIE}=access-token`;
+  const refresh = `${AUTH_REFRESH_TOKEN_COOKIE}=refresh-token`;
 
+  beforeEach(() => {
+    process.env.ALLOWED_AUTH_EMAIL = "owner@example.com";
+    mockCreateClient.mockReturnValue({
+      auth: { admin: { signOut: mockSignOut }, refreshSession: mockRefreshSession },
+    });
+    mockSignOut.mockReset().mockResolvedValue({ error: null });
+    mockRefreshSession.mockReset().mockResolvedValue({
+      data: { session: { access_token: "replacement" }, user: { email: "owner@example.com" } },
+      error: null,
+    });
+  });
+
+  afterEach(() => {
+    if (originalAllowedEmail === undefined) delete process.env.ALLOWED_AUTH_EMAIL;
+    else process.env.ALLOWED_AUTH_EMAIL = originalAllowedEmail;
+  });
+
+  async function logout(cookie: string, confirmed: boolean) {
+    const response = await DELETE(new NextRequest("http://localhost/api/auth/session", {
+      method: "DELETE", headers: { cookie },
+    }));
     expect(response.status).toBe(200);
-    expect(setCookie(response)).toContain(`${AUTH_ACCESS_TOKEN_COOKIE}=`);
-    expect(setCookie(response)).toContain("Max-Age=0");
-    expect(setCookie(response)).toContain("HttpOnly");
+    expect(await response.json()).toEqual({ ok: true, revocationConfirmed: confirmed });
+    for (const name of [AUTH_ACCESS_TOKEN_COOKIE, AUTH_REFRESH_TOKEN_COOKIE]) {
+      expect(response.cookies.get(name)).toMatchObject({ value: "", maxAge: 0, httpOnly: true, path: "/" });
+    }
+    expect(response.cookies.get(AUTH_LOGOUT_COOKIE)).toMatchObject({
+      value: confirmed ? "done" : "unconfirmed", httpOnly: true,
+    });
+  }
+
+  it("revokes only the current session with the access cookie", async () => {
+    await logout(`${access}; ${refresh}`, true);
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+    expect(mockSignOut).toHaveBeenCalledWith("access-token", "local");
+    expect(mockRefreshSession).not.toHaveBeenCalled();
+  });
+
+  it.each([refresh, `${access}; ${refresh}`])("handles a missing or expired access token (%s)", async cookie => {
+    if (cookie.includes(access)) mockSignOut.mockResolvedValueOnce({ error: { status: 403 } });
+    await logout(cookie, true);
+    expect(mockRefreshSession).toHaveBeenCalledWith({ refresh_token: "refresh-token" });
+    expect(mockSignOut).toHaveBeenLastCalledWith("replacement", "local");
+  });
+
+  it("handles absent and already-ended sessions idempotently", async () => {
+    await logout("", true);
+    mockRefreshSession.mockResolvedValue({ error: { code: "refresh_token_not_found" } });
+    await logout(refresh, true);
+    expect(mockSignOut).not.toHaveBeenCalled();
+    mockSignOut.mockResolvedValue({ error: { name: "AuthSessionMissingError" } });
+    await logout(access, true);
+  });
+
+  it("always clears cookies and distinguishes unconfirmed outcomes without exposing details", async () => {
+    mockSignOut.mockRejectedValueOnce(new Error("private failure"));
+    await logout(`${access}; ${refresh}`, false);
+    mockSignOut.mockResolvedValueOnce({ error: { status: 503 } });
+    await logout(access, false);
+    expect(mockRefreshSession).not.toHaveBeenCalled();
+    mockRefreshSession.mockRejectedValueOnce(new Error("private failure"));
+    await logout(refresh, false);
+    await logout(`${AUTH_LOGOUT_COOKIE}=unconfirmed`, false);
+  });
+
+  it("does not use a refreshed session for a disallowed account", async () => {
+    mockRefreshSession.mockResolvedValueOnce({
+      data: { user: { email: "other@example.com" }, session: { access_token: "other" } },
+    });
+    await logout(refresh, false);
+    expect(mockSignOut).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import {
   AUTH_ACCESS_TOKEN_COOKIE,
+  AUTH_LOGOUT_COOKIE,
   AUTH_REFRESH_TOKEN_COOKIE,
   isAllowedUser,
 } from "@/lib/auth/session";
@@ -14,17 +15,25 @@ interface SessionCookiePayload {
 }
 
 const DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
+const REFRESH_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
+const cookieOptions = {
+  httpOnly: true,
+  path: "/",
+  sameSite: "lax",
+  secure: process.env.NODE_ENV === "production",
+} as const;
+
+function createAuthClient() {
+  return createSupabaseClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } },
+  );
+}
 
 function clearAuthCookie(response: NextResponse): NextResponse {
-  const cookieOptions = {
-    httpOnly: true,
-    maxAge: 0,
-    path: "/",
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-  } as const;
-  response.cookies.set(AUTH_ACCESS_TOKEN_COOKIE, "", cookieOptions);
-  response.cookies.set(AUTH_REFRESH_TOKEN_COOKIE, "", cookieOptions);
+  response.cookies.set(AUTH_ACCESS_TOKEN_COOKIE, "", { ...cookieOptions, maxAge: 0 });
+  response.cookies.set(AUTH_REFRESH_TOKEN_COOKIE, "", { ...cookieOptions, maxAge: 0 });
   return response;
 }
 
@@ -35,19 +44,10 @@ function setAuthCookie(
   refreshToken: string,
 ): NextResponse {
   const maxAge = Math.max(0, Math.floor(expiresAt - Date.now() / 1000));
-  response.cookies.set(AUTH_ACCESS_TOKEN_COOKIE, accessToken, {
-    httpOnly: true,
-    maxAge,
-    path: "/",
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-  });
+  response.cookies.set(AUTH_ACCESS_TOKEN_COOKIE, accessToken, { ...cookieOptions, maxAge });
   response.cookies.set(AUTH_REFRESH_TOKEN_COOKIE, refreshToken, {
-    httpOnly: true,
-    maxAge: 60 * 60 * 24 * 30,
-    path: "/",
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    ...cookieOptions,
+    maxAge: REFRESH_TOKEN_TTL_SECONDS,
   });
   return response;
 }
@@ -71,17 +71,7 @@ export async function POST(request: NextRequest) {
     return clearAuthCookie(NextResponse.json({ error: "invalid_session" }, { status: 400 }));
   }
 
-  const supabase = createSupabaseClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    },
-  );
-
+  const supabase = createAuthClient();
   const {
     data: { user },
     error,
@@ -91,29 +81,59 @@ export async function POST(request: NextRequest) {
     return clearAuthCookie(NextResponse.json({ error: "auth_required" }, { status: 401 }));
   }
 
-  return setAuthCookie(NextResponse.json({ ok: true }), accessToken, expiresAt, refreshToken);
+  const response = setAuthCookie(NextResponse.json({ ok: true }), accessToken, expiresAt, refreshToken);
+  response.cookies.set(AUTH_LOGOUT_COOKIE, "", { ...cookieOptions, maxAge: 0 });
+  return response;
 }
 
-export async function DELETE() {
-  return clearAuthCookie(NextResponse.json({ ok: true }));
+function sessionEnded(error: { name: string; code?: string }): boolean {
+  return error.name === "AuthSessionMissingError" || error.code === "session_not_found"
+    || error.code === "session_expired";
+}
+
+async function revokeCurrentSession(request: NextRequest): Promise<boolean> {
+  const accessToken = request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value;
+  const refreshToken = request.cookies.get(AUTH_REFRESH_TOKEN_COOKIE)?.value;
+  if (!accessToken && !refreshToken) {
+    return request.cookies.get(AUTH_LOGOUT_COOKIE)?.value !== "unconfirmed";
+  }
+
+  const { auth } = createAuthClient();
+  if (accessToken) {
+    const { error } = await auth.admin.signOut(accessToken, "local");
+    if (!error || sessionEnded(error)) return true;
+    if (error.status !== 401 && error.status !== 403 && error.code !== "bad_jwt") return false;
+  }
+
+  // An expired access cookie can leave a valid refresh session. Never send
+  // the replacement tokens to the browser during logout.
+  if (!refreshToken) return false;
+  const { data, error } = await auth.refreshSession({ refresh_token: refreshToken });
+  if (error) return sessionEnded(error) || error.code === "refresh_token_not_found";
+  if (!data.session?.access_token || !isAllowedUser(data.user)) return false;
+  const result = await auth.admin.signOut(data.session.access_token, "local");
+  return !result.error || sessionEnded(result.error);
+}
+
+export async function DELETE(request: NextRequest) {
+  const revocationConfirmed = await revokeCurrentSession(request).catch(() => false);
+  const response = clearAuthCookie(NextResponse.json({ ok: true, revocationConfirmed }));
+  // A PATCH already in flight can still write cookies. Only a verified login
+  // removes this marker, which outlives any such refresh cookie.
+  response.cookies.set(AUTH_LOGOUT_COOKIE, revocationConfirmed ? "done" : "unconfirmed", {
+    ...cookieOptions,
+    maxAge: REFRESH_TOKEN_TTL_SECONDS + 24 * 60 * 60,
+  });
+  return response;
 }
 
 export async function PATCH(request: NextRequest) {
   const refreshToken = request.cookies.get(AUTH_REFRESH_TOKEN_COOKIE)?.value;
-  if (!refreshToken) {
-    return clearAuthCookie(NextResponse.json({ error: "auth_required" }, { status: 401 }));
+  if (!refreshToken || request.cookies.has(AUTH_LOGOUT_COOKIE)) {
+    return NextResponse.json({ error: "auth_required" }, { status: 401 });
   }
 
-  const supabase = createSupabaseClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    },
-  );
+  const supabase = createAuthClient();
 
   const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
   if (error || !data.session || !isAllowedUser(data.user)) {

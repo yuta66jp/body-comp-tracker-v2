@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { syncAuthCookie } from "@/lib/auth/browserSession";
 
-export function LoginForm() {
+export function LoginForm({ logoutUnconfirmed = false }: { logoutUnconfirmed?: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -53,6 +53,11 @@ export function LoginForm() {
       </div>
 
       <form onSubmit={onSubmit} className="space-y-4">
+        {logoutUnconfirmed && (
+          <p role="status" className="text-sm text-amber-800 dark:text-amber-300">
+            このブラウザではログアウトしましたが、認証サービス側のセッション終了を確認できませんでした。
+          </p>
+        )}
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
             メールアドレス

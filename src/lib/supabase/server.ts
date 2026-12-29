@@ -1,6 +1,6 @@
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { AUTH_ACCESS_TOKEN_COOKIE, isAllowedUser } from "@/lib/auth/session";
+import { AUTH_ACCESS_TOKEN_COOKIE, AUTH_LOGOUT_COOKIE, isAllowedUser } from "@/lib/auth/session";
 import type { Database } from "./types";
 
 /**
@@ -19,7 +19,9 @@ import type { Database } from "./types";
  */
 export async function createClient() {
   const cookieStore = await cookies();
-  const accessToken = cookieStore.get(AUTH_ACCESS_TOKEN_COOKIE)?.value;
+  const accessToken = cookieStore.has(AUTH_LOGOUT_COOKIE)
+    ? undefined
+    : cookieStore.get(AUTH_ACCESS_TOKEN_COOKIE)?.value;
 
   return createSupabaseClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
