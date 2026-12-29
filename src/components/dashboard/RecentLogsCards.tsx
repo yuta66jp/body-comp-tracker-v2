@@ -30,10 +30,9 @@ interface RecentLogsCardsProps {
   logs: DashboardDailyLog[];
   googleHealthMetrics?: GoogleHealthDailyMetricForDisplay[];
   seasonMap?: Map<string, string>;
-  currentSeason?: string | null;
 }
 
-export function RecentLogsCards({ logs, googleHealthMetrics = [], seasonMap, currentSeason }: RecentLogsCardsProps) {
+export function RecentLogsCards({ logs, googleHealthMetrics = [], seasonMap }: RecentLogsCardsProps) {
   const { sorted, ascending } = buildRecentLogArrays(logs);
   const googleHealthMetricByDate = buildGoogleHealthDailyMetricMap(googleHealthMetrics);
 
@@ -49,7 +48,7 @@ export function RecentLogsCards({ logs, googleHealthMetrics = [], seasonMap, cur
         const delta = computeWeightDelta(ascending, log);
         const DeltaIcon =
           delta === null ? null : delta > 0 ? ArrowUp : delta < 0 ? ArrowDown : Minus;
-        const season = seasonMap?.get(log.log_date) ?? currentSeason;
+        const season = seasonMap?.get(log.log_date);
         const conditionSummary = formatConditionSummary({
           had_bowel_movement: log.had_bowel_movement as boolean | null,
           training_type: log.training_type,

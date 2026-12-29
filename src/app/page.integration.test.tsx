@@ -295,6 +295,37 @@ describe("DashboardPageの月別シーズン表示", () => {
 
   afterEach(() => { jest.useRealTimers(); });
 
+  it("PC表とスマホカードで同日履歴の有無によらず日次ログの所属を優先する", async () => {
+    const logs = makeLogs("2026-08-27");
+    jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data: logs.map((log, i) => ({
+      ...log, season_id: [null, 100, completed.id, active.id][i]!,
+    })) });
+    jest.mocked(fetchSeasons).mockResolvedValue({ kind: "ok", data: [
+      { ...completed, endDate: "2026-08-29" }, { ...active, startDate: "2026-08-30" },
+    ] });
+    jest.mocked(fetchCareerLogsForDashboard).mockResolvedValue([
+      { log_date: "2026-08-30", season: "変更前の名称", target_date: "2026-09-30" },
+    ]);
+    render(await DashboardPage());
+    const panel = within(screen.getByRole("tabpanel"));
+    for (const [i, name] of ["未所属", "所属不明", completed.name, active.name].entries()) {
+      const dates = panel.getAllByText(logs[i]!.log_date);
+      expect(dates).toHaveLength(2);
+      for (const date of dates) expect(date.parentElement).toHaveTextContent(name);
+    }
+    expect(panel.queryByText("変更前の名称")).toBeNull();
+    expect(fetchCareerLogsForDashboard).not.toHaveBeenCalled();
+  });
+
+  it("シーズンを取得できないときは所属名を推測しない", async () => {
+    jest.mocked(fetchSeasons).mockResolvedValue({ kind: "error", message: "DB error" });
+    jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data: [
+      { ...makeLogs().at(-1)!, season_id: active.id },
+    ] });
+    render(await DashboardPage());
+    expect(within(screen.getByRole("tabpanel")).getAllByText("所属取得失敗")).toHaveLength(2);
+  });
+
   async function renderMonthly() {
     render(await DashboardPage());
     fireEvent.click(screen.getByRole("tab", { name: "月別" }));

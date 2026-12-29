@@ -22,29 +22,20 @@ import { buildMonthlyGoalPlan } from "@/lib/utils/monthlyGoalPlan";
 import { buildMonthlyGoalSummaryRows, buildMonthlyGoalComparisonRows } from "@/lib/utils/monthlyGoalVisualization";
 import { calcMonthlyBehaviorStats } from "@/lib/utils/calcMonthlyBehaviorStats";
 import { isRecordedCalories } from "@/lib/utils/nutritionRecord";
-import { buildMonthlySeasonSummary } from "@/lib/utils/monthlySeasonSummary";
-import { fetchDashboardDailyLogs, fetchPredictions, fetchCareerLogsForDashboard } from "@/lib/queries/dailyLogs";
+import { buildMonthlySeasonSummary, buildSeasonMap } from "@/lib/utils/monthlySeasonSummary";
+import { fetchDashboardDailyLogs, fetchPredictions } from "@/lib/queries/dailyLogs";
 import { fetchSeasons, selectActiveSeason } from "@/lib/queries/seasons";
 import { fetchGoogleHealthDailyMetricsForRange } from "@/lib/queries/googleHealthDailyMetrics";
 import { fetchSettings } from "@/lib/queries/settings";
 import { fetchEnrichedLogs } from "@/lib/queries/analytics";
 import { mapToAppSettings } from "@/lib/domain/settings";
-import type { DashboardDailyLog, CareerLog } from "@/lib/supabase/types";
+import type { DashboardDailyLog } from "@/lib/supabase/types";
 import type { MonthStats } from "@/components/history/SeasonSummary";
 import {
   buildGoogleHealthStatusError,
   getGoogleHealthStatusForUser,
 } from "@/lib/googleHealth/status";
 import { getCurrentUser } from "@/lib/supabase/server";
-
-/** career_logs から日付→シーズン名のマップを構築 */
-function buildSeasonMap(careerLogs: Pick<CareerLog, "log_date" | "season" | "target_date">[]): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const log of careerLogs) {
-    map.set(log.log_date, log.season);
-  }
-  return map;
-}
 
 function buildMonthStats(logs: DashboardDailyLog[], months = 3): Omit<MonthStats, "seasonSummary">[] {
   const map = new Map<string, DashboardDailyLog[]>();
@@ -93,11 +84,10 @@ export default async function DashboardPage() {
   // toJstDateStr() は常に JST 当日を返す。
   const today = toJstDateStr();
 
-  const [logsResult, predictions, settingsResult, careerLogs, seasonsResult, googleHealthStatus] = await Promise.all([
+  const [logsResult, predictions, settingsResult, seasonsResult, googleHealthStatus] = await Promise.all([
     fetchDashboardDailyLogs(),
     fetchPredictions(),
     fetchSettings(),
-    fetchCareerLogsForDashboard(),
     fetchSeasons(),
     fetchGoogleHealthStatusForDashboard(user.id),
   ]);
@@ -156,7 +146,7 @@ export default async function DashboardPage() {
   };
 
   // シーズン関連データ
-  const seasonMap = buildSeasonMap(careerLogs);
+  const seasonMap = buildSeasonMap(logs, seasonsResult.kind === "ok" ? seasonsResult.data : null);
 
   const monthStats = buildMonthStats(actualLogs, 3).map((s) => ({
     ...s,
@@ -387,7 +377,6 @@ export default async function DashboardPage() {
           googleHealthMetrics={googleHealthMetrics}
             monthStats={monthStats}
             seasonMap={seasonMap}
-            currentSeason={currentSeason}
             monthlyGoalSummaryRows={monthlyGoalSummaryRows}
             monthlyBehaviorStats={monthlyBehaviorStats}
           />
