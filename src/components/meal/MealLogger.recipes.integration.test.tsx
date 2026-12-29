@@ -35,7 +35,7 @@ it("料理1.5食と単品の合計だけで日次栄養を置換し、保存後�
   fireEvent.change(screen.getByLabelText(`${TEST_RECIPE.name}の食数`), { target: { value: "1.5" } });
   fireEvent.click(screen.getByRole("tab", { name: "単品" }));
   fireEvent.click(screen.getByRole("button", { name: "鶏むね肉を追加" }));
-  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  fireEvent.click(screen.getByRole("button", { name: "食事を置き換えて保存" }));
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   const input = (saveDailyLog as jest.Mock).mock.calls[0][0];
   expect(input).toMatchObject({ calories: 367, protein: 75, fat: 6, carbs: 0 });
@@ -50,12 +50,12 @@ it("不正食数は保存を防ぎ、開閉や並び替えでも入力を保持�
   openRecipes();
   fireEvent.click(screen.getByRole("button", { name: `${TEST_RECIPE.name}を1食追加` }));
   fireEvent.change(screen.getByLabelText(`${TEST_RECIPE.name}の食数`), { target: { value: "" } });
-  expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "食事を置き換えて保存" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "食品を追加" }));
   expect(screen.getByLabelText(`${TEST_RECIPE.name}の食数`)).toHaveValue(null);
-  expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "食事を置き換えて保存" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText(`${TEST_RECIPE.name}の食数`), { target: { value: "0.5" } });
-  expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "食事を置き換えて保存" })).toBeEnabled();
 });
 
 it("料理を追加後すべて外したら栄養をNULLにする", async () => {
@@ -63,7 +63,8 @@ it("料理を追加後すべて外したら栄養をNULLにする", async () => 
   openRecipes();
   fireEvent.click(screen.getByRole("button", { name: `${TEST_RECIPE.name}を1食追加` }));
   fireEvent.click(screen.getByRole("button", { name: `${TEST_RECIPE.name}をカートから削除` }));
-  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  expect(screen.getByText(/保存後.*未記録/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "食事を消去して保存" }));
   await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ calories: null, protein: null, fat: null, carbs: null })));
 });
 
@@ -80,7 +81,7 @@ it("保存失敗なら料理の入力と食数を保持する", async () => {
   render(<MealLogger sidebar onSaveSuccess={onSaved} />);
   openRecipes();
   fireEvent.click(screen.getByRole("button", { name: `${TEST_RECIPE.name}を1食追加` }));
-  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  fireEvent.click(screen.getByRole("button", { name: "食事を置き換えて保存" }));
   await screen.findByText("保存失敗");
   expect(screen.getByLabelText(`${TEST_RECIPE.name}の食数`)).toHaveValue(1);
   expect(onSaved).not.toHaveBeenCalled();

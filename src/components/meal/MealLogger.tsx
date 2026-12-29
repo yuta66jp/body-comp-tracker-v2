@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo } from "react";
 import { Loader2, PenLine, X, Undo2, ChevronDown, Plus } from "lucide-react";
 import { Toast } from "@/components/ui/Toast";
 import { saveDailyLog } from "@/app/actions/saveDailyLog";
@@ -27,6 +27,7 @@ import {
 } from "@/lib/utils/trainingType";
 import { useDailyLogByDate, useDailyLogs } from "@/lib/hooks/useDailyLogs";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
+import { isAllZeroNutrition } from "@/lib/utils/nutritionRecord";
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -94,8 +95,13 @@ export function hasDailyLogForDate(
   return false;
 }
 
-function formIsPristine(input: HasContentInput): boolean {
-  return !computeHasContent(input);
+function nutritionSummary(log: Pick<DailyLog, "calories" | "protein" | "fat" | "carbs">) {
+  return [
+    log.calories != null && `${log.calories.toLocaleString("ja-JP")} kcal`,
+    log.protein != null && `P ${log.protein}g`,
+    log.fat != null && `F ${log.fat}g`,
+    log.carbs != null && `C ${log.carbs}g`,
+  ].filter(Boolean).join(" / ");
 }
 
 /**
@@ -128,24 +134,20 @@ interface MealLoggerProps {
 }
 
 export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }: MealLoggerProps) {
-  // 既存ログ（SWR キャッシュ。日付変更時の hydrate に使用）
-  const { data: logs, mutate: mutateLogs } = useDailyLogs();
-
-  // hydrate 元のログ（null = 新規入力）
-  const [hydratedLog, setHydratedLog] = useState<DailyLog | null>(null);
+  const { data: logs, error: logsError, isValidating: checkingLogs, mutate: mutateLogs } = useDailyLogs();
 
   // ── 既存フィールド ──
   const [date, setDate] = useState(todayStr);
   // string | null: "" = 未入力, "70.5" = 入力値, null = 明示的クリア予定（null 送信）
-  const [weight, setWeight] = useState<string | null>("");
+  const [weightInput, setWeight] = useState<string | null>("");
   // weightTouched=true → ユーザーが weight を操作した（hydrate のみでは false）
   const [weightTouched, setWeightTouched] = useState(false);
-  const [note, setNote] = useState<string | null>("");
+  const [noteInput, setNote] = useState<string | null>("");
   const [noteTouched, setNoteTouched] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   // カートに一度でもアイテムが追加されたか（空カートでも null 送信させるためのフラグ）
   const [cartEverHadItems, setCartEverHadItems] = useState(false);
-  const [tags, setTags] = useState<ReturnType<typeof emptyTagState>>(emptyTagState);
+  const [tagInputs, setTags] = useState<ReturnType<typeof emptyTagState>>(emptyTagState);
   // 明示的にトグルされたタグのみ追跡する（未操作タグは undefined として送り既存値を保持）
   const [touchedTags, setTouchedTags] = useState<Set<DayTag>>(new Set());
   const [status, setStatus] = useState<SaveStatus>("idle");
@@ -154,13 +156,13 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
   // had_bowel_movement: null=未記録（未選択）, true=便通あり, false=便通なし
   // hadBowelMovementTouched=true のとき: null→null 送信（明示クリア=未記録），true/false→値送信
   // hadBowelMovementTouched=false のとき: undefined 送信（既存値を保持）
-  const [hadBowelMovement, setHadBowelMovement] = useState<boolean | null>(null);
+  const [bowelInput, setHadBowelMovement] = useState<boolean | null>(null);
   const [hadBowelMovementTouched, setHadBowelMovementTouched] = useState(false);
   // training_type: null=未選択, Touched=true で null 送信(明示クリア)も可
-  const [trainingType, setTrainingType] = useState<TrainingType | null>(null);
+  const [trainingInput, setTrainingType] = useState<TrainingType | null>(null);
   const [trainingTypeTouched, setTrainingTypeTouched] = useState(false);
   // work_mode: 同上
-  const [workMode, setWorkMode] = useState<WorkMode | null>(null);
+  const [workInput, setWorkMode] = useState<WorkMode | null>(null);
   const [workModeTouched, setWorkModeTouched] = useState(false);
 
   // 食品を追加セクションの開閉状態（初期: 非表示）
@@ -170,137 +172,62 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
     () => logs?.find((l) => l.log_date === date) ?? null,
     [logs, date]
   );
-  const shouldFetchDailyLogByDate = date !== "" && logs !== undefined && cachedDailyLog === null;
+  const shouldFetchDailyLogByDate = !!date && logs !== undefined && !logsError && !cachedDailyLog;
   const {
     data: fetchedDailyLog,
-    isLoading: isDailyLogByDateLoading,
+    error: dateError,
+    isValidating: checkingDate,
+    mutate: retryDate,
   } = useDailyLogByDate(date, shouldFetchDailyLogByDate);
 
-  /**
-   * 日付変更時にフォームを hydrate または空リセットする。
-   * hydrate = 既存値の「初期表示」であり、touched フラグは立てない。
-   * つまり hydrate 後に Save しても、ユーザーが操作していないフィールドは
-   * payload に含まれず、partial update の安全性を維持する。
-   */
-  function applyHydratedValues(existingLog: DailyLog | null) {
-    setHydratedLog(existingLog);
+  // 一覧にない日は日付指定の応答が null になるまで未登録と判定しない。
+  const hydratedLog = cachedDailyLog ?? (shouldFetchDailyLogByDate && fetchedDailyLog?.log_date === date ? fetchedDailyLog : null);
+  const readFailed = !!logsError || (shouldFetchDailyLogByDate && !!dateError);
+  const checking = checkingLogs || (shouldFetchDailyLogByDate && checkingDate);
+  const logReady = !!date && !readFailed && !checking && (
+    !!hydratedLog || (shouldFetchDailyLogByDate && fetchedDailyLog === null)
+  );
 
-    // touched フラグをすべてリセット（hydrate は「未編集」として扱う）
+  // 取得結果と入力値を分け、応答が遅れても操作済みの欄だけは入力を優先する。
+  const weight = weightTouched ? weightInput : String(hydratedLog?.weight ?? "");
+  const note = noteTouched ? noteInput : hydratedLog?.note ?? "";
+  const hadBowelMovement = hadBowelMovementTouched ? bowelInput : hydratedLog?.had_bowel_movement ?? null;
+  const trainingType = trainingTypeTouched ? trainingInput : hydratedLog?.training_type ?? null;
+  const workMode = workModeTouched ? workInput : hydratedLog?.work_mode ?? null;
+  const tags = { ...tagInputs };
+  for (const tag of DAY_TAGS) {
+    if (!touchedTags.has(tag)) tags[tag] = hydratedLog?.[tag] ?? false;
+  }
+
+  function resetEdits() {
     setWeightTouched(false);
     setNoteTouched(false);
     setHadBowelMovementTouched(false);
     setTrainingTypeTouched(false);
     setWorkModeTouched(false);
     setTouchedTags(new Set());
-
-    // カートはマクロ値から復元不可のためリセット
     setCartItems([]);
     setCartEverHadItems(false);
-
-    if (existingLog) {
-      // 既存値をフォームへ表示（touched は立てない）
-      setWeight(existingLog.weight !== null ? String(existingLog.weight) : "");
-      setNote(existingLog.note ?? "");
-      setHadBowelMovement(existingLog.had_bowel_movement ?? null);
-      setTrainingType((existingLog.training_type as TrainingType) ?? null);
-      setWorkMode((existingLog.work_mode as WorkMode) ?? null);
-      setTags({
-        is_cheat_day:   existingLog.is_cheat_day   ?? false,
-        is_refeed_day:  existingLog.is_refeed_day  ?? false,
-        is_eating_out:  existingLog.is_eating_out  ?? false,
-        is_travel_day:  existingLog.is_travel_day  ?? false,
-        is_tanning_day: existingLog.is_tanning_day ?? false,
-        is_posing_day:  existingLog.is_posing_day  ?? false,
-      });
-    } else {
-      // 新規日付: 空フォームにリセット
-      setWeight("");
-      setNote("");
-      setHadBowelMovement(null);
-      setTrainingType(null);
-      setWorkMode(null);
-      setTags(emptyTagState());
-    }
-  }
-
-  function hydrateForm(newDate: string) {
-    const existingLog = logs?.find((l) => l.log_date === newDate) ?? null;
-    applyHydratedValues(existingLog);
   }
 
   function handleDateChange(newDate: string) {
     setDate(newDate);
-    hydrateForm(newDate);
+    resetEdits();
   }
 
-  // SWR 初回ロード完了後に選択中日付の既存値を自動 prefill する (#555)
-  //
-  // マウント直後は logs が undefined（SWR 未解決）のため空フォームで表示される。
-  // logs が揃ったタイミングで hydrateForm を呼び出し、当日ログを初期表示に反映する。
-  //
-  // 実行条件:
-  //   1. logs が resolved（undefined → 配列）になった初回のみ
-  //   2. フォームが pristine（ユーザーが何も操作していない）であること
-  //      → SWR 解決前にユーザーが入力を始めていた場合は上書きしない
-  //
-  // initialHydrateDone で「1回のみ」を保証し、以降の SWR 再検証や
-  // 保存後 mutate では再実行しない。
-  const initialHydrateDone = useRef(false);
-  useEffect(() => {
-    if (initialHydrateDone.current) return;
-    if (logs === undefined) return;
-    // SWR が解決した時点で一度だけ実行する（pristine チェックの有無に関わらず）
-    initialHydrateDone.current = true;
-    // touched フラグが1つでも立っていたらユーザーが既に操作済みとみなして skip
-    if (
-      weightTouched || noteTouched ||
-      hadBowelMovementTouched || trainingTypeTouched || workModeTouched ||
-      touchedTags.size > 0 || cartEverHadItems
-    ) return;
-    hydrateForm(date);
-    // touched 系フラグ・hydrateForm・date は deps から意図的に除外する。
-    // touched 系: logs 変化時のスナップショットとして読むだけで、
-    //   deps に含めるとユーザー操作ごとに再実行されてしまう。
-    // hydrateForm: 毎レンダーで新しい関数参照になるため deps に含めると無限ループになる。
-    // date: 初回ロード時点の selectedDate で固定するため除外。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [logs]);
-
-  useEffect(() => {
-    if (!shouldFetchDailyLogByDate) return;
-    if (isDailyLogByDateLoading) return;
-    if (shouldFetchDailyLogByDate && fetchedDailyLog === undefined) return;
-    if (!formIsPristine({
-      weight, weightTouched, cartItems, cartEverHadItems,
-      note, noteTouched, touchedTags,
-      hadBowelMovementTouched, trainingTypeTouched, workModeTouched,
-    })) return;
-
-    applyHydratedValues(cachedDailyLog ?? fetchedDailyLog ?? null);
-    // 日付指定 fetch が後から返ったときだけ、未操作フォームへ反映する。
-    // SWR 再検証で再実行されても、未操作フォームなら最新の補完値へ同期してよい。
-    // touched 系を deps に含めるとユーザー操作ごとに再評価されるため、スナップショットとして読む。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    shouldFetchDailyLogByDate,
-    isDailyLogByDateLoading,
-    fetchedDailyLog,
-    cachedDailyLog,
-  ]);
-
   function toggleTag(tag: DayTag) {
-    setTags((prev) => ({ ...prev, [tag]: !(prev as Record<DayTag, boolean>)[tag] }));
+    setTags((prev) => ({ ...prev, [tag]: !tags[tag] }));
     setTouchedTags((prev) => new Set([...prev, tag]));
   }
 
   function selectTrainingType(type: TrainingType) {
     setTrainingTypeTouched(true);
-    setTrainingType((prev) => (prev === type ? null : type)); // 同じものを再クリック → null
+    setTrainingType(trainingType === type ? null : type);
   }
 
   function selectWorkMode(mode: WorkMode) {
     setWorkModeTouched(true);
-    setWorkMode((prev) => (prev === mode ? null : mode));
+    setWorkMode(workMode === mode ? null : mode);
   }
 
   function addFood(food: FoodMaster) {
@@ -355,9 +282,13 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
   const hasInvalidRecipeAmount = cartItems.some((item) => item.kind === "recipe" && !isValidRecipeCartItem(item));
 
+  const totals = calcCartTotals(cartItems);
+  const recordedNutrition = hydratedLog ? nutritionSummary(hydratedLog) : "";
+  const changingNutrition = !!recordedNutrition && cartEverHadItems;
+  const clearingNutrition = changingNutrition && isAllZeroNutrition(totals);
+
   async function handleSave() {
-    // 二重送信ガード: saving 中は呼び出し元（ボタン以外の経路含む）からの再起動を防ぐ
-    if (status === "saving" || hasInvalidRecipeAmount) return;
+    if (!logReady || status === "saving" || hasInvalidRecipeAmount) return;
 
     setStatus("saving");
 
@@ -369,8 +300,6 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
       });
 
       if (hasDailyLogChanges) {
-        const totals = calcCartTotals(cartItems);
-
         // 明示的にトグルされたタグのみペイロードに含める
         const tagPayload: Partial<Record<DayTag, boolean>> = {};
         for (const tag of touchedTags) {
@@ -412,22 +341,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
       // ── 保存成功 ──
       setStatus("saved");
-      // フォームをリセット（保存後は空フォームに戻す）
-      setHydratedLog(null);
-      setCartItems([]);
-      setCartEverHadItems(false);
-      setWeight("");
-      setWeightTouched(false);
-      setNote("");
-      setNoteTouched(false);
-      setTags(emptyTagState());
-      setTouchedTags(new Set());
-      setHadBowelMovement(null);
-      setHadBowelMovementTouched(false);
-      setTrainingType(null);
-      setTrainingTypeTouched(false);
-      setWorkMode(null);
-      setWorkModeTouched(false);
+      resetEdits();
       // SWR キャッシュを更新して次回 hydrate に最新ログを反映させる
       void mutateLogs();
       setTimeout(() => setStatus("idle"), 2000);
@@ -473,12 +387,21 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
         <div className="min-w-0">
           <label htmlFor="meal-log-date" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">日付</label>
           <input id="meal-log-date" type="date" value={date} onChange={(e) => handleDateChange(e.target.value)} className={dateTimeInputCls} style={{ width: "100%", minWidth: "0" }} />
-          {/* 既存ログあり / 新規入力 バッジ */}
-          {hydratedLog ? (
+          {date && (readFailed ? (
+            <div role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+              記録を取得できませんでした。
+              <button type="button" className="ml-1 underline" disabled={checking}
+                onClick={() => void (logsError ? mutateLogs() : retryDate())}>
+                再取得
+              </button>
+            </div>
+          ) : !logReady ? (
+            <p role="status" className="mt-1 text-xs text-slate-500">記録を確認中…</p>
+          ) : hydratedLog ? (
             <p className="mt-1 text-xs font-medium text-amber-600">既存ログあり — 差分のみ編集できます</p>
           ) : (
             <p className="mt-1 text-xs text-slate-400">新規入力</p>
-          )}
+          ))}
           {/* 日付が入力済みのときにクリアボタンを表示 */}
           {date !== "" && (
             <button
@@ -521,9 +444,6 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
               <button
                 type="button"
                 onClick={() => {
-                  setWeight(hydratedLog?.weight !== null && hydratedLog?.weight !== undefined
-                    ? String(hydratedLog.weight)
-                    : "");
                   setWeightTouched(false);
                 }}
                 className="underline font-medium"
@@ -564,7 +484,6 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
               <button
                 type="button"
                 onClick={() => {
-                  setNote(hydratedLog?.note ?? "");
                   setNoteTouched(false);
                 }}
                 className="underline font-medium"
@@ -576,17 +495,11 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
         </div>
       </div>
 
-      {/* 既存ログのマクロ表示（カートで復元不可なため参照用に表示） */}
-      {hydratedLog && (hydratedLog.calories !== null || hydratedLog.protein !== null) && (
+      {logReady && recordedNutrition && !changingNutrition && (
         <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-400">
-          <span className="font-semibold">記録済みマクロ:</span>{" "}
-          <div>
-            {hydratedLog.calories !== null && <span>{hydratedLog.calories} kcal</span>}
-            {hydratedLog.protein  !== null && <span> / P {hydratedLog.protein}g</span>}
-            {hydratedLog.fat      !== null && <span> / F {hydratedLog.fat}g</span>}
-            {hydratedLog.carbs    !== null && <span> / C {hydratedLog.carbs}g</span>}
-          </div>
-          <div className="mt-0.5 text-amber-600">（更新する場合はカートから追加）</div>
+          <span className="font-semibold">記録済みマクロ:</span>
+          <p>{recordedNutrition}</p>
+          <p>カートを編集すると、この日の食事合計が置き換わります。</p>
         </div>
       )}
 
@@ -625,7 +538,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
                 aria-pressed={hadBowelMovement === true}
                 onClick={() => {
                   setHadBowelMovementTouched(true);
-                  setHadBowelMovement((prev) => (prev === true ? null : true));
+                  setHadBowelMovement(hadBowelMovement === true ? null : true);
                 }}
                 className={chipCls(hadBowelMovement === true)}
               >
@@ -636,7 +549,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
                 aria-pressed={hadBowelMovement === false}
                 onClick={() => {
                   setHadBowelMovementTouched(true);
-                  setHadBowelMovement((prev) => (prev === false ? null : false));
+                  setHadBowelMovement(hadBowelMovement === false ? null : false);
                 }}
                 className={chipCls(hadBowelMovement === false)}
               >
@@ -726,16 +639,26 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
         )}
       </div>
 
+      {logReady && changingNutrition && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300">
+          <p className="font-semibold">{clearingNutrition ? "この日の食事合計を消去します。" : "この日の食事合計をカートの合計で置き換えます。"}</p>
+          <p>保存済み　{recordedNutrition}</p>
+          <p>保存後　{hasInvalidRecipeAmount ? "食数を確認してください" : clearingNutrition ? "未記録" : nutritionSummary(totals)}</p>
+        </div>
+      )}
+
       {/* 保存ボタン */}
       <div className="flex items-center justify-end">
         <button
           onClick={handleSave}
-          disabled={status === "saving" || !hasContent || !date || hasInvalidRecipeAmount}
+          disabled={status === "saving" || !hasContent || !logReady || hasInvalidRecipeAmount}
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md disabled:opacity-40"
         >
           {status === "saving"
             ? <><Loader2 size={14} className="animate-spin" /> 保存中...</>
-            : <>保存</>}
+            : logReady && changingNutrition
+              ? (clearingNutrition ? "食事を消去して保存" : "食事を置き換えて保存")
+              : "保存"}
         </button>
       </div>
 
