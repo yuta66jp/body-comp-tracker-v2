@@ -11,6 +11,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import type { TooltipValueType } from "recharts";
+import { roundPfcPercentages } from "@/lib/utils/calcMacro";
 import { useIsDark } from "@/lib/hooks/useIsDark";
 import { buildTooltipStyle } from "@/lib/utils/rechartsFormatter";
 
@@ -29,17 +30,12 @@ export function normalizeMacroPoint(d: MacroPoint) {
   if (d.protein === null || d.fat === null || d.carbs === null) {
     return { date: d.date, タンパク質: null, 脂質: null, 炭水化物: null };
   }
-  const total = d.protein + d.fat + d.carbs;
-  if (total <= 0) {
-    return { date: d.date, タンパク質: null, 脂質: null, 炭水化物: null };
-  }
-  const proteinPct = Math.round((d.protein / total) * 100);
-  const fatPct = Math.round((d.fat / total) * 100);
+  const percentages = roundPfcPercentages(d.protein, d.fat, d.carbs);
   return {
     date: d.date,
-    タンパク質: proteinPct,
-    脂質: fatPct,
-    炭水化物: 100 - proteinPct - fatPct,
+    タンパク質: percentages?.[0] ?? null,
+    脂質: percentages?.[1] ?? null,
+    炭水化物: percentages?.[2] ?? null,
   };
 }
 
@@ -54,7 +50,7 @@ export function MacroStackedChart({ data }: MacroStackedChartProps) {
 
   return (
     <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <h2 className="mb-4 text-base font-semibold text-gray-700 dark:text-slate-200">PFC 構成比推移（直近 60 日）</h2>
+      <h2 className="mb-4 text-base font-semibold text-gray-700 dark:text-slate-200">PFC 重量比の推移（g 基準・直近 60 日）</h2>
       <ResponsiveContainer width="100%" height={260}>
         <AreaChart data={normalized} stackOffset="expand" margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
