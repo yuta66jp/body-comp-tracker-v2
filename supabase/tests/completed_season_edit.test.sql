@@ -106,7 +106,13 @@ BEGIN
     AND name = '1903_Bulk_Preparation'
     AND phase = 'Bulk'
     AND end_date = '1903-03-14'
-    AND end_weight = 76;
+    AND end_weight = 76
+    AND start_date = '1903-01-01' AND start_weight = 80
+    AND target_date = '1903-04-30' AND target_weight = 74
+    AND monthly_plan_start_date = '1903-01-01'
+    AND monthly_plan_start_month = '1903-01'
+    AND monthly_plan_start_weight = 80
+    AND monthly_plan_overrides = '[]'::JSONB;
   IF v_snapshot IS NULL THEN
     RAISE EXCEPTION 'completed season was not updated';
   END IF;
@@ -151,6 +157,20 @@ BEGIN
   ) OR v_snapshot->2->'actualWeight' <> 'null'::JSONB THEN
     RAISE EXCEPTION 'shortened season did not unassign logs and clear monthly actuals';
   END IF;
+
+  IF NULLIF(CURRENT_SETTING('app.completed_season_edit_id', TRUE), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'completed edit marker was not cleared';
+  END IF;
+  -- authenticated に対する更新ポリシーはないため、直接更新の対象は0件。
+  UPDATE seasons SET name = 'direct-update' WHERE id = v_completed_id;
+  IF FOUND THEN
+    RAISE EXCEPTION 'direct update unexpectedly succeeded';
+  END IF;
+
+  -- 別の所有者に切り替えるとRLSで対象行が見えないため、実在するIDと更新日時を引き継ぐ。
+  SELECT updated_at INTO STRICT v_updated_at FROM seasons WHERE id = v_completed_id;
+  PERFORM SET_CONFIG('test.completed_id', v_completed_id::TEXT, TRUE);
+  PERFORM SET_CONFIG('test.completed_updated_at', v_updated_at::TEXT, TRUE);
 END
 $$;
 
@@ -158,14 +178,11 @@ SET LOCAL request.jwt.claim.sub = '75300000-0000-0000-0000-000000000002';
 
 DO $$
 DECLARE
-  v_completed_id BIGINT;
-  v_updated_at TIMESTAMPTZ;
+  v_completed_id BIGINT := CURRENT_SETTING('test.completed_id')::BIGINT;
+  v_updated_at TIMESTAMPTZ := CURRENT_SETTING('test.completed_updated_at')::TIMESTAMPTZ;
   v_own_id BIGINT;
   v_own_updated_at TIMESTAMPTZ;
 BEGIN
-  SELECT id, updated_at INTO v_completed_id, v_updated_at
-  FROM seasons
-  WHERE name = '1903_Bulk_Preparation';
   BEGIN
     PERFORM update_completed_season(
       v_completed_id, v_updated_at, 'other-user', 'Cut', '1903-03-14'
@@ -195,17 +212,30 @@ END
 $$;
 
 RESET ROLE;
+SET LOCAL request.jwt.claim.sub = '75300000-0000-0000-0000-000000000001';
 
 DO $$
+DECLARE
+  v_completed_id BIGINT := CURRENT_SETTING('test.completed_id')::BIGINT;
 BEGIN
   BEGIN
     UPDATE seasons
     SET name = 'direct-update'
-    WHERE name = '1903_Bulk_Preparation';
+    WHERE id = v_completed_id;
     RAISE EXCEPTION 'completed season was directly updated';
   EXCEPTION
     WHEN raise_exception THEN
       IF SQLERRM NOT LIKE '%completed_season_read_only%' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    -- 専用編集と同じ実行条件でも、同月内の計画開始日の変更は拒否する。
+    PERFORM SET_CONFIG('app.completed_season_edit_id', v_completed_id::TEXT, TRUE);
+    UPDATE seasons SET monthly_plan_start_date = '1903-01-02' WHERE id = v_completed_id;
+    RAISE EXCEPTION 'completed plan start date was changed';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM <> 'completed_season_edit_scope_invalid' THEN RAISE; END IF;
   END;
 END
 $$;
