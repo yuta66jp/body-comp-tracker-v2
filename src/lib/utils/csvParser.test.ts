@@ -1,19 +1,5 @@
 import { parseCSV, splitCSVLine, deduplicateByLogDate } from "./csvParser";
 
-// ---- 新列のデフォルト値 (旧 CSV に存在しない場合) ----
-const NEW_FIELD_DEFAULTS = {
-  is_cheat_day:   false,
-  is_refeed_day:  false,
-  is_eating_out:  false,
-  is_travel_day:  false,
-  is_tanning_day: false,
-  is_posing_day:  false,
-  had_bowel_movement: null,
-  training_type: null,
-  work_mode: null,
-  leg_flag: null,
-};
-
 // ---- round-trip 用: route.ts の toCSV と同等のシリアライザ ----
 function toCSV(rows: Record<string, unknown>[], columns: string[]): string {
   const header = columns.join(",");
@@ -261,14 +247,14 @@ describe("parseCSV", () => {
     expect(result.errors[0]).toContain("データ行がありません");
   });
 
-  it("オプション列が空の場合は null / false を返す", () => {
+  it("存在する空欄だけを null / false にし、未指定列は含めない", () => {
     const csv = [
-      "log_date,weight,calories,protein,fat,carbs,note",
-      "2026-03-08,,,,,,",
+      "log_date,weight,calories,protein,fat,carbs,note,is_cheat_day",
+      "2026-03-08,,,,,,,",
     ].join("\n");
 
     const result = parseCSV(csv);
-    expect(result.rows[0]).toEqual({
+    expect(result.rows[0]).toStrictEqual({
       log_date: "2026-03-08",
       weight: null,
       calories: null,
@@ -276,7 +262,7 @@ describe("parseCSV", () => {
       fat: null,
       carbs: null,
       note: null,
-      ...NEW_FIELD_DEFAULTS,
+      is_cheat_day: false,
     });
   });
 
@@ -430,7 +416,7 @@ describe("parseCSV", () => {
     expect(result.rows[0]!.work_mode).toBeNull();
   });
 
-  it("旧 CSV（新カラムなし）をインポートしても新フィールドはデフォルト値になる", () => {
+  it("旧 CSV にない新フィールドは更新しない", () => {
     const csv = [
       "log_date,weight,calories,protein,fat,carbs,note",
       "2026-03-16,65.0,2000,150,50,200,legacy",
@@ -438,11 +424,40 @@ describe("parseCSV", () => {
 
     const result = parseCSV(csv);
     expect(result.errors).toHaveLength(0);
-    expect(result.rows[0]).toMatchObject({
+    expect(result.rows[0]).toStrictEqual({
       log_date: "2026-03-16",
+      weight: 65, calories: 2000, protein: 150, fat: 50, carbs: 200,
       note: "legacy",
-      ...NEW_FIELD_DEFAULTS,
     });
+  });
+
+  it.each([
+    ["log_date", "2026-12-101", "日付"], ["log_date", "", "日付"], ["weight", "75kg", "weight"], ["weight", "0", "体重"],
+    ["weight", "301", "体重"], ["calories", "2000kcal", "calories"], ["calories", "0", "カロリー"], ["fat", "-1", "fat"],
+    ["protein", "NaN", "protein"], ["carbs", "100000", "carbs"], ["is_cheat_day", "yes", "is_cheat_day"], ["is_travel_day", "2", "is_travel_day"],
+  ])("不正な%s（%s）は変更対象から外し、空行・セル内改行を含む実際の行番号を示す", (key, value, label) => {
+    const column = key === "log_date" ? "weight" : key;
+    const valid = column.startsWith("is_") ? "1" : "70";
+    const invalid = key === "log_date" ? `${value},70` : `2026-12-10,${value}`;
+    const result = parseCSV(`log_date,${column},note\r\n2026-12-09,${valid},"a\r\nb"\r\n\r\n${invalid},bad`);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]!.note).toBe("a\nb");
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain("行 5");
+    expect(result.errors[0]).toContain(label);
+  });
+
+  it("同じ項目に対応する列が重複する場合は後の空欄で上書きしない", () => {
+    const result = parseCSV("log_date,calories,kcal\n2026-12-10,2000,");
+    expect(result.rows).toHaveLength(0);
+    expect(result.errors[0]).toContain("calories の列が重複");
+  });
+
+  it("明示的なfalse・個別の0g・食事全項目0を区別する", () => {
+    const result = parseCSV("date,kcal,p,f,c,is_eating_out,had_bowel_movement\n2026/12/09,2100,0,50,200,false,0\n2026/12/10,0,0,0,0,1,");
+    expect(result.errors).toEqual([]);
+    expect(result.rows[0]).toMatchObject({ protein: 0, is_eating_out: false, had_bowel_movement: false });
+    expect(result.rows[1]).toMatchObject({ calories: null, protein: null, fat: null, carbs: null, had_bowel_movement: null });
   });
 });
 

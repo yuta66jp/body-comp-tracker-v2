@@ -4,12 +4,24 @@ import { useState, useRef } from "react";
 import { Upload, FileText, CheckCircle2, AlertCircle, AlertTriangle, Loader2, X } from "lucide-react";
 import { fetchClientData } from "@/lib/clientData/fetchJson";
 import { parseCSV, deduplicateByLogDate } from "@/lib/utils/csvParser";
-import type { ParseResult } from "@/lib/utils/csvParser";
+import type { ParsedRow, ParseResult } from "@/lib/utils/csvParser";
 import { computeImportPreflight } from "@/lib/utils/importPreflight";
 import type { ImportPreflightSummary } from "@/lib/utils/importPreflight";
 import { importDailyLogs, revalidateAfterImport } from "@/app/actions/importDailyLogs";
 
 const BATCH_SIZE = 50;
+
+const fieldLabels = {
+  weight: "体重", calories: "カロリー", protein: "タンパク質", fat: "脂質", carbs: "炭水化物", note: "メモ",
+  is_cheat_day: "チートデイ", is_refeed_day: "リフィード", is_eating_out: "外食", is_travel_day: "旅行",
+  is_tanning_day: "タンニング", is_posing_day: "ポージング", had_bowel_movement: "便通",
+  training_type: "トレーニング部位", work_mode: "勤務区分",
+};
+
+function previewValue(value: number | string | null | undefined) {
+  if (value === undefined) return "変更なし";
+  return value ?? "空欄";
+}
 
 export function ImportSection() {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -21,7 +33,7 @@ export function ImportSection() {
   const [importCount, setImportCount] = useState<{ saved: number; skipped: number } | null>(null);
 
   // 事前集計 (preflight)
-  const [preflight, setPreflight] = useState<ImportPreflightSummary | null>(null);
+  const [preflight, setPreflight] = useState<(ImportPreflightSummary & { clearedFields: string[] }) | null>(null);
   const [preflightLoading, setPreflightLoading] = useState(false);
   // 同一 CSV 内の同日重複行数（log_date 単位で重複排除した際に除去された行数）
   const [csvDuplicateCount, setCsvDuplicateCount] = useState(0);
@@ -66,7 +78,7 @@ export function ImportSection() {
    * CSV 件数に対して最小限の既存データだけを見る方式。
    */
   async function runPreflight(
-    rows: { log_date: string }[],
+    rows: ParsedRow[],
     errorCount: number
   ): Promise<void> {
     setPreflightLoading(true);
@@ -83,7 +95,11 @@ export function ImportSection() {
       const existingDates = new Set(
         (data as { log_date: string }[]).map((r) => r.log_date)
       );
-      setPreflight(computeImportPreflight(rows, errorCount, existingDates));
+      const updates = rows.filter(row => existingDates.has(row.log_date));
+      const clearedFields = (Object.keys(fieldLabels) as (keyof typeof fieldLabels)[])
+        .filter(key => updates.some(row => row[key] === null || (key.startsWith("is_") && row[key] === false)))
+        .map(key => fieldLabels[key]);
+      setPreflight({ ...computeImportPreflight(rows, errorCount, existingDates), clearedFields });
     } catch (error) {
       setErrorMsg(
         "既存データの取得に失敗しました: " +
@@ -208,6 +224,11 @@ export function ImportSection() {
                     対象期間: {preflight.dateRange.from} 〜 {preflight.dateRange.to}
                   </p>
                 )}
+                {preflight.clearedFields.length > 0 && (
+                  <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                    既存日の消去・解除対象　{preflight.clearedFields.join("、")}
+                  </p>
+                )}
               </div>
             ) : null
           )}
@@ -256,12 +277,12 @@ export function ImportSection() {
                   {parsed.rows.slice(0, 3).map((r, i) => (
                     <tr key={`${r.log_date}-${i}`} className="dark:bg-slate-900">
                       <td className="px-3 py-2 font-mono text-slate-600 dark:text-slate-300">{r.log_date}</td>
-                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{r.weight ?? "—"}</td>
-                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{r.calories ?? "—"}</td>
-                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{r.protein ?? "—"}</td>
-                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{r.fat ?? "—"}</td>
-                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{r.carbs ?? "—"}</td>
-                      <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{r.note ?? "—"}</td>
+                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.weight)}</td>
+                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.calories)}</td>
+                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.protein)}</td>
+                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.fat)}</td>
+                      <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.carbs)}</td>
+                      <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{previewValue(r.note)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -410,7 +431,8 @@ export function ImportSection() {
       <div className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-400 dark:bg-slate-800 dark:text-slate-500">
         <p className="font-semibold text-slate-500 mb-1 dark:text-slate-400">対応フォーマット（CSV ヘッダー）</p>
         <code className="font-mono">log_date, weight, calories, protein, fat, carbs, note, is_cheat_day, ...</code>
-        <p className="mt-1">・同日のデータは上書き（upsert）されます</p>
+        <p className="mt-1">・CSVにない列は保持します。空欄は既存値を消去し、タグは空欄・false・0で解除します。</p>
+        <p>・カロリーとPFCがすべて0の場合は食事未記録として扱います。</p>
         <p>・エクスポートしたCSVをそのままインポート可能です</p>
         <p className="mt-1">・note フィールドのセル内改行（改行を含むクォートフィールド）にも対応しています</p>
       </div>

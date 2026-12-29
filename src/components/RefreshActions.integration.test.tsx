@@ -6,6 +6,7 @@ import { revalidateTdee } from "@/app/tdee/actions";
 import { AUTH_REQUIRED_MESSAGE } from "@/lib/auth/actionErrors";
 import { ForecastAccuracyRefreshButton } from "./charts/ForecastAccuracyRefreshButton";
 import { ImportSection } from "./settings/ImportSection";
+import { fetchClientData } from "@/lib/clientData/fetchJson";
 import { TdeeRefreshButton } from "./tdee/TdeeRefreshButton";
 
 jest.mock("next/navigation", () => ({ useRouter: jest.fn() }));
@@ -45,6 +46,23 @@ it.each([
   expect(action).toHaveBeenCalledTimes(2);
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("CSVのプレビュー範囲外でも既存日の消去項目を確認前に表示する", async () => {
+  (fetchClientData as jest.Mock).mockResolvedValueOnce([{ log_date: "2026-04-04" }]);
+  const csv = [
+    "log_date,weight,note,is_cheat_day",
+    "2026-04-01,71,,true", "2026-04-02,72,b,true", "2026-04-03,73,c,true",
+    "2026-04-04,74,,", "2026-04-05,75kg,bad,false",
+  ].join("\n");
+  const { container } = render(<ImportSection />);
+  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File([csv], "logs.csv")] } });
+  const warning = await screen.findByText(/既存日の消去・解除対象/);
+  expect(warning).toHaveTextContent("メモ");
+  expect(warning).toHaveTextContent("チートデイ");
+  expect(warning).not.toHaveTextContent(/体重|カロリー/);
+  expect(screen.getByText(/行 6.*weight/)).toBeInTheDocument();
+  expect(importDailyLogs).not.toHaveBeenCalled();
 });
 
 it("CSVの複数バッチを保存後に1回だけ更新し、認証切れでも保存件数を残す", async () => {

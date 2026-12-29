@@ -7,7 +7,8 @@ jest.mock("@/lib/cache/revalidate", () => ({
 
 import { importDailyLogs } from "@/app/actions/importDailyLogs";
 import { saveDailyLog } from "@/app/actions/saveDailyLog";
-import type { ParsedRow } from "@/lib/utils/csvParser";
+import { parseCSV, type ParsedRow } from "@/lib/utils/csvParser";
+import { buildUpdatePayload } from "@/app/actions/buildUpdatePayload";
 
 const mockSaveDailyLog = saveDailyLog as jest.Mock;
 
@@ -44,6 +45,14 @@ describe("importDailyLogs", () => {
 
     expect(result).toEqual({ ok: true, count: 0, skipped: 0 });
     expect(mockSaveDailyLog).not.toHaveBeenCalled();
+  });
+
+  it("体重だけのCSVでは体重だけがDB更新対象になる", async () => {
+    mockSaveDailyLog.mockResolvedValue({ ok: true });
+    const { rows } = parseCSV("log_date,weight\n2026-04-01,75.2\n2026-04-02,70kg");
+    await importDailyLogs(rows);
+    expect(mockSaveDailyLog).toHaveBeenCalledTimes(1);
+    expect(buildUpdatePayload(mockSaveDailyLog.mock.calls[0]![0])).toStrictEqual({ weight: 75.2 });
   });
 
   it("saveDailyLog が呼ばれる", async () => {
