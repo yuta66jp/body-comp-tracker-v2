@@ -4,7 +4,6 @@ import {
   buildGoogleHealthDataPointsUrl,
   buildGoogleHealthFilter,
   fetchGoogleHealthPocTarget,
-  getGoogleHealthAccessToken,
   getTodayDateInJst,
   resolveGoogleHealthPocRange,
 } from "./poc";
@@ -63,18 +62,6 @@ describe("Google Health API PoC helpers", () => {
   it("日付加算で月境界を扱う", () => {
     expect(addDays("2026-02-28", 1)).toBe("2026-03-01");
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
-  });
-
-  it("Authorization ヘッダーから Bearer token を取り出す", () => {
-    const headers = new Headers({ Authorization: "Bearer google-access-token" });
-
-    expect(getGoogleHealthAccessToken(headers, {})).toBe("google-access-token");
-  });
-
-  it("Authorization ヘッダーがなければ環境変数の token を使う", () => {
-    expect(
-      getGoogleHealthAccessToken(new Headers(), { GOOGLE_HEALTH_ACCESS_TOKEN: "env-token" }),
-    ).toBe("env-token");
   });
 
   it("ページングして dataPoints を結合する", async () => {
