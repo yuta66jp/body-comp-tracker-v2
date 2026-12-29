@@ -69,6 +69,46 @@ function metricValue(label: string): Element {
   return within(screen.getByTestId("navigator")).getByText(label).parentElement!.lastElementChild!;
 }
 
+describe("Cutの目標達成ナビの摂取量", () => {
+  function renderCut(days: number, goalWeight: number, avgCalories: number | null) {
+    const contestDate = `2026-04-${14 + days}`;
+    const logs = makeLogs(0).map(log => ({ ...log, weight: 70, calories: avgCalories }));
+    const metrics = calcReadiness(logs, { contest_date: contestDate, goal_weight: goalWeight }, today);
+    render(<GoalNavigator metrics={metrics} phase="Cut" goalWeight={goalWeight} contestDate={contestDate}
+      avgCalories={avgCalories} monthlyGoalProgress={unavailable} />);
+  }
+
+  it.each([[7, 2200], [7, 3100], [8, 2200]])(
+    "残り%d日・平均%d kcalで目標が0以下なら理由文も含めて数値を勧めない", (days, calories) => {
+      renderCut(days, 67, calories);
+      expect(screen.getByText(/大会日と目標体重を見直してください/)).toBeInTheDocument();
+      expect(screen.queryByText("推奨調整")).not.toBeInTheDocument();
+      expect(screen.queryByText("目標摂取")).not.toBeInTheDocument();
+      expect(screen.queryByText(/kcal\/日/)).not.toBeInTheDocument();
+    }
+  );
+
+  it("残り6日は従来どおりペース算出を見送る", () => {
+    renderCut(6, 67, 2200);
+    expect(screen.getByText(/ペース算出なし/)).toBeInTheDocument();
+    expect(screen.queryByText(/見直してください|kcal\/日/)).not.toBeInTheDocument();
+  });
+
+  it("摂取記録がなければ調整量だけを勧めず、記録を案内する", () => {
+    renderCut(7, 67, null);
+    expect(screen.getByText(/摂取カロリーを記録/)).toBeInTheDocument();
+    expect(screen.queryByText(/見直してください|kcal\/日/)).not.toBeInTheDocument();
+  });
+
+  it.each([[69.5, "-450 kcal/日", "1,750 kcal/日"], [70, "現状維持", "2,200 kcal/日"]] as const)(
+    "通常の目標%s kgでは調整量と目標摂取を維持する", (goal, adjustment, intake) => {
+      renderCut(8, goal, 2200);
+      expect(screen.getByText(adjustment)).toBeInTheDocument();
+      expect(screen.getByText(intake)).toBeInTheDocument();
+    }
+  );
+});
+
 describe("BulkのKPI・目標達成ナビ・週次サマリーの共通判定", () => {
   beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(new Date(`${today}T03:00:00Z`)); });
   afterEach(() => { jest.useRealTimers(); });
