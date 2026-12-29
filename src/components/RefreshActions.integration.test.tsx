@@ -33,10 +33,16 @@ it.each([
   const button = screen.getByRole("button", { name: "表示を更新" });
   fireEvent.click(button);
   expect((await screen.findByRole("alert")).textContent).toBe(AUTH_REQUIRED_MESSAGE);
+  expect(action).toHaveBeenCalledTimes(1);
   expect(refresh).not.toHaveBeenCalled();
   expect(screen.queryByText(/表示を更新しました/)).toBeNull();
-  fireEvent.click(button);
+
+  // 拒否の案内が出ても、更新中のボタンはまだクリックできないことがある。
+  const retryButton = await screen.findByRole("button", { name: "表示を更新" });
+  expect(retryButton).toBeEnabled();
+  fireEvent.click(retryButton);
   await screen.findByText(/表示を更新しました/);
+  expect(action).toHaveBeenCalledTimes(2);
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("alert")).toBeNull();
 });
