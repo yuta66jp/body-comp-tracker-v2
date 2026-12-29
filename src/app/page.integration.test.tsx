@@ -100,6 +100,20 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
 
   afterEach(() => { jest.useRealTimers(); });
 
+  it.each([["2026-08-30", 70], ["2026-08-31", 66]] as const)(
+    "日本時間 %s までの体重だけを現在値・月の比較・最小値に使う", async (today, weight) => {
+      jest.setSystemTime(new Date(today + "T01:00:00+09:00"));
+      const data = makeLogs();
+      data.push({ ...data.at(-1)!, log_date: "2026-08-31", weight: 66, season_id: season.id });
+      jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data });
+      render(await DashboardPage());
+      expect(jest.mocked(KpiCards).mock.calls[0]![0].currentWeight).toBe(weight);
+      const nav = jest.mocked(GoalNavigator).mock.calls[0]![0];
+      expect(nav.currentMonthMinWeight).toBe(weight);
+      expect(nav.monthlyGoalProgress?.comparisonWeight).toBe(weight);
+    },
+  );
+
   it("未ログイン時は予測を含むダッシュボードのデータ取得を開始しない", async () => {
     jest.mocked(getCurrentUser).mockResolvedValueOnce(null);
 

@@ -110,7 +110,9 @@ export default async function DashboardPage() {
     : seasonsResult;
   const activeSeason = activeSeasonResult.kind === "ok" ? activeSeasonResult.data : null;
 
-  const firstLogDate = logs.at(0)?.log_date ?? null;
+  // 予定入力は履歴に残し、実績集計だけを日本時間の今日までに限定する。
+  const actualLogs = logs.filter((log) => log.log_date <= today);
+  const firstLogDate = actualLogs.at(0)?.log_date ?? null;
   const googleHealthMetricsResult = firstLogDate
     ? await fetchGoogleHealthDailyMetricsForRange(firstLogDate, today)
     : { kind: "ok" as const, data: [] };
@@ -156,10 +158,10 @@ export default async function DashboardPage() {
   // シーズン関連データ
   const seasonMap = buildSeasonMap(careerLogs);
 
-  const monthStats = buildMonthStats(logs, 3).map((s) => ({
+  const monthStats = buildMonthStats(actualLogs, 3).map((s) => ({
     ...s,
     seasonSummary: buildMonthlySeasonSummary(
-      logs.filter((log) => log.log_date.startsWith(s.month)),
+      actualLogs.filter((log) => log.log_date.startsWith(s.month)),
       seasonsResult.kind === "ok" ? seasonsResult.data : null
     ),
   }));
@@ -168,13 +170,14 @@ export default async function DashboardPage() {
 
   const phase = activeSeason?.phase ?? "Cut";
   const activeSeasonLogs = activeSeason
-    ? logs.filter((log) => log.log_date >= activeSeason.startDate)
+    ? actualLogs.filter((log) => log.log_date >= activeSeason.startDate &&
+        (log.season_id === undefined || log.season_id === activeSeason.id))
     : [];
 
-  const readinessMetrics = calcReadiness(logs, {
+  const readinessMetrics = calcReadiness(actualLogs, {
     contest_date: contestDate ?? null,
     goal_weight: goalWeight ?? null,
-  });
+  }, today);
 
   // Cutの到達予測 (7日平均 + 30日線形トレンド) — KpiCardsで表示。
   // BulkのKPI・ナビは下記bulkPlanPaceを使い、早期到達を評価しない。
@@ -205,8 +208,7 @@ export default async function DashboardPage() {
   // GoalNavigator のペース分析 (refWeight) は引き続き 7日平均優先のままとする
   const comparisonWeight =
     [...activeSeasonLogs].reverse().find((log) => log.weight !== null)?.weight ??
-    activeSeason?.startWeight ??
-    null;
+    (activeSeason && activeSeason.startDate <= today ? activeSeason.startWeight : null);
   // 当月最小体重: 今月の実測ログから最小値を導出
   const currentMonthPrefix = today.slice(0, 7);
   const currentMonthWeights = activeSeasonLogs
@@ -253,7 +255,7 @@ export default async function DashboardPage() {
   const bulkEvaluationLogs = monthlyPlanStartDate
     ? activeSeasonLogs.filter((log) => log.log_date >= monthlyPlanStartDate)
     : activeSeasonLogs;
-  const weeklyLogs = phase === "Bulk" ? bulkEvaluationLogs : logs;
+  const weeklyLogs = phase === "Bulk" ? bulkEvaluationLogs : actualLogs;
   const weeklyReadinessMetrics = phase === "Bulk"
     ? calcReadiness(
         weeklyLogs,

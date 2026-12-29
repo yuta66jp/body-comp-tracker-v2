@@ -110,9 +110,9 @@ export function calcReadiness(
   const w14 = last14Dates.map((d) => logByDate.get(d)?.weight ?? null);
   const wPrev7 = prev7Dates.map((d) => logByDate.get(d)?.weight ?? null);
 
-  // --- current_weight: 最新の非 null エントリ ---
+  // --- current_weight: 基準日以前の最新の実測 ---
   const sortedWithWeight = [...logs]
-    .filter((l) => l.weight !== null)
+    .filter((l) => l.log_date <= todayStr && l.weight !== null)
     .sort((a, b) => b.log_date.localeCompare(a.log_date));
   const current_weight = sortedWithWeight[0]?.weight ?? null;
 
