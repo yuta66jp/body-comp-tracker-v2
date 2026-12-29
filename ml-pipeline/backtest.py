@@ -61,7 +61,6 @@ backtest.py — 体重予測モデルの walk-forward 精度評価
 import argparse
 import logging
 import math
-import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -69,6 +68,8 @@ from typing import Callable, Optional, Sequence
 
 import numpy as np
 import pandas as pd
+
+from ml_owner import fetch_owner_daily_logs, get_client, require_ml_owner
 
 logging.basicConfig(
     level=logging.INFO,
@@ -254,50 +255,23 @@ def build_config(args: argparse.Namespace) -> BacktestConfig:
     )
 
 
-# ── Supabase クライアント (遅延 import) ─────────────────────────────────────────
-
-def get_client():
-    """Supabase クライアントを生成して返す。
-
-    supabase は重い外部依存のため main() 内で遅延 import する。
-    純粋ロジック層 (run_backtest 等) はこの関数を呼ばない。
-    """
-    from supabase import create_client  # noqa: PLC0415
-    url = os.environ.get("SUPABASE_URL")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
-    if not url or not key:
-        log.error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY")
-        raise SystemExit(1)
-    return create_client(url, key)
-
-
 # ── データ取得 ─────────────────────────────────────────────────────────────────
 
-def fetch_weight_history(sb) -> pd.DataFrame:
+def fetch_weight_history(sb, owner_id: str) -> pd.DataFrame:
     """daily_logs から weight が存在するレコードを日付昇順で取得する。
 
     is_cheat_day / is_travel_day は evaluation policy の除外マスク生成に使用する。
     どちらも BOOLEAN NOT NULL DEFAULT FALSE のため NULL にはならない。
     """
-    resp = (
-        sb.from_("daily_logs")
-        .select("log_date,weight,is_cheat_day,is_travel_day")
-        .order("log_date")
-        .execute()
-    )
-    df = pd.DataFrame(resp.data)
+    rows = fetch_owner_daily_logs(sb, owner_id, "log_date,weight,is_cheat_day,is_travel_day")
+    df = pd.DataFrame(rows)
     if df.empty:
         log.warning("daily_logs に重量データがありません")
         return df
     df = df.dropna(subset=["weight"])
     df["log_date"] = pd.to_datetime(df["log_date"])
     df = df.sort_values("log_date").reset_index(drop=True)
-    log.info(
-        "体重データ取得: %d 件 (%s → %s)",
-        len(df),
-        df["log_date"].iloc[0].date(),
-        df["log_date"].iloc[-1].date(),
-    )
+    log.info("体重データ取得: %d 件", len(df))
     return df
 
 
@@ -388,8 +362,8 @@ def make_neuralprophet_predictor(config: BacktestConfig) -> Callable:
             future = m.make_future_dataframe(df_np, periods=horizon, n_historic_predictions=0)
             forecast = m.predict(future)
             return float(forecast["yhat1"].iloc[-1])
-        except Exception as exc:
-            log.warning("NeuralProphet 予測失敗 (horizon=%d): %s", horizon, exc)
+        except Exception:
+            log.warning("NeuralProphet 予測失敗 (horizon=%d)", horizon)
             return None
 
     return _predict
@@ -803,7 +777,7 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> BacktestResults:
     for origin_idx in origins:
         train = df.iloc[:origin_idx].copy()
         origin_date: date = train["log_date"].iloc[-1].date()
-        log.info("  起点 %s (n_train=%d)", origin_date, len(train))
+        log.info("  起点 (n_train=%d)", len(train))
 
         for horizon in config.horizons:
             target_date = origin_date + timedelta(days=horizon)
@@ -1238,9 +1212,10 @@ def main() -> None:
 
     # supabase は実行系でのみ使用する (純粋ロジック層に依存を持ち込まない)
     sb = get_client()
+    owner_id = require_ml_owner(sb)
 
     log.info("体重履歴を取得中...")
-    df = fetch_weight_history(sb)
+    df = fetch_weight_history(sb, owner_id)
 
     min_required = config.min_train_rows_np + max(config.horizons)
     if len(df) < min_required:
@@ -1264,7 +1239,12 @@ def main() -> None:
     )
     log_policy_summary(results, config, exclusion_dates, long_event_exclusion_dates)
 
-    run_id = save_results(sb, df, results, config)
+    require_ml_owner(sb, expected=owner_id)
+    try:
+        run_id = save_results(sb, df, results, config)
+    except Exception:
+        log.error("バックテスト結果を保存できません。")
+        raise SystemExit(1) from None
     log.info(
         "バックテスト完了。run_id=%s, series_type=%s, feature_set=%s",
         run_id, config.series_type, config.feature_set,

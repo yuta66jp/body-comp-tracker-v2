@@ -100,6 +100,13 @@ SELECT 'menu_master', COUNT(*) FROM menu_master WHERE user_id IS NULL;
 `service_role` だけが実行でき、未登録時は NULL を返す。
 Auth ユーザーを削除すると登録も解除される。アカウントの再作成や変更時は既存の結果を別の UUID に引き継がず、帰属を再確認する。
 
+### ML バッチの入力と保存
+
+- 日次集計、体重予測、バックテストは `get_ml_owner_id()` で取得した ID で `daily_logs.user_id` を絞り込む。
+  別ユーザーと未確定の行は取得しない。所有者の入力がなければ保存をスキップする。
+- マイグレーション未適用、未登録、設定取得失敗、不正な応答の場合は処理をエラー終了し、既存結果を更新しない。
+- 保存開始前に同じ所有者であることを再確認する。照合と書き込みは別リクエストのため、所有者設定を変更する場合は実行中のバッチがないことを確認し、完了まで新規実行を止める。
+
 ## 動作確認
 
 - 未ログイン状態でアプリを開くとログイン画面だけが表示される。
@@ -115,5 +122,5 @@ Auth ユーザーを削除すると登録も解除される。アカウントの
 ## 注意
 
 - `SUPABASE_SERVICE_ROLE_KEY` は server 専用。`NEXT_PUBLIC_` にしない。
-- ML / analytics バッチで service role を使う場合、RLS は bypass される。バッチの入力元を owner user のデータに絞る必要が出た場合は、別 issue で batch 側の owner 指定を追加する。
+- ML バッチは RLS をバイパスするため、入力取得には `ml-pipeline/ml_owner.py` を使う。ID や検索条件を含む URL はログに出さない。
 - この実装は single-user hardening であり、チーム共有や複数ユーザーの権限 UI は対象外。
