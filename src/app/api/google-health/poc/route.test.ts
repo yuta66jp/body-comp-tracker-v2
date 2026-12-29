@@ -1,11 +1,12 @@
 jest.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => ({ value: "test-session" }) }),
+  cookies: async () => new Map([[AUTH_ACCESS_TOKEN_COOKIE, { value: "test-session" }]]),
 }));
 
 jest.mock("@supabase/supabase-js", () => ({ createClient: jest.fn() }));
 
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
+import { AUTH_ACCESS_TOKEN_COOKIE } from "@/lib/auth/session";
 import { GET } from "./route";
 
 const originalEnv = process.env;
