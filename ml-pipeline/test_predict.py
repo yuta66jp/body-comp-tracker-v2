@@ -21,6 +21,8 @@ import sys
 import pandas as pd
 import pytest
 
+_OWNER_ID = "79800000-0000-0000-0000-000000000001"
+
 
 # ── import 境界テスト ─────────────────────────────────────────────────────────
 
@@ -86,7 +88,7 @@ class TestFetchDailyLogsTransform:
     """
 
     def _make_mock_client(self, data: list[dict]):
-        """Supabase client の select().order().execute() を模倣するモック。"""
+        """Supabase client の select().eq().order().execute() を模倣するモック。"""
         class _Response:
             def __init__(self, d):
                 self.data = d
@@ -95,6 +97,9 @@ class TestFetchDailyLogsTransform:
             def __init__(self, d):
                 self._data = d
             def select(self, *_):
+                return self
+            def eq(self, column, value):
+                assert (column, value) == ("user_id", _OWNER_ID)
                 return self
             def order(self, *_):
                 return self
@@ -119,21 +124,21 @@ class TestFetchDailyLogsTransform:
             self._make_row("2026-01-01", 65.0),
             self._make_row("2026-01-02", 64.8),
         ])
-        df = fetch_daily_logs(client)
+        df = fetch_daily_logs(client, _OWNER_ID)
         assert list(df.columns) == ["ds", "y", "is_cheat_day", "is_travel_day"]
 
     def test_ds_is_datetime(self):
         """ds 列が datetime 型になっている。"""
         from predict import fetch_daily_logs
         client = self._make_mock_client([self._make_row("2026-01-01", 65.0)])
-        df = fetch_daily_logs(client)
+        df = fetch_daily_logs(client, _OWNER_ID)
         assert pd.api.types.is_datetime64_any_dtype(df["ds"])
 
     def test_y_is_float(self):
         """y 列が float 型になっている。"""
         from predict import fetch_daily_logs
         client = self._make_mock_client([self._make_row("2026-01-01", 65)])  # int として渡す
-        df = fetch_daily_logs(client)
+        df = fetch_daily_logs(client, _OWNER_ID)
         assert df["y"].dtype == float
 
     def test_null_weight_rows_are_dropped(self):
@@ -144,7 +149,7 @@ class TestFetchDailyLogsTransform:
             self._make_row("2026-01-02", None),
             self._make_row("2026-01-03", 64.5),
         ])
-        df = fetch_daily_logs(client)
+        df = fetch_daily_logs(client, _OWNER_ID)
         assert len(df) == 2
         assert df["y"].isna().sum() == 0
 
@@ -155,7 +160,7 @@ class TestFetchDailyLogsTransform:
             self._make_row("2026-01-01", None),
             self._make_row("2026-01-02", None),
         ])
-        df = fetch_daily_logs(client)
+        df = fetch_daily_logs(client, _OWNER_ID)
         assert isinstance(df, pd.DataFrame)
         assert len(df) == 0
 
@@ -163,7 +168,7 @@ class TestFetchDailyLogsTransform:
         """daily_logs が完全に空でも KeyError にならず空 DataFrame を返す。"""
         from predict import fetch_daily_logs
         client = self._make_mock_client([])
-        df = fetch_daily_logs(client)
+        df = fetch_daily_logs(client, _OWNER_ID)
         assert isinstance(df, pd.DataFrame)
         assert list(df.columns) == ["ds", "y", "is_cheat_day", "is_travel_day"]
         assert len(df) == 0
@@ -413,3 +418,36 @@ class TestRecordAssembly:
         """MIN_ROWS 定数が 14 である。"""
         from predict import MIN_ROWS
         assert MIN_ROWS == 14
+
+
+def test_predict_only_trains_on_owner_and_keeps_upsert_format(batch_client, monkeypatch):
+    import predict
+
+    def forecast(df):
+        assert list(df.columns) == ["ds", "y"]
+        assert df["ds"].tolist() == list(pd.date_range("2026-01-01", periods=70))
+        assert df["y"].tolist() == [70.0] * 70
+        return pd.DataFrame({"ds": [pd.Timestamp("2026-03-12")], "yhat": [70.1234]})
+
+    monkeypatch.setattr(predict, "run_model", forecast)
+    predict.main()
+    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,is_cheat_day,is_travel_day")
+    saved = batch_client.table("predictions").upsert.call_args
+    assert saved.kwargs == {"on_conflict": "ds"}
+    rows = saved.args[0]
+    assert rows == [dict(ds="2026-03-12", yhat=70.123, model_version=predict.MODEL_VERSION,
+                         created_at=rows[0]["created_at"])]
+
+
+def test_predict_stops_if_owner_changes_during_training(batch_client, monkeypatch, caplog):
+    import predict
+
+    def forecast(df):
+        batch_client.rpc.return_value.execute.return_value.data = batch_client.other
+        return pd.DataFrame({"ds": [pd.Timestamp("2026-03-12")], "yhat": [70.1234]})
+
+    monkeypatch.setattr(predict, "run_model", forecast)
+    with pytest.raises(SystemExit):
+        predict.main()
+    batch_client.table("predictions").upsert.assert_not_called()
+    assert batch_client.owner not in caplog.text and batch_client.other not in caplog.text

@@ -5,15 +5,15 @@ enrich.py — TDEE逆算・SMA計算・データ加工バッチ
 実行: python ml-pipeline/enrich.py
 
 ■ モジュール構成 (責務分離):
-    トップレベル import: 軽量標準ライブラリ + numpy + pandas のみ
-    supabase : main() 内で遅延 import（I/O 実行時のみ必要）
+    トップレベル import: 軽量標準ライブラリ + numpy + pandas + ml_owner
+    supabase : get_client() 内で遅延 import（I/O 実行時のみ必要）
 
     純粋ロジック層 (ファイル I/O・外部依存なし):
         enrich_data()             — SMA7・TDEE逆算計算
         build_enriched_payload()  — enriched DataFrame → analytics_cache 形式
 
     外部 I/O 層 (supabase 依存):
-        fetch_daily_logs()        — daily_logs テーブルから全件取得
+        fetch_daily_logs()        — 所有者の日付・体重・摂取カロリーを取得
         save_analytics_cache()    — analytics_cache テーブルへ upsert
 
     実行入口:
@@ -31,11 +31,12 @@ front は analytics_cache["enriched_logs"] の tdee_estimated を表示・fallba
 
 import logging
 import math
-import os
 from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
+
+from ml_owner import fetch_owner_daily_logs, get_client, require_ml_owner
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -156,10 +157,10 @@ def build_enriched_payload(df: pd.DataFrame) -> list[dict]:
 # ── 外部 I/O 層 ───────────────────────────────────────────────────────────────
 
 
-def fetch_daily_logs(client) -> pd.DataFrame:
-    """Supabase から daily_logs を全件取得して DataFrame で返す。"""
-    response = client.table("daily_logs").select("*").order("log_date").execute()
-    return pd.DataFrame(response.data)
+def fetch_daily_logs(client, owner_id: str) -> pd.DataFrame:
+    """所有者の日次集計に必要な列だけを取得する。"""
+    rows = fetch_owner_daily_logs(client, owner_id, "log_date,weight,calories")
+    return pd.DataFrame(rows)
 
 
 def save_analytics_cache(client, records: list[dict]) -> None:
@@ -177,30 +178,9 @@ def save_analytics_cache(client, records: list[dict]) -> None:
 
 
 def main() -> None:
-    try:
-        from supabase import create_client  # 遅延 import: I/O 実行時のみ必要
-    except ImportError as e:
-        raise ImportError(
-            "supabase が未導入です。pip install supabase でインストールしてください。"
-        ) from e
-
-    url = os.environ.get("SUPABASE_URL")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
-    if not url or not key:
-        logger.error(
-            "Missing required environment variables: SUPABASE_URL and/or SUPABASE_SERVICE_ROLE_KEY"
-        )
-        raise SystemExit(1)
-
-    client = create_client(url, key)
-
-    logger.info("Fetching daily_logs...")
-    try:
-        df = fetch_daily_logs(client)
-    except Exception as e:
-        logger.error("Failed to fetch daily_logs: %s", e)
-        raise SystemExit(1)
-
+    client = get_client()
+    owner_id = require_ml_owner(client)
+    df = fetch_daily_logs(client, owner_id)
     logger.info("Fetched %d rows from daily_logs.", len(df))
 
     if df.empty:
@@ -212,12 +192,13 @@ def main() -> None:
 
     records = build_enriched_payload(enriched)
 
+    require_ml_owner(client, expected=owner_id)
     logger.info("Saving enriched_logs (%d records) to 'analytics_cache'...", len(records))
     try:
         save_analytics_cache(client, records)
-    except Exception as e:
-        logger.error("Failed to save analytics_cache: %s", e)
-        raise SystemExit(1)
+    except Exception:
+        logger.error("Failed to save analytics_cache.")
+        raise SystemExit(1) from None
 
     logger.info("Done. Saved %d enriched records to 'analytics_cache'.", len(records))
 

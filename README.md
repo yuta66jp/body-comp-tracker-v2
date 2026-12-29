@@ -315,7 +315,7 @@ Client Components のデータ取得も `/api/client-data` 経由で server-side
 
 1. `daily_logs.log_date` や `settings.key` などのグローバル UNIQUE / PRIMARY KEY を `user_id` 複合キーへ移行
 2. ユーザー招待・削除・権限管理 UI を追加
-3. ML / analytics バッチの owner user 指定を明示化
+3. ML バッチの入力選択と結果の保存先を利用者ごとに分離
 
 ---
 
@@ -415,4 +415,6 @@ node_modules/.bin/jest --no-coverage
 ```
 
 ML バッチ (`ml-pipeline/`) は `SUPABASE_URL` と `SUPABASE_SERVICE_ROLE_KEY` が必要。
+日次集計・体重予測・バックテストは[予測・分析結果の所有者](docs/security-single-user-auth.md#予測分析結果の所有者)の入力だけを取得する。
+DB 側の設定を確認できない場合や処理中に所有者が変わった場合は、保存前にエラー終了する。
 GitHub Actions で実行することを前提としており、ローカル実行は原則行わない。

@@ -298,3 +298,79 @@ class TestBuildEnrichedPayload:
         # 1行目は None または float — クラッシュしないことを確認
         first = records[0]["tdee_estimated"]
         assert first is None or isinstance(first, float)
+
+
+def test_enrich_only_saves_owner_rows(batch_client):
+    import enrich
+
+    enrich.main()
+    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,calories")
+    saved = batch_client.table("analytics_cache").upsert.call_args.args[0]
+    assert set(saved) == {"metric_type", "payload", "updated_at"}
+    assert saved["metric_type"] == "enriched_logs"
+    expected = pd.DataFrame([r for r in batch_client.rows if r["user_id"] == batch_client.owner])
+    assert saved["payload"] == build_enriched_payload(enrich_data(expected))
+    assert saved["payload"][-1]["tdee_estimated"] == 2300
+
+
+def test_fetch_error_does_not_log_query_or_overwrite_cache(batch_client, caplog):
+    import logging
+    import enrich
+
+    def failed_request(columns):
+        url = "https://example.invalid/daily_logs?user_id=eq." + batch_client.owner
+        logging.getLogger("httpx").info("GET %s", url)
+        raise RuntimeError(url)
+
+    batch_client.table("daily_logs").select.side_effect = failed_request
+    with caplog.at_level(logging.INFO), pytest.raises(SystemExit) as exc:
+        enrich.main()
+    assert exc.value.code == 1
+    assert "daily_logs" in caplog.text
+    assert batch_client.owner not in caplog.text and "example.invalid" not in caplog.text
+    batch_client.table("analytics_cache").upsert.assert_not_called()
+
+
+def test_missing_service_config_stops_before_rpc(batch_client, monkeypatch):
+    import enrich
+
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY")
+    with pytest.raises(SystemExit) as exc:
+        enrich.main()
+    assert exc.value.code == 1
+    batch_client.rpc.assert_not_called()
+    batch_client.table("analytics_cache").upsert.assert_not_called()
+
+
+@pytest.mark.parametrize("module", ["enrich", "predict", "backtest"])
+@pytest.mark.parametrize("problem", ["missing", "invalid", "ambiguous", "rpc_error", "no_rows"])
+def test_no_writes_without_owner_input(batch_client, caplog, module, problem):
+    import importlib
+
+    execute = batch_client.rpc.return_value.execute
+    if problem == "rpc_error":
+        execute.side_effect = RuntimeError(batch_client.owner)
+    elif problem == "no_rows":
+        batch_client.rows[:] = [r for r in batch_client.rows if r["user_id"] != batch_client.owner]
+    else:
+        execute.return_value.data = {
+            "missing": None, "invalid": "invalid-id",
+            "ambiguous": [batch_client.owner, batch_client.other],
+        }[problem]
+
+    batch = importlib.import_module(module)
+    if problem == "no_rows":
+        batch.main()
+    else:
+        with pytest.raises(SystemExit) as exc:
+            batch.main()
+        assert exc.value.code == 1
+        batch_client.table("daily_logs").select.assert_not_called()
+        assert "ML 所有者" in caplog.text
+    batch_client.rpc.assert_called_once_with("get_ml_owner_id", {})
+    assert batch_client.owner not in caplog.text and batch_client.other not in caplog.text
+    assert "invalid-id" not in caplog.text
+    batch_client.table("analytics_cache").upsert.assert_not_called()
+    batch_client.table("predictions").upsert.assert_not_called()
+    for suffix in ("runs", "metrics", "predictions"):
+        batch_client.table("forecast_backtest_" + suffix).insert.assert_not_called()

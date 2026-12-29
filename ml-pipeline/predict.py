@@ -5,10 +5,10 @@ predict.py — NeuralProphet 体重予測バッチ
 実行: python ml-pipeline/predict.py
 
 ■ モジュール構成 (責務分離):
-    トップレベル import: 軽量標準ライブラリ + pandas のみ
+    トップレベル import: 軽量標準ライブラリ + pandas + ml_owner
     torch          : run_model() 内で遅延 import（重い + CVE patch が必要なため実行時のみ）
     neuralprophet  : run_model() 内で遅延 import（torch 依存のため実行時のみ必要）
-    supabase       : main() 内で遅延 import（I/O 実行時のみ必要）
+    supabase       : get_client() 内で遅延 import（I/O 実行時のみ必要）
 
     純粋ロジック層 (ファイル I/O・外部依存なし):
         run_model()        — NeuralProphet 学習・予測（torch/neuralprophet は内部で遅延 import）
@@ -23,10 +23,11 @@ predict.py — NeuralProphet 体重予測バッチ
 
 import logging
 import math
-import os
 from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
+
+from ml_owner import fetch_owner_daily_logs, get_client, require_ml_owner
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -214,18 +215,13 @@ def run_model(df: pd.DataFrame) -> pd.DataFrame:
 # ── 外部 I/O 層 ───────────────────────────────────────────────────────────────
 
 
-def fetch_daily_logs(client) -> pd.DataFrame:
+def fetch_daily_logs(client, owner_id: str) -> pd.DataFrame:
     """Supabase から daily_logs を取得して予測用 DataFrame で返す。
 
     is_cheat_day / is_travel_day は長期イベント除外 (build_clean_series) のために取得する。
     """
-    response = (
-        client.table("daily_logs")
-        .select("log_date,weight,is_cheat_day,is_travel_day")
-        .order("log_date")
-        .execute()
-    )
-    df = pd.DataFrame(response.data)
+    rows = fetch_owner_daily_logs(client, owner_id, "log_date,weight,is_cheat_day,is_travel_day")
+    df = pd.DataFrame(rows)
     if df.empty:
         return pd.DataFrame(columns=["ds", "y", "is_cheat_day", "is_travel_day"])
     df = df.dropna(subset=["weight"])
@@ -243,30 +239,9 @@ def save_predictions(client, records: list[dict]) -> None:
 
 
 def main() -> None:
-    try:
-        from supabase import create_client  # 遅延 import: I/O 実行時のみ必要
-    except ImportError as e:
-        raise ImportError(
-            "supabase が未導入です。pip install supabase でインストールしてください。"
-        ) from e
-
-    url = os.environ.get("SUPABASE_URL")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
-    if not url or not key:
-        logger.error(
-            "Missing required environment variables: SUPABASE_URL and/or SUPABASE_SERVICE_ROLE_KEY"
-        )
-        raise SystemExit(1)
-
-    client = create_client(url, key)
-
-    logger.info("Fetching weight data from daily_logs...")
-    try:
-        df = fetch_daily_logs(client)
-    except Exception as e:
-        logger.error("Failed to fetch daily_logs: %s", e)
-        raise SystemExit(1)
-
+    client = get_client()
+    owner_id = require_ml_owner(client)
+    df = fetch_daily_logs(client, owner_id)
     logger.info("Fetched %d rows with weight data.", len(df))
 
     if len(df) < MIN_ROWS:
@@ -293,9 +268,9 @@ def main() -> None:
     logger.info("Running NeuralProphet (rows=%d)...", len(df_clean))
     try:
         forecast = run_model(df_clean)
-    except Exception as e:
-        logger.error("NeuralProphet model failed: %s", e)
-        raise SystemExit(1)
+    except Exception:
+        logger.error("NeuralProphet model failed.")
+        raise SystemExit(1) from None
 
     if forecast.empty:
         logger.warning("Forecast result is empty. Skipping upsert.")
@@ -318,12 +293,13 @@ def main() -> None:
                 }
             )
 
+    require_ml_owner(client, expected=owner_id)
     logger.info("Upserting %d predictions to 'predictions' table...", len(records))
     try:
         save_predictions(client, records)
-    except Exception as e:
-        logger.error("Failed to upsert predictions: %s", e)
-        raise SystemExit(1)
+    except Exception:
+        logger.error("Failed to upsert predictions.")
+        raise SystemExit(1) from None
 
     logger.info("Done. Upserted %d predictions to 'predictions'.", len(records))
 

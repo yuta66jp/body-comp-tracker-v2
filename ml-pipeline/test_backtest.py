@@ -1,7 +1,7 @@
 """
 test_backtest.py — backtest.py の純粋ロジック層ユニットテスト
 
-supabase / neuralprophet 不要。fetch_weight_history・save_results・main() は対象外。
+supabase / neuralprophet 不要。入出力は合成データとモックで検証する。
 テスト対象:
   - BacktestConfig のデフォルト値と CLI デフォルト互換
   - select_origins のサンプリングロジック
@@ -1132,3 +1132,24 @@ class TestBacktestConfigLongEvent:
     def test_custom_long_event_recovery_days(self):
         c = BacktestConfig(long_event_recovery_days=3)
         assert c.long_event_recovery_days == 3
+
+
+@pytest.mark.parametrize("series", [SERIES_DAILY, SERIES_SMA7])
+def test_backtest_saves_only_owner_period_and_metrics(batch_client, monkeypatch, series):
+    import sys
+    import backtest
+
+    monkeypatch.setattr(sys, "argv", ["backtest", "--series-type", series])
+    monkeypatch.setattr(backtest, "build_models", lambda config: {"Naive": backtest.predict_naive})
+    backtest.main()
+    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,is_cheat_day,is_travel_day")
+    run = batch_client.table("forecast_backtest_runs").insert.call_args.args[0]
+    metrics = batch_client.table("forecast_backtest_metrics").insert.call_args.args[0]
+    predictions = batch_client.table("forecast_backtest_predictions").insert.call_args.args[0]
+    assert (run["train_min_date"], run["train_max_date"], run["n_source_rows"]) == (
+        "2026-01-01", "2026-03-11", 70,
+    )
+    assert run["config"]["series_type"] == series
+    assert metrics and all(m["mae"] == 0 and m["run_id"] == run["id"] for m in metrics)
+    assert predictions and all(p["actual_weight"] == p["predicted_weight"] == 70 for p in predictions)
+    assert all("user_id" not in row for row in [run, *metrics, *predictions])
