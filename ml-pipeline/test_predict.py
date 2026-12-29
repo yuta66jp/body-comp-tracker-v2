@@ -340,49 +340,6 @@ class TestRecordAssembly:
     NeuralProphet / Supabase に依存しない純粋な変換部分を抽出して検証する。
     """
 
-    def test_non_finite_yhat_excluded(self):
-        """yhat が inf / -inf / nan の場合はレコードに含まれない。"""
-        forecast = pd.DataFrame({
-            "ds": pd.to_datetime(["2026-01-01", "2026-01-02", "2026-01-03"]),
-            "yhat": [64.5, float("inf"), float("nan")],
-        })
-        from datetime import datetime, timezone
-        created_at = datetime.now(timezone.utc).isoformat()
-
-        records = []
-        for row in forecast.itertuples(index=False):
-            yhat = round(float(row.yhat), 3)
-            if math.isfinite(yhat):
-                records.append({
-                    "ds": row.ds.strftime("%Y-%m-%d"),
-                    "yhat": yhat,
-                    "model_version": "neuralprophet-v1",
-                    "created_at": created_at,
-                })
-        assert len(records) == 1
-        assert records[0]["ds"] == "2026-01-01"
-
-    def test_yhat_rounded_to_3_decimal_places(self):
-        """yhat は小数点以下3桁に丸められる。"""
-        forecast = pd.DataFrame({
-            "ds": pd.to_datetime(["2026-01-01"]),
-            "yhat": [64.123456789],
-        })
-        from datetime import datetime, timezone
-        created_at = datetime.now(timezone.utc).isoformat()
-
-        records = []
-        for row in forecast.itertuples(index=False):
-            yhat = round(float(row.yhat), 3)
-            if math.isfinite(yhat):
-                records.append({
-                    "ds": row.ds.strftime("%Y-%m-%d"),
-                    "yhat": yhat,
-                    "model_version": "neuralprophet-v1",
-                    "created_at": created_at,
-                })
-        assert records[0]["yhat"] == 64.123
-
     def test_model_version_constant(self):
         """MODEL_VERSION 定数が期待値を持つ。"""
         from predict import MODEL_VERSION
@@ -406,7 +363,7 @@ def test_predict_only_trains_on_owner_and_keeps_upsert_format(batch_client, monk
         assert list(df.columns) == ["ds", "y"]
         assert df["ds"].tolist() == list(pd.date_range("2026-01-01", periods=70))
         assert df["y"].tolist() == [70.0] * 70
-        return pd.DataFrame({"ds": [pd.Timestamp("2026-03-12")], "yhat": [70.1234]})
+        return pd.DataFrame({"ds": pd.date_range("2026-03-12", periods=predict.FORECAST_DAYS), "yhat": 70.1234})
 
     monkeypatch.setattr(predict, "run_model", forecast)
     predict.main()
@@ -414,8 +371,34 @@ def test_predict_only_trains_on_owner_and_keeps_upsert_format(batch_client, monk
     saved = batch_client.table("predictions").upsert.call_args
     assert saved.kwargs == {"on_conflict": "ds"}
     rows = saved.args[0]
-    assert rows == [dict(ds="2026-03-12", yhat=70.123, model_version=predict.MODEL_VERSION,
-                         created_at=rows[0]["created_at"])]
+    assert len(rows) == 180 and len({r["created_at"] for r in rows}) == 1
+    assert rows[0] == dict(ds="2026-03-12", yhat=70.123, model_version=predict.MODEL_VERSION,
+                           created_at=rows[0]["created_at"])
+    batch_client.table("predictions").upsert.assert_called_once()
+
+
+@pytest.mark.parametrize("problem", ["empty", "missing", "duplicate", "shifted", "nan", "inf"])
+def test_predict_keeps_previous_run_if_forecast_is_incomplete(batch_client, monkeypatch, problem):
+    import predict
+
+    def forecast(df):
+        result = pd.DataFrame({"ds": pd.date_range("2026-03-12", periods=predict.FORECAST_DAYS), "yhat": 70.0})
+        if problem == "empty":
+            return result.iloc[:0]
+        if problem == "missing":
+            return result.iloc[1:]
+        if problem == "duplicate":
+            result.loc[1, "ds"] = result.loc[0, "ds"]
+        elif problem == "shifted":
+            result["ds"] += pd.Timedelta(days=1)
+        else:
+            result.loc[2, "yhat"] = float(problem)
+        return result
+
+    monkeypatch.setattr(predict, "run_model", forecast)
+    with pytest.raises(SystemExit):
+        predict.main()
+    batch_client.table("predictions").upsert.assert_not_called()
 
 
 def test_predict_stops_if_owner_changes_during_training(batch_client, monkeypatch, caplog):
@@ -423,7 +406,7 @@ def test_predict_stops_if_owner_changes_during_training(batch_client, monkeypatc
 
     def forecast(df):
         batch_client.rpc.return_value.execute.return_value.data = batch_client.other
-        return pd.DataFrame({"ds": [pd.Timestamp("2026-03-12")], "yhat": [70.1234]})
+        return pd.DataFrame({"ds": pd.date_range("2026-03-12", periods=predict.FORECAST_DAYS), "yhat": 70.1234})
 
     monkeypatch.setattr(predict, "run_model", forecast)
     with pytest.raises(SystemExit):

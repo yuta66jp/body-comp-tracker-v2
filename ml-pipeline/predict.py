@@ -227,26 +227,24 @@ def main() -> None:
         logger.error("NeuralProphet model failed.")
         raise SystemExit(1) from None
 
-    if forecast.empty:
-        logger.warning("Forecast result is empty. Skipping upsert.")
-        return
+    # 部分的に上書きすると、直近の成功回を復元できなくなる。
+    expected_days = pd.date_range(df_clean["ds"].max() + timedelta(days=1), periods=FORECAST_DAYS)
+    if (not expected_days.equals(pd.DatetimeIndex(forecast["ds"]))
+            or not all(math.isfinite(value) for value in forecast["yhat"])):
+        logger.error("Incomplete forecast. Keeping previous predictions.")
+        raise SystemExit(1)
 
-    # created_at は全レコード共通で1回だけ生成する
+    # 全日付を同じ作成時刻・1回の upsert で公開する。
     created_at = datetime.now(timezone.utc).isoformat()
-
-    # iterrows() より itertuples() の方がメモリ効率が良い
-    records = []
-    for row in forecast.itertuples(index=False):
-        yhat = round(float(row.yhat), 3)
-        if math.isfinite(yhat):
-            records.append(
-                {
-                    "ds": row.ds.strftime("%Y-%m-%d"),
-                    "yhat": yhat,
-                    "model_version": MODEL_VERSION,
-                    "created_at": created_at,
-                }
-            )
+    records = [
+        {
+            "ds": row.ds.strftime("%Y-%m-%d"),
+            "yhat": round(float(row.yhat), 3),
+            "model_version": MODEL_VERSION,
+            "created_at": created_at,
+        }
+        for row in forecast.itertuples(index=False)
+    ]
 
     require_ml_owner(client, expected=owner_id)
     logger.info("Upserting %d predictions to 'predictions' table...", len(records))
