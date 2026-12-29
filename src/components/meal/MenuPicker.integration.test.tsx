@@ -1,0 +1,57 @@
+/** @jest-environment jsdom */
+import { fireEvent, render, screen } from "@testing-library/react";
+import { FoodPicker } from "./FoodPicker";
+
+const rice = { name: "ご飯", calories: 160 };
+const fish = { name: "魚", calories: 100 };
+const mockFoods = jest.fn();
+jest.mock("@/lib/hooks/useFoodList", () => ({ useFoodList: () => mockFoods() }));
+jest.mock("@/lib/hooks/useMenuList", () => ({
+  useMenuList: () => ({ data: [{
+    name: "定食", recipe: [{ name: "ご飯", amount: 150 }, { name: "魚", amount: 50.5 }],
+  }] }),
+}));
+
+function open() {
+  const onAddSet = jest.fn();
+  const ui = <FoodPicker onAdd={jest.fn()} onAddSet={onAddSet} onAddTemp={jest.fn()} onAddRecipe={jest.fn()} />;
+  render(ui);
+  fireEvent.click(screen.getByRole("tab", { name: "セット" }));
+  return { onAddSet };
+}
+
+it.each([
+  { data: [rice], missing: "魚" },
+  { data: [], missing: "ご飯、魚" },
+])("参照できない食品 $missing を表示し、一部だけ追加しない", ({ data, missing }) => {
+  mockFoods.mockReturnValue({ data });
+  const { onAddSet } = open();
+  expect(screen.getByText(`追加できません。見つからない食品：${missing}`)).toBeVisible();
+  expect(screen.queryByText(/計 .* kcal/)).toBeNull();
+  const add = screen.getByRole("button", { name: "まとめて追加" });
+  expect(add).toBeDisabled();
+  fireEvent.click(add);
+  expect(onAddSet).not.toHaveBeenCalled();
+});
+
+it("全品が揃った場合は表示に使った食品と分量を追加する", () => {
+  mockFoods.mockReturnValue({ data: [rice, fish] });
+  const { onAddSet } = open();
+  expect(screen.getByText("2 品 | 計 291 kcal")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "まとめて追加" }));
+  expect(onAddSet).toHaveBeenCalledWith([
+    { kind: "regular", food: rice, grams: 150 },
+    { kind: "regular", food: fish, grams: 50.5 },
+  ]);
+});
+
+it.each([
+  { result: { isLoading: true }, message: /食品一覧を読み込み中/ },
+  { result: { error: new Error(), data: [rice] }, message: /食品一覧を取得できません/ },
+])("取得中と失敗を食品不足にしない $message", ({ result, message }) => {
+  mockFoods.mockReturnValue(result);
+  open();
+  expect(screen.getByText(message)).toBeVisible();
+  expect(screen.queryByText(/見つからない食品/)).toBeNull();
+  expect(screen.queryByText("まとめて追加")).toBeNull();
+});
