@@ -31,8 +31,8 @@ Issue #681 の PoC。Google Health API から Fitbit / Google Health の主要�
 |---|---|---|---|---|---|
 | 体重 | `list` | `weight` | `googlehealth.health_metrics_and_measurements.readonly` | `dataPoints[].weight.weightGrams` | kg に変換して `daily_logs.weight` に保存する。同日に複数ログがある場合は自動選択せずスキップする |
 | ステップ数 | `reconcile` / `dailyRollUp` / `list` | `steps` | `googlehealth.activity_and_fitness.readonly` | `dataPoints[].steps.count` または `rollupDataPoints[].steps.countSum` | 複数ソースの重複を避けるため `reconcile` を優先する。失敗時は `dailyRollUp`、必要に応じて `list` で補完する |
-| 睡眠時間 | `list` | `sleep` | `googlehealth.sleep.readonly` | `dataPoints[].sleep.summary.minutesAsleep` | 睡眠セッション単位。日次保存時は `sleep.interval.civil_end_time` の日付を起床日として扱う |
-| 深い睡眠時間 | `list` | `sleep` | `googlehealth.sleep.readonly` | `sleep.summary.stagesSummary[]` の `type = "DEEP"` の `minutes` | `stagesSummary` がない場合は `sleep.stages[]` の `type = "DEEP"` 区間から算出する |
+| 睡眠時間 | `reconcile` | `sleep` | `googlehealth.sleep.readonly` | `dataPoints[].sleep.summary.minutesAsleep` | 睡眠セッション単位。日次保存時は `sleep.interval.civil_end_time` の日付を起床日として扱う |
+| 深い睡眠時間 | `reconcile` | `sleep` | `googlehealth.sleep.readonly` | `sleep.summary.stagesSummary[]` の `type = "DEEP"` の `minutes` | `stagesSummary` がない場合は `sleep.stages[]` の `type = "DEEP"` 区間から算出する |
 | HRV | `list` | `daily-heart-rate-variability` | `googlehealth.health_metrics_and_measurements.readonly` | `dailyHeartRateVariability.averageHeartRateVariabilityMilliseconds` | Google Health API では日次HRVとして取得できる。必要に応じて `deepSleepRootMeanSquareOfSuccessiveDifferencesMilliseconds` も保持候補 |
 | RHR | `list` | `daily-resting-heart-rate` | `googlehealth.health_metrics_and_measurements.readonly` | `dailyRestingHeartRate.beatsPerMinute` | `dailyRestingHeartRateMetadata.calculationMethod` も保存候補。睡眠込み算出か覚醒時データのみかを区別できる |
 
@@ -95,9 +95,10 @@ Issue #681 の PoC。Google Health API から Fitbit / Google Health の主要�
 
 ### 睡眠時間 / 深い睡眠時間
 
-睡眠は `sleep` の `list` を使う。
+複数の取得元で同じ睡眠が記録されるため、[Google Health の睡眠ガイド](https://developers.google.com/health/data-types/sleep)に従い `sleep` の `reconcile` を使う。既存の `googlehealth.sleep.readonly` 権限で、取得元を限定せず全取得元を対象にする（[v4 の仕様](https://developers.google.com/health/reference/rest/v4/users.dataTypes.dataPoints/reconcile)）。
 
-- Endpoint: `GET https://health.googleapis.com/v4/users/me/dataTypes/sleep/dataPoints`
+- Endpoint: `GET https://health.googleapis.com/v4/users/me/dataTypes/sleep/dataPoints:reconcile`
+- 1ページ25件。次のページがある間は同じ期間と取得方法で `pageToken` を渡す。5ページで完了しない場合や取得失敗時は保存を開始しない。重複を含む可能性がある `list` への切り替えは行わない。
 - Filter: `sleep.interval.civil_end_time >= "<startDate>" AND sleep.interval.civil_end_time < "<endExclusiveDate>"`
 - Response:
   - `sleep.interval.startTime`
@@ -114,6 +115,20 @@ Issue #681 の PoC。Google Health API から Fitbit / Google Health の主要�
 日次の睡眠時間は `sleep.summary.minutesAsleep` を優先する。Google Health API の説明では、stages sleep の `minutesAsleep` は `LIGHT`、`REM`、`DEEP` の合計で、`AWAKE` は除外される。
 
 深い睡眠時間は `sleep.summary.stagesSummary[]` から `type = "DEEP"` の `minutes` を取得する。`stagesSummary` が欠損している場合だけ、`sleep.stages[]` の `type = "DEEP"` の各区間差分を合計する。
+
+#### 複数の取得元に重なる睡眠（#902）
+
+[Google の重複処理](https://developers.google.com/health/data-management)では重なる記録から代表の1件が返る。睡眠時間や深睡眠を、両方の区間をつなげた長さから推定しない。
+
+- アプリ側でも全ページを合わせ、開始・終了を UTC で比較する。重複が残る場合の優先順は、主睡眠（`metadata.mainSleep`）、睡眠分数が長い、深睡眠の情報がある、開始が早い、終了が早い、の順とする。これはアプリ側の補助ルールであり、Google 内部の選定条件とは独立している。
+- 優先順に確認し、採用済みの睡眠と時間が重なれば除外する。採用した1件の睡眠・深睡眠・就寝・起床を一緒に使う。同じ起床日の昼寝や、終了と次の開始が接するだけの睡眠は別に集計し、最も早い就寝と最も遅い起床を残す。
+- 同順位で起床日や深睡眠が矛盾する場合、区間が不正な場合、処理中（`metadata.processed = false`）やページ形式が不正な場合は保存前に止める。保存済みデータの一括補正は行わない。
+
+| 合成例 | 睡眠 | 深睡眠 |
+|---|---:|---:|
+| 同じ460分・深睡眠75分が別のページに再登場 | 460分 | 75分 |
+| 主睡眠460分と一部重なる470分、別の昼寝30分（深睡眠5分） | 490分 | 80分 |
+| 460分の終了時刻に始まる別の30分 | 490分 | 80分 |
 
 #### 起床日と取得期間（#865）
 

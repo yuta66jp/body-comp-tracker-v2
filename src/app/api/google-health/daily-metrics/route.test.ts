@@ -515,14 +515,49 @@ describe("POST /api/google-health/daily-metrics", () => {
     expect(mockRevalidate).not.toHaveBeenCalled();
   });
 
+  it.each(["HTTPエラー", "不正なページ", "ページ上限", "処理中"] as const)(
+    "睡眠の reconcile が2ページ目以降で%sの場合、list へ戻らず保存を止める", async (failure) => {
+      mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
+      mockResolveStoredAccessToken.mockResolvedValue({ ok: true, accessToken: "test" });
+      const actual = jest.requireActual<typeof import("@/lib/googleHealth/dailyMetrics")>("@/lib/googleHealth/dailyMetrics");
+      const paths: string[] = [];
+      const fetchImpl = async (input: string) => {
+        const url = new URL(input);
+        if (!url.pathname.includes("/sleep/")) return Response.json({});
+        paths.push(url.pathname);
+        const sleep = {
+          interval: { startTime: "2026-01-01T14:20:00Z", endTime: "2026-01-01T22:00:00Z", endUtcOffset: "32400s" },
+          summary: { minutesAsleep: "460" },
+        };
+        if (paths.length === 1 || failure === "ページ上限") {
+          return Response.json({ dataPoints: [{ sleep }], nextPageToken: String(paths.length + 1) });
+        }
+        if (failure === "HTTPエラー") return Response.json({ error: { message: "unavailable" } }, { status: 503 });
+        if (failure === "処理中") return Response.json({ dataPoints: [{ sleep: { ...sleep, metadata: { processed: false } } }] });
+        return Response.json({ dataPoints: {} });
+      };
+      mockFetchGoogleHealthDailyMetrics.mockImplementationOnce(args =>
+        actual.fetchGoogleHealthDailyMetrics({ ...args, fetchImpl }));
+      const response = await POST(makeRequest({ start: "2026-01-02", end: "2026-01-05" }));
+      expect(paths).toEqual(Array(failure === "ページ上限" ? 5 : 2).fill("/v4/users/me/dataTypes/sleep/dataPoints:reconcile"));
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject(failure === "HTTPエラー"
+        ? { code: "google_health_required_sources_api_error" }
+        : { status: "incomplete", retryable: true });
+      expect(mockSaveGoogleHealthWeightMetrics).not.toHaveBeenCalled();
+      expect(mockSaveGoogleHealthDailyMetrics).not.toHaveBeenCalled();
+      expect(mockMarkConnectionSynced).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([undefined, "invalid"])("睡眠の現地終了日がなく時差が %s なら空日や途中の結果を保存しない", async (endUtcOffset) => {
     mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
     mockResolveStoredAccessToken.mockResolvedValue({ ok: true, accessToken: "test" });
     const actual = jest.requireActual<typeof import("@/lib/googleHealth/dailyMetrics")>("@/lib/googleHealth/dailyMetrics");
     const fetchImpl = async (input: string) => Response.json({
       dataPoints: input.includes("/sleep/") ? [
-        { sleep: { interval: { endTime: "2026-01-03T06:00:00Z", endUtcOffset: "0s" }, summary: { minutesAsleep: "60" } } },
-        { sleep: { interval: { endTime: "2026-01-01T22:00:00Z", endUtcOffset }, summary: { minutesAsleep: "460" } } },
+        { sleep: { interval: { startTime: "2026-01-03T05:00:00Z", endTime: "2026-01-03T06:00:00Z", endUtcOffset: "0s" }, summary: { minutesAsleep: "60" } } },
+        { sleep: { interval: { startTime: "2026-01-01T14:20:00Z", endTime: "2026-01-01T22:00:00Z", endUtcOffset }, summary: { minutesAsleep: "460" } } },
       ] : [],
     });
     mockFetchGoogleHealthDailyMetrics.mockImplementationOnce(args =>

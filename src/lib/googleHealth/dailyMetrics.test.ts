@@ -750,6 +750,82 @@ describe("Google Health daily metrics", () => {
   });
 });
 
+describe("睡眠セッションの重複", () => {
+  const january = { startDate: "2026-01-02", endDate: "2026-01-05", endExclusiveDate: "2026-01-06" };
+  const night = {
+    interval: { startTime: "2026-01-01T14:20:00Z", endTime: "2026-01-01T22:00:00Z", endUtcOffset: "32400s" },
+    summary: { minutesAsleep: "460", stagesSummary: [{ type: "DEEP", minutes: "75" }] },
+  };
+  const nap = {
+    interval: { startTime: "2026-01-02T04:00:00Z", endTime: "2026-01-02T04:30:00Z", endUtcOffset: "32400s" },
+    summary: { minutesAsleep: "30", stagesSummary: [{ type: "DEEP", minutes: "5" }] },
+    metadata: { mainSleep: false },
+  };
+
+  it("別の取得元から同じ460分が別ページに届いても、睡眠と深睡眠を一度だけ集計する", async () => {
+    const requests: URL[] = [];
+    const fetchImpl = async (input: string) => {
+      const url = new URL(input);
+      if (!url.pathname.includes("/sleep/")) return Response.json({});
+      requests.push(url);
+      if (!url.searchParams.has("pageToken")) {
+        return Response.json({ dataPoints: [{ dataPointName: "device-a", sleep: night }], nextPageToken: "second" });
+      }
+      const interval = { ...night.interval, endTime: "2026-01-02T07:00:00+09:00" };
+      return Response.json({ dataPoints: [{ dataPointName: "device-b", sleep: { ...night, interval } }] });
+    };
+    const result = await fetchGoogleHealthDailyMetrics({ range: january, accessToken: "test", fetchImpl });
+    expect(result.dailyMetrics[0]).toMatchObject({
+      date: "2026-01-02", sleepMinutes: 460, deepSleepMinutes: 75,
+      sleepBedAt: "2026-01-01T14:20:00.000Z", sleepWakeAt: "2026-01-01T22:00:00.000Z",
+    });
+    expect(requests.map(url => url.searchParams.get("pageToken"))).toEqual([null, "second"]);
+    for (const url of requests) expect(url.pathname).toBe("/v4/users/me/dataTypes/sleep/dataPoints:reconcile");
+  });
+
+  it.each([false, true])("部分重複は主睡眠の計測値を保ち、別の昼寝を残す（逆順 %s）", (reverse) => {
+    const overlap = {
+      interval: { ...night.interval, startTime: "2026-01-01T14:00:00Z", endTime: "2026-01-01T21:55:00Z" },
+      summary: { minutesAsleep: "470", stagesSummary: [{ type: "DEEP", minutes: "90" }] },
+    };
+    const points = [{ sleep: overlap }, { sleep: nap }, { sleep: { ...night, metadata: { mainSleep: true } } }];
+    const rows = normalizeGoogleHealthDailyMetrics({
+      range: january, sourceResults: [okResult("sleep", reverse ? points.reverse() : points)],
+    });
+    expect(rows[0]).toMatchObject({
+      date: "2026-01-02", sleepMinutes: 490, deepSleepMinutes: 80,
+      sleepBedAt: "2026-01-01T14:20:00.000Z", sleepWakeAt: "2026-01-02T04:30:00.000Z",
+    });
+  });
+
+  it("主睡眠の指定がない場合も、重なった記録から1件だけを使う", () => {
+    const partial = {
+      interval: { ...night.interval, startTime: "2026-01-01T18:00:00Z", endTime: "2026-01-01T23:00:00Z" },
+      summary: { minutesAsleep: "280", stagesSummary: [{ type: "DEEP", minutes: "90" }] },
+    };
+    const rows = normalizeGoogleHealthDailyMetrics({
+      range: january, sourceResults: [okResult("sleep", [{ sleep: partial }, { sleep: night }])],
+    });
+    expect(rows[0]).toMatchObject({ sleepMinutes: 460, deepSleepMinutes: 75, sleepWakeAt: "2026-01-01T22:00:00.000Z" });
+  });
+
+  it("同じ区間で同順位の深睡眠が食い違う場合は保存候補を返さない", () => {
+    const other = { ...night, summary: { minutesAsleep: "460", stagesSummary: [{ type: "DEEP", minutes: "90" }] } };
+    const rows = normalizeGoogleHealthDailyMetrics({
+      range: january, sourceResults: [okResult("sleep", [{ sleep: night }, { sleep: other }])],
+    });
+    expect(rows).toEqual([]);
+  });
+
+  it("終了と開始が接するセッションは別々に集計する", () => {
+    const interval = { ...nap.interval, startTime: night.interval.endTime, endTime: "2026-01-01T22:30:00Z" };
+    const rows = normalizeGoogleHealthDailyMetrics({
+      range: january, sourceResults: [okResult("sleep", [{ sleep: night }, { sleep: { ...nap, interval } }])],
+    });
+    expect(rows[0]).toMatchObject({ sleepMinutes: 490, deepSleepMinutes: 80, sleepWakeAt: "2026-01-01T22:30:00.000Z" });
+  });
+});
+
 describe("睡眠の起床日と取得期間", () => {
   const january = { startDate: "2026-01-02", endDate: "2026-01-05", endExclusiveDate: "2026-01-06" };
   const endTime = "2026-01-01T22:00:00Z";
@@ -821,7 +897,7 @@ describe("Google Health ページ上限", () => {
   it("5ページ目で完了し、再試行でも前回分を重複加算しない", async () => {
     const fetchImpl = async (input: string) => {
       const url = new URL(input);
-      if (!url.pathname.endsWith(":reconcile")) return Response.json({});
+      if (!url.pathname.endsWith("/steps/dataPoints:reconcile")) return Response.json({});
       const page = Number(url.searchParams.get("pageToken") ?? 1);
       return Response.json({ dataPoints: [point], nextPageToken: page < 5 ? String(page + 1) : "" });
     };

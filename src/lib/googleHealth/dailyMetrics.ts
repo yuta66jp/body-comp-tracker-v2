@@ -271,18 +271,13 @@ function parseTimestampIso(value: unknown): string | null {
 
 function applySleepInterval(
   metric: GoogleHealthDailyMetric,
-  startTime: unknown,
-  endTime: unknown,
+  startIso: string,
+  endIso: string,
 ): void {
-  const startIso = parseTimestampIso(startTime);
-  const endIso = parseTimestampIso(endTime);
-  if (startIso === null || endIso === null) return;
-  if (Date.parse(endIso) < Date.parse(startIso)) return;
-
-  if (metric.sleepBedAt === null || Date.parse(startIso) < Date.parse(metric.sleepBedAt)) {
+  if (metric.sleepBedAt === null || startIso < metric.sleepBedAt) {
     metric.sleepBedAt = startIso;
   }
-  if (metric.sleepWakeAt === null || Date.parse(endIso) > Date.parse(metric.sleepWakeAt)) {
+  if (metric.sleepWakeAt === null || endIso > metric.sleepWakeAt) {
     metric.sleepWakeAt = endIso;
   }
 }
@@ -340,11 +335,21 @@ function normalizeSteps(
   }
 }
 
+type SleepSession = {
+  date: string;
+  start: string;
+  end: string;
+  main: boolean;
+  sleepMinutes: number | null;
+  deepSleepMinutes: number | null;
+};
+
 function normalizeSleep(
   map: Map<string, GoogleHealthDailyMetric>,
   dataPoints: unknown[],
   range: GoogleHealthPocRange,
 ): boolean {
+  const sessions: SleepSession[] = [];
   for (const rawPoint of dataPoints) {
     const point = asRecord(rawPoint);
     const sleep = asRecord(point?.sleep);
@@ -357,6 +362,10 @@ function normalizeSleep(
     if (!date || !isValidDateParam(date)) return false;
     if (date < range.startDate || date >= range.endExclusiveDate) continue;
 
+    const start = parseTimestampIso(interval?.startTime);
+    const end = parseTimestampIso(interval?.endTime);
+    if (!start || !end || start >= end) return false;
+
     const summary = asRecord(sleep?.summary);
     const sleepMinutes =
       parseNumber(summary?.minutesAsleep) ??
@@ -365,10 +374,30 @@ function normalizeSleep(
       getStageSummaryMinutes(summary, "DEEP") ??
       sumStageIntervalsMinutes(sleep?.stages, new Set(["DEEP"]));
 
-    const metric = ensureMetric(map, date);
-    metric.sleepMinutes = addNullableNumbers(metric.sleepMinutes, sleepMinutes);
-    metric.deepSleepMinutes = addNullableNumbers(metric.deepSleepMinutes, deepSleepMinutes);
-    applySleepInterval(metric, interval?.startTime, interval?.endTime);
+    sessions.push({ date, start, end, main: asRecord(sleep?.metadata)?.mainSleep === true, sleepMinutes, deepSleepMinutes });
+  }
+
+  // reconcile 後もページ間などで重なった場合は計測値を混ぜず、主睡眠を優先する。
+  // 時刻は UTC に正規化済み。終了と開始が接するだけの区間は別の睡眠として扱う。
+  const compare = (a: SleepSession, b: SleepSession) =>
+    Number(b.main) - Number(a.main) ||
+    (b.sleepMinutes ?? -1) - (a.sleepMinutes ?? -1) ||
+    Number(b.deepSleepMinutes !== null) - Number(a.deepSleepMinutes !== null) ||
+    a.start.localeCompare(b.start) || a.end.localeCompare(b.end);
+  const accepted: SleepSession[] = [];
+  for (const session of sessions.sort(compare)) {
+    const overlap = accepted.find(other => session.start < other.end && other.start < session.end);
+    if (overlap) {
+      // 同順位で矛盾する値をページの到着順で決めない。
+      if (compare(overlap, session) === 0 &&
+          (overlap.date !== session.date || overlap.deepSleepMinutes !== session.deepSleepMinutes)) return false;
+      continue;
+    }
+    accepted.push(session);
+    const metric = ensureMetric(map, session.date);
+    metric.sleepMinutes = addNullableNumbers(metric.sleepMinutes, session.sleepMinutes);
+    metric.deepSleepMinutes = addNullableNumbers(metric.deepSleepMinutes, session.deepSleepMinutes);
+    applySleepInterval(metric, session.start, session.end);
   }
   return true;
 }
@@ -868,7 +897,7 @@ export function normalizeGoogleHealthDailyMetrics(args: DailyMetricsInput): Goog
   return buildDailyMetrics(args) ?? [];
 }
 
-// 起床日を特定できないセッションがある場合、睡眠の欠測として既存値を上書きさせない。
+// 睡眠の集計結果を確定できない場合、睡眠の欠測として既存値を上書きさせない。
 function buildDailyMetrics(args: DailyMetricsInput): GoogleHealthDailyMetric[] | null {
   const { range, stepsRollupDataPoints = [], sourceResults } = args;
   const map = new Map<string, GoogleHealthDailyMetric>();
@@ -909,7 +938,7 @@ export async function fetchGoogleHealthDailyMetrics(args: {
       sourceResults: sourceResults.map((source) => {
         if (source.key !== "sleep" || !source.ok) return source;
         const { key, label, dataType, filter } = source;
-        return { ok: false, key, label, dataType, filter, status: 502, message: "睡眠の起床日を特定できません。" };
+        return { ok: false, key, label, dataType, filter, status: 502, message: "睡眠の起床日または計測内容を確定できません。" };
       }),
       stepsResult, weightResult, weightMetrics: { metrics: [], skipped: [] }, dailyMetrics: [],
     };

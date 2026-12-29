@@ -200,7 +200,9 @@ export function buildGoogleHealthDataPointsUrl(
   range: GoogleHealthPocRange,
   pageToken?: string,
 ): string {
-  const url = new URL(`${GOOGLE_HEALTH_API_BASE_URL}/users/me/dataTypes/${target.dataType}/dataPoints`);
+  // 睡眠は複数の取得元で重なるセッションを Google 側で照合する。
+  const method = target.key === "sleep" ? "dataPoints:reconcile" : "dataPoints";
+  const url = new URL(`${GOOGLE_HEALTH_API_BASE_URL}/users/me/dataTypes/${target.dataType}/${method}`);
   url.searchParams.set("pageSize", String(target.pageSize));
   url.searchParams.set("filter", buildGoogleHealthFilter(target, range));
   if (pageToken) {
@@ -216,6 +218,18 @@ async function parseErrorMessage(response: Response): Promise<string> {
   } catch {
     return response.statusText;
   }
+}
+
+// 空の正常応答と、処理中の睡眠・読み取れない途中ページを区別する。
+function isIncompleteSleepPage(body: GoogleHealthListResponse): boolean {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return true;
+  if (body.nextPageToken !== undefined && typeof body.nextPageToken !== "string") return true;
+  if (body.dataPoints === undefined) return false;
+  if (!Array.isArray(body.dataPoints)) return true;
+  return body.dataPoints.some((point) => {
+    const record = point as { sleep?: { metadata?: { processed?: boolean } } } | null;
+    return record?.sleep?.metadata?.processed === false;
+  });
 }
 
 export async function fetchGoogleHealthPocTarget(args: {
@@ -254,6 +268,9 @@ export async function fetchGoogleHealthPocTarget(args: {
     }
 
     const body = await response.json() as GoogleHealthListResponse;
+    if (target.key === "sleep" && isIncompleteSleepPage(body)) {
+      return { ...INCOMPLETE_PAGE_ERROR, key: target.key, label: target.label, dataType: target.dataType, filter };
+    }
     dataPoints.push(...(Array.isArray(body.dataPoints) ? body.dataPoints : []));
     nextPageToken = body.nextPageToken && body.nextPageToken.length > 0 ? body.nextPageToken : null;
   } while (nextPageToken && pageCount < maxPages);
