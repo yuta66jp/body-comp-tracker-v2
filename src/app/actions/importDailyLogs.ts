@@ -3,6 +3,8 @@
 import { saveDailyLog } from "./saveDailyLog";
 import type { SaveDailyLogInput } from "./saveDailyLog";
 import type { ParsedRow } from "@/lib/utils/csvParser";
+import { getCurrentUser } from "@/lib/supabase/server";
+import { AUTH_REQUIRED_MESSAGE } from "@/lib/auth/actionErrors";
 import { revalidateAfterDailyLogMutation } from "@/lib/cache/revalidate";
 
 export type ImportDailyLogsResult =
@@ -79,6 +81,10 @@ export async function importDailyLogs(
  * ImportSection.tsx がバッチループを終えた後に 1 回だけ呼ぶことで、
  * import 完了後に必要なページを一括再検証する。
  */
-export async function revalidateAfterImport(): Promise<void> {
+export async function revalidateAfterImport() {
+  if (!(await getCurrentUser())) {
+    return { ok: false, message: AUTH_REQUIRED_MESSAGE, reason: "auth_required" } as const;
+  }
   revalidateAfterDailyLogMutation();
+  return { ok: true } as const;
 }

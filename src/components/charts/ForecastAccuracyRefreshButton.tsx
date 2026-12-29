@@ -18,10 +18,17 @@ export function ForecastAccuracyRefreshButton() {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function handleRefresh() {
     startTransition(async () => {
-      await revalidateForecastAccuracy();
+      const result = await revalidateForecastAccuracy();
+      if (!result.ok) {
+        setDone(false);
+        setError(result.message);
+        return;
+      }
+      setError(null);
       router.refresh();
       setDone(true);
       setTimeout(() => setDone(false), 3000);
@@ -30,6 +37,7 @@ export function ForecastAccuracyRefreshButton() {
 
   return (
     <div className="ml-auto flex items-center gap-2">
+      {error && <span role="alert" className="text-xs text-rose-600 dark:text-rose-400">{error}</span>}
       {done && (
         <span className="text-xs text-emerald-600 font-medium">✓ 表示を更新しました</span>
       )}

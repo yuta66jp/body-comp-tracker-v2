@@ -1,5 +1,7 @@
 "use server";
 
+import { getCurrentUser } from "@/lib/supabase/server";
+import { AUTH_REQUIRED_MESSAGE } from "@/lib/auth/actionErrors";
 import { revalidateAfterEnrichedLogsMutation } from "@/lib/cache/revalidate";
 
 /**
@@ -12,6 +14,10 @@ import { revalidateAfterEnrichedLogsMutation } from "@/lib/cache/revalidate";
  *
  * enrich.py 再実行などのバッチ再計算は行わない（表示の再検証のみ）。
  */
-export async function revalidateTdee(): Promise<void> {
+export async function revalidateTdee() {
+  if (!(await getCurrentUser())) {
+    return { ok: false, message: AUTH_REQUIRED_MESSAGE, reason: "auth_required" } as const;
+  }
   revalidateAfterEnrichedLogsMutation();
+  return { ok: true } as const;
 }
