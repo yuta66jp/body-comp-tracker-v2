@@ -2,6 +2,7 @@ import type { User } from "@supabase/supabase-js";
 
 export const AUTH_ACCESS_TOKEN_COOKIE = "bc_auth_access_token";
 export const AUTH_REFRESH_TOKEN_COOKIE = "bc_auth_refresh_token";
+export const AUTH_LOGOUT_COOKIE = "bc_auth_logout";
 
 export function getAllowedAuthEmail(): string | null {
   const value = process.env.ALLOWED_AUTH_EMAIL ?? "";

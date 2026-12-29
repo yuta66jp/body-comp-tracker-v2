@@ -1,14 +1,25 @@
 import type { Session } from "@supabase/supabase-js";
 
-function clearSupabaseBrowserStorage(): void {
-  if (typeof window === "undefined") return;
+export const LOGOUT_EVENT_KEY = "bc-logout";
 
-  for (const storage of [window.localStorage, window.sessionStorage]) {
-    for (let i = storage.length - 1; i >= 0; i -= 1) {
-      const key = storage.key(i);
-      if (key && /^sb-.+-auth-token$/.test(key)) {
-        storage.removeItem(key);
+async function requestSessionChange(options: RequestInit): Promise<Response> {
+  const send = () => fetch("/api/auth/session", options);
+  // Tabs share the same rotating cookies, including on the next login.
+  return navigator.locks ? navigator.locks.request("bc-auth-session", send) : send();
+}
+
+function clearSupabaseBrowserStorage(): void {
+  for (const name of ["localStorage", "sessionStorage"] as const) {
+    try {
+      const storage = window[name];
+      for (let i = storage.length - 1; i >= 0; i -= 1) {
+        const key = storage.key(i);
+        if (key && /^sb-.+-auth-token$/.test(key)) {
+          storage.removeItem(key);
+        }
       }
+    } catch {
+      // Storage restrictions must not prevent server-side logout.
     }
   }
 }
@@ -19,12 +30,18 @@ export async function syncAuthCookie(session: Session | null): Promise<boolean> 
   try {
     clearSupabaseBrowserStorage();
 
-    if (!session?.access_token) {
-      const response = await fetch("/api/auth/session", { method: "DELETE" });
-      return response.ok;
+    if (!session) {
+      const response = await requestSessionChange({ method: "DELETE" });
+      if (!response.ok || !(await response.json()).ok) return false;
+      try {
+        window.localStorage.setItem(LOGOUT_EVENT_KEY, String(Date.now()));
+      } catch {
+        // Other tabs will re-evaluate the server cookies on their next refresh.
+      }
+      return true;
     }
 
-    const response = await fetch("/api/auth/session", {
+    const response = await requestSessionChange({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -44,7 +61,7 @@ export async function refreshAuthCookie(): Promise<boolean> {
 
   try {
     clearSupabaseBrowserStorage();
-    const response = await fetch("/api/auth/session", { method: "PATCH" });
+    const response = await requestSessionChange({ method: "PATCH" });
     return response.ok;
   } catch {
     return false;

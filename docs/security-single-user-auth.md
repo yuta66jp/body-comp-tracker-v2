@@ -48,6 +48,11 @@ ALLOWED_AUTH_EMAIL=you@example.com
 Client Components のデータ取得は `/api/client-data` 経由で server-side Supabase client に寄せ、browser Supabase client は `persistSession: false` で session を永続化しない。
 既存ブラウザに残っている Supabase Auth storage key は auth cookie 同期時に削除する。
 
+ログアウト時はサーバーで現在のセッションのみを終了し、結果にかかわらず access / refresh の両 Cookie を破棄する。
+同じブラウザの他タブにも通知し、再ログインまでログアウト済みの印を保持して、遅れて届いた自動更新の応答は利用しない。
+認証サービス側で終了を確認できなかった場合はログイン画面で通知する。アプリに通信できなかった場合はログアウトを再試行する。
+他の端末のセッションは維持する。更新セッションの終了後も、発行済みの access token は有効期限まで有効な場合がある。
+
 ## 既存データ backfill
 
 `20260425000000_single_user_auth_rls.sql` 適用後、既存行の `user_id` は `NULL` のまま残る。

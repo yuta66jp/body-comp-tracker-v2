@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 // next/font/google ではなく geist npm パッケージ（SIL Open Font License）を使用する。
 // build 時に外部フォント取得が不要となり、ネットワーク到達性に依存しない再現可能な build が実現できる。
 import { GeistSans } from "geist/font/sans";
@@ -9,6 +10,7 @@ import { MobileBottomNav } from "@/components/ui/MobileBottomNav";
 import { BottomSpacer } from "@/components/ui/BottomSpacer";
 import { AuthSessionSync } from "@/components/auth/AuthSessionSync";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { AUTH_LOGOUT_COOKIE } from "@/lib/auth/session";
 import { getCurrentUser } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -49,7 +51,7 @@ export default async function RootLayout({
             <MobileBottomNav />
           </>
         ) : (
-          <LoginForm />
+          <LoginForm logoutUnconfirmed={(await cookies()).get(AUTH_LOGOUT_COOKIE)?.value === "unconfirmed"} />
         )}
       </body>
     </html>
