@@ -18,7 +18,7 @@ import {
   saveGoogleHealthOAuthConnection,
 } from "./connections";
 import { GOOGLE_HEALTH_DAILY_REQUIRED_SCOPES } from "./dailyMetrics";
-import { encryptGoogleHealthToken } from "./tokenCrypto";
+import { decryptGoogleHealthToken, encryptGoogleHealthToken } from "./tokenCrypto";
 import { refreshGoogleHealthOAuthAccessToken } from "./oauth";
 import type { Json } from "@/lib/supabase/types";
 
@@ -78,9 +78,73 @@ describe("Google Health connections", () => {
     process.env = originalEnv;
   });
 
+  const newToken = {
+    accessToken: "new-access",
+    refreshToken: "new-refresh",
+    expiresIn: 3600,
+    grantedScopes: [...GOOGLE_HEALTH_DAILY_REQUIRED_SCOPES],
+    tokenType: "Bearer",
+  };
+
+  it.each([null, "connected", "reauthorization_required"] as const)(
+    "必要な権限と新しい認証情報があれば暗号化して連携する (%s)",
+    async (status) => {
+      const { client, upsert } = makeClient(status ? { status, encrypted_refresh_token: "old" } : null);
+      const result = await saveGoogleHealthOAuthConnection({ userId: "user-id", token: newToken, client: client as never });
+      expect(result.status).toBe("connected");
+      expect(upsert).toHaveBeenCalledTimes(1);
+      expect(decryptGoogleHealthToken(result.connection.encrypted_access_token)).toBe("new-access");
+      expect(decryptGoogleHealthToken(result.connection.encrypted_refresh_token)).toBe("new-refresh");
+    },
+  );
+
+  it("再連携で権限が不足しても既存の認証情報で通常同期を続けられる", async () => {
+    const { client, update, upsert } = makeClient({
+      encrypted_access_token: encryptGoogleHealthToken("stored-access") as unknown as Json,
+      encrypted_refresh_token: encryptGoogleHealthToken("stored-refresh") as unknown as Json,
+      granted_scopes: [...GOOGLE_HEALTH_DAILY_REQUIRED_SCOPES],
+      access_token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+      status: "connected",
+    });
+    const result = await saveGoogleHealthOAuthConnection({
+      userId: "user-id",
+      token: { ...newToken, grantedScopes: [GOOGLE_HEALTH_DAILY_REQUIRED_SCOPES[0]] },
+      client: client as never,
+    });
+    expect(result.status).toBe("scope_missing");
+    expect(result.connection.status).toBe("connected");
+    await expect(resolveGoogleHealthStoredAccessToken("user-id", client as never)).resolves.toMatchObject({
+      ok: true, accessToken: "stored-access", status: "connected",
+    });
+    expect(upsert).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("初回連携で権限が不足した場合は再認可を案内できるようにする", async () => {
+    const { client, upsert } = makeClient(null);
+    await saveGoogleHealthOAuthConnection({
+      userId: "user-id",
+      token: { ...newToken, grantedScopes: [GOOGLE_HEALTH_DAILY_REQUIRED_SCOPES[0]] },
+      client: client as never,
+    });
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ status: "scope_missing" }), expect.anything());
+  });
+
+  it("再認可に必要な新しい refresh token がなければ失効済みの接続を戻さない", async () => {
+    const { client, upsert, update } = makeClient({
+      status: "reauthorization_required", encrypted_refresh_token: "old",
+    });
+    const result = await saveGoogleHealthOAuthConnection({
+      userId: "user-id", token: { ...newToken, refreshToken: null }, client: client as never,
+    });
+    expect(result.status).toBe("reauthorization_required");
+    expect(upsert).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("refresh token が返らない場合は既存の暗号化済み refresh token を維持する", async () => {
     const existingRefreshToken = { v: 1, alg: "A256GCM", kid: "1", iv: "iv", tag: "tag", data: "data" };
-    const { client, upsert } = makeClient({ encrypted_refresh_token: existingRefreshToken });
+    const { client, upsert } = makeClient({ status: "connected", encrypted_refresh_token: existingRefreshToken });
 
     const result = await saveGoogleHealthOAuthConnection({
       userId: "user-id",

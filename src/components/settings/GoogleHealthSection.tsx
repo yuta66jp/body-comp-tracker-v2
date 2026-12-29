@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Activity,
   AlertCircle,
@@ -62,6 +63,26 @@ const STATUS_LABELS: Record<GoogleHealthStatusSnapshot["status"], {
 const CONNECT_URL = "/api/google-health/oauth/start";
 const REAUTHORIZE_URL = "/api/google-health/oauth/start?prompt=consent";
 
+function getOAuthNotice(results: string[], status: GoogleHealthStatusSnapshot["status"]): string | null {
+  if (results.length !== 1) return null;
+  switch (results[0]) {
+    case "cancelled":
+      return "Google Health の連携手続きをキャンセルしました。";
+    case "error":
+      return "連携手続きを完了できませんでした。現在の連携状態を確認してください。";
+    case "scope_missing":
+      return status === "connected"
+        ? "今回の許可では権限が不足しているため、これまでの連携を維持しています。"
+        : "必要な権限をすべて許可して、もう一度連携してください。";
+    case "reauthorization_required":
+      return status === "reauthorization_required" ? "「再認可する」からもう一度連携してください。" : null;
+    case "connected":
+      return status === "connected" ? "Google Health の連携が完了しました。" : null;
+    default:
+      return null;
+  }
+}
+
 function getScopeLabel(scope: string): string {
   if (scope.includes("activity_and_fitness")) return "歩数・活動";
   if (scope.includes("health_metrics_and_measurements")) return "心拍・HRV";
@@ -121,6 +142,8 @@ function snapshotFromApiResponse(
 }
 
 export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps) {
+  const params = useSearchParams();
+  const [notice, setNotice] = useState(() => getOAuthNotice(params.getAll("google_health"), initialStatus.status));
   const [status, setStatus] = useState<GoogleHealthStatusSnapshot>(initialStatus);
   const [phase, setPhase] = useState<ActionPhase>("idle");
   const [message, setMessage] = useState<string | null>(null);
@@ -144,6 +167,7 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
 
   async function refreshStatus() {
     setPhase("refreshing");
+    setNotice(null);
     setMessage(null);
     setErrorMessage(null);
 
@@ -163,6 +187,7 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
     }
 
     setPhase("disconnecting");
+    setNotice(null);
     setMessage(null);
     setErrorMessage(null);
 
@@ -259,6 +284,11 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
       </div>
 
       <div aria-live="polite" className="space-y-3">
+        {notice && (
+          <p role="status" className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:bg-blue-900/20 dark:text-blue-200">
+            {notice}
+          </p>
+        )}
         {message && (
           <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-700/50 dark:bg-emerald-900/20 dark:text-emerald-300">
             {message}

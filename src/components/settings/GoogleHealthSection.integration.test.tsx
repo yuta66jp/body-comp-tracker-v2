@@ -2,6 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { GoogleHealthSection } from "./GoogleHealthSection";
 import type { GoogleHealthStatusSnapshot } from "@/lib/googleHealth/status";
 
+const mockSearchParams = new URLSearchParams();
+jest.mock("next/navigation", () => ({ useSearchParams: () => mockSearchParams }));
+
 const ACTIVITY_SCOPE = "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly";
 const HEALTH_METRICS_SCOPE = "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly";
 const SLEEP_SCOPE = "https://www.googleapis.com/auth/googlehealth.sleep.readonly";
@@ -24,9 +27,48 @@ function makeStatus(
 
 describe("GoogleHealthSection", () => {
   afterEach(() => {
+    mockSearchParams.delete("google_health");
     jest.useRealTimers();
     jest.restoreAllMocks();
     Reflect.deleteProperty(global, "fetch");
+  });
+
+  it.each([
+    ["cancelled", "キャンセルしました"],
+    ["error", "完了できませんでした"],
+    ["scope_missing", "これまでの連携を維持"],
+    ["connected", "連携が完了しました"],
+  ])("手続きの結果 %s と保存済みの連携状態を分けて表示する", (result, notice) => {
+    mockSearchParams.set("google_health", result);
+    render(<GoogleHealthSection initialStatus={makeStatus({
+      status: "connected", grantedScopes: REQUIRED_SCOPES, missingScopes: [],
+    })} />);
+    expect(screen.getByRole("status")).toHaveTextContent(notice);
+    expect(screen.getByText("連携済み")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "再認可する" })).not.toBeInTheDocument();
+  });
+
+  it.each(["cancelled", "error"])("初回連携の %s 後も接続操作をやり直せる", result => {
+    mockSearchParams.set("google_health", result);
+    render(<GoogleHealthSection initialStatus={makeStatus()} />);
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByText("未連携")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Google Health と接続" })).toBeInTheDocument();
+  });
+
+  it.each(["connected", "unknown-detail"])("未連携の場合は URL の %s だけで成功扱いにしない", result => {
+    mockSearchParams.set("google_health", result);
+    render(<GoogleHealthSection initialStatus={makeStatus()} />);
+    expect(screen.getByText("未連携")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText(/unknown-detail/)).not.toBeInTheDocument();
+  });
+
+  it("再認可が必要な場合は次の操作を案内する", () => {
+    mockSearchParams.set("google_health", "reauthorization_required");
+    render(<GoogleHealthSection initialStatus={makeStatus({ status: "reauthorization_required" })} />);
+    expect(screen.getByRole("status")).toHaveTextContent("再認可する");
+    expect(screen.getByRole("link", { name: "再認可する" })).toHaveAttribute("href", "/api/google-health/oauth/start?prompt=consent");
   });
 
   it("未連携の場合は OAuth 連携への主ボタンを表示する", () => {
