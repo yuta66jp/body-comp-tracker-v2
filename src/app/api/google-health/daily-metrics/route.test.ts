@@ -4,6 +4,7 @@ jest.mock("@/lib/supabase/server", () => ({
 }));
 
 jest.mock("@/lib/googleHealth/dailyMetrics", () => ({
+  ...jest.requireActual("@/lib/googleHealth/dailyMetrics"),
   GOOGLE_HEALTH_DAILY_REQUIRED_SCOPES: ["scope-a", "scope-b"],
   fetchGoogleHealthDailyMetrics: jest.fn(),
 }));
@@ -122,6 +123,28 @@ describe("POST /api/google-health/daily-metrics", () => {
     consoleInfoSpy.mockRestore();
     consoleWarnSpy.mockRestore();
     consoleErrorSpy.mockRestore();
+  });
+
+  it.each(["steps", "sleep", "weight"])("%s に続きがあると保存を開始せず再試行できる", async (key) => {
+    mockGetCurrentUser.mockResolvedValue({ id: "user-1" });
+    mockResolveStoredAccessToken.mockResolvedValue({ ok: true, accessToken: "test" });
+    const result = (name: string) => ({ key: name, ok: true, nextPageToken: name === key ? "next-page" : null });
+    mockFetchGoogleHealthDailyMetrics.mockResolvedValue({
+      stepsResult: { ...result("steps"), source: "reconcile", attempts: [] },
+      sourceResults: [result("sleep")],
+      weightResult: { ...makeWeightResult(), ...result("weight") },
+      weightMetrics: { metrics: [], skipped: [] },
+      dailyMetrics: [],
+    });
+
+    const response = await POST(makeRequest());
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ status: "incomplete", retryable: true });
+    expect(mockCreateClient).not.toHaveBeenCalled();
+    expect(mockSaveGoogleHealthWeightMetrics).not.toHaveBeenCalled();
+    expect(mockSaveGoogleHealthDailyMetrics).not.toHaveBeenCalled();
+    expect(mockMarkConnectionError).not.toHaveBeenCalled();
+    expect(mockMarkConnectionSynced).not.toHaveBeenCalled();
   });
 
   it("未認証の場合は 401 を返す", async () => {
@@ -455,6 +478,7 @@ describe("POST /api/google-health/daily-metrics", () => {
           },
         ],
       },
+      weightResult: makeWeightResult(),
       dailyMetrics: [],
     });
 
@@ -513,6 +537,7 @@ describe("POST /api/google-health/daily-metrics", () => {
         source: "reconcile",
         attempts: [{ source: "reconcile", ok: true, status: 200 }],
       },
+      weightResult: makeWeightResult(),
       dailyMetrics: [],
     });
 

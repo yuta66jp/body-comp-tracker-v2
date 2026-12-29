@@ -77,6 +77,13 @@ export type GoogleHealthPocRangeResult =
   | { ok: true; range: GoogleHealthPocRange }
   | { ok: false; message: string };
 
+export const INCOMPLETE_PAGE_ERROR = {
+  ok: false,
+  incomplete: true,
+  status: 502,
+  message: "Google Health のデータ取得が完了していません。",
+} as const;
+
 export type GoogleHealthPocTargetResult =
   | {
       ok: true;
@@ -90,6 +97,7 @@ export type GoogleHealthPocTargetResult =
     }
   | {
       ok: false;
+      incomplete?: true;
       key: GoogleHealthPocTargetKey;
       label: string;
       dataType: string;
@@ -249,6 +257,10 @@ export async function fetchGoogleHealthPocTarget(args: {
     dataPoints.push(...(Array.isArray(body.dataPoints) ? body.dataPoints : []));
     nextPageToken = body.nextPageToken && body.nextPageToken.length > 0 ? body.nextPageToken : null;
   } while (nextPageToken && pageCount < maxPages);
+
+  if (nextPageToken) {
+    return { ...INCOMPLETE_PAGE_ERROR, key: target.key, label: target.label, dataType: target.dataType, filter };
+  }
 
   return {
     ok: true,

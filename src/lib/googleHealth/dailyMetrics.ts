@@ -1,5 +1,6 @@
 import {
   fetchGoogleHealthPoc,
+  INCOMPLETE_PAGE_ERROR,
   type GoogleHealthPocRange,
   type GoogleHealthPocTargetResult,
 } from "./poc";
@@ -95,6 +96,7 @@ export type GoogleHealthStepsResult =
     }
   | {
       ok: false;
+      incomplete?: true;
       dataType: "steps";
       source: "reconcile" | "dailyRollUp" | "listFallback";
       status: number;
@@ -115,6 +117,7 @@ export type GoogleHealthWeightResult =
     }
   | {
       ok: false;
+      incomplete?: true;
       dataType: "weight";
       status: number;
       message: string;
@@ -128,6 +131,17 @@ export type GoogleHealthDailyMetricsResult = {
   weightMetrics: GoogleHealthWeightMetrics;
   dailyMetrics: GoogleHealthDailyMetric[];
 };
+
+export const REQUIRED_SOURCE_KEYS = new Set(["sleep", "heartRateVariability", "restingHeartRate"]);
+
+// 保存対象の途中結果を、記録がない日として正規化・保存しない。
+export function hasIncompleteGoogleHealthPages(
+  result: Pick<GoogleHealthDailyMetricsResult, "stepsResult" | "weightResult" | "sourceResults">,
+): boolean {
+  const required = result.sourceResults.filter(source => REQUIRED_SOURCE_KEYS.has(source.key));
+  return [result.stepsResult, result.weightResult, ...required]
+    .some(item => item.ok ? Boolean(item.nextPageToken) : item.incomplete === true);
+}
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -587,6 +601,14 @@ function stepsErrorFromResult(result: Extract<GoogleHealthStepsResult, { ok: fal
   };
 }
 
+function incompleteSteps(
+  source: GoogleHealthStepsError["source"],
+  previousAttempts: GoogleHealthStepsAttempt[] = [],
+): Extract<GoogleHealthStepsResult, { ok: false }> {
+  const error = { ...INCOMPLETE_PAGE_ERROR, source };
+  return { ...error, dataType: "steps", attempts: [...previousAttempts, buildFailedStepsAttempt(error)] };
+}
+
 export async function fetchGoogleHealthStepsReconcile(args: {
   range: GoogleHealthPocRange;
   accessToken: string;
@@ -627,6 +649,7 @@ export async function fetchGoogleHealthStepsReconcile(args: {
     dataPoints.push(...(Array.isArray(body.dataPoints) ? body.dataPoints : []));
     nextPageToken = body.nextPageToken && body.nextPageToken.length > 0 ? body.nextPageToken : null;
   } while (nextPageToken && pageCount < maxPages);
+  if (nextPageToken) return incompleteSteps("reconcile");
 
   return {
     ok: true,
@@ -671,13 +694,14 @@ export async function fetchGoogleHealthStepsDailyRollup(args: {
   }
 
   const body = await response.json() as DailyRollupResponse;
+  if (body.nextPageToken) return incompleteSteps("dailyRollUp");
   return {
     ok: true,
     dataType: "steps",
     source: "dailyRollUp",
     pageCount: 1,
     rollupDataPoints: Array.isArray(body.rollupDataPoints) ? body.rollupDataPoints : [],
-    nextPageToken: body.nextPageToken && body.nextPageToken.length > 0 ? body.nextPageToken : null,
+    nextPageToken: null,
     attempts: [buildSuccessfulStepsAttempt("dailyRollUp", response.status)],
   };
 }
@@ -728,6 +752,7 @@ export async function fetchGoogleHealthStepsListFallback(args: {
     dataPoints.push(...(Array.isArray(body.dataPoints) ? body.dataPoints : []));
     nextPageToken = body.nextPageToken && body.nextPageToken.length > 0 ? body.nextPageToken : null;
   } while (nextPageToken && pageCount < maxPages);
+  if (nextPageToken) return { ...incompleteSteps("listFallback", previousAttempts), fallbackFrom };
 
   return {
     ok: true,
@@ -747,7 +772,7 @@ export async function fetchGoogleHealthSteps(args: {
   fetchImpl?: FetchLike;
 }): Promise<GoogleHealthStepsResult> {
   const reconcileResult = await fetchGoogleHealthStepsReconcile(args);
-  if (reconcileResult.ok || reconcileResult.status === 403) return reconcileResult;
+  if (reconcileResult.ok || reconcileResult.incomplete || reconcileResult.status === 403) return reconcileResult;
 
   const rollupResult = await fetchGoogleHealthStepsDailyRollup(args);
   const rollupAttempts = [...reconcileResult.attempts, ...rollupResult.attempts];
@@ -806,6 +831,7 @@ export async function fetchGoogleHealthWeight(args: {
     dataPoints.push(...(Array.isArray(body.dataPoints) ? body.dataPoints : []));
     nextPageToken = body.nextPageToken && body.nextPageToken.length > 0 ? body.nextPageToken : null;
   } while (nextPageToken && pageCount < maxPages);
+  if (nextPageToken) return { ...INCOMPLETE_PAGE_ERROR, dataType: "weight" };
 
   return {
     ok: true,
@@ -852,6 +878,10 @@ export async function fetchGoogleHealthDailyMetrics(args: {
     fetchGoogleHealthSteps({ range, accessToken, fetchImpl }),
     fetchGoogleHealthWeight({ range, accessToken, fetchImpl }),
   ]);
+  if (hasIncompleteGoogleHealthPages({ sourceResults, stepsResult, weightResult })) {
+    return { sourceResults, stepsResult, weightResult, weightMetrics: { metrics: [], skipped: [] }, dailyMetrics: [] };
+  }
+
   const weightMetrics = weightResult.ok
     ? weightResult.weightMetrics
     : { metrics: [], skipped: [] };

@@ -4,6 +4,7 @@ import {
   buildGoogleHealthStepsReconcileUrl,
   buildGoogleHealthStepsListUrl,
   buildGoogleHealthWeightListUrl,
+  fetchGoogleHealthDailyMetrics,
   fetchGoogleHealthWeight,
   fetchGoogleHealthSteps,
   fetchGoogleHealthStepsDailyRollup,
@@ -746,5 +747,49 @@ describe("Google Health daily metrics", () => {
       hrvMs: null,
       rhrBpm: null,
     });
+  });
+});
+
+describe("Google Health ページ上限", () => {
+  const point = { civilStartTime: { date: { year: 2026, month: 6, day: 2 } }, steps: { count: "100" } };
+
+  it.each(["reconcile", "dailyRollUp", "listFallback", "sleep", "daily-heart-rate-variability", "daily-resting-heart-rate", "weight"])(
+    "%s に続きがある場合、部分値や空日の保存候補を返さない", async (target) => {
+      let requests = 0;
+      const fetchImpl = async (input: string) => {
+        const url = new URL(input);
+        const isSteps = url.pathname.includes("/steps/");
+        const path = isSteps ? url.pathname.split(":")[1] ?? "listFallback" : url.pathname.split("/").at(-2);
+        if (target === path) {
+          requests++;
+          return Response.json({ dataPoints: [point], rollupDataPoints: [point], nextPageToken: "more" });
+        }
+        if (isSteps && (target === "dailyRollUp" || target === "listFallback")) {
+          return Response.json({ error: { message: "unsupported" } }, { status: 400 });
+        }
+        return Response.json({ dataPoints: [] });
+      };
+      const result = await fetchGoogleHealthDailyMetrics({ range, accessToken: "test", fetchImpl });
+      expect(requests).toBe(target === "dailyRollUp" ? 1 : 5);
+      expect(result.dailyMetrics).toEqual([]);
+      expect(result.weightMetrics).toEqual({ metrics: [], skipped: [] });
+      const failed = [result.stepsResult, result.weightResult, ...result.sourceResults].filter(r => !r.ok);
+      expect(failed).toMatchObject([{ ok: false, incomplete: true }]);
+      expect(JSON.stringify(failed)).not.toContain("more");
+    },
+  );
+
+  it("5ページ目で完了し、再試行でも前回分を重複加算しない", async () => {
+    const fetchImpl = async (input: string) => {
+      const url = new URL(input);
+      if (!url.pathname.endsWith(":reconcile")) return Response.json({});
+      const page = Number(url.searchParams.get("pageToken") ?? 1);
+      return Response.json({ dataPoints: [point], nextPageToken: page < 5 ? String(page + 1) : "" });
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await fetchGoogleHealthDailyMetrics({ range, accessToken: "test", fetchImpl });
+      expect(result.stepsResult).toMatchObject({ ok: true, pageCount: 5, nextPageToken: null });
+      expect(result.dailyMetrics.map(row => row.stepCount)).toEqual([500, null, null]);
+    }
   });
 });
