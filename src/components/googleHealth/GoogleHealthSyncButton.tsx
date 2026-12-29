@@ -107,6 +107,9 @@ function buildSyncSuccessMessage(result: GoogleHealthSyncSuccessResponse): strin
 }
 
 function buildSyncErrorMessage(result: GoogleHealthSyncErrorResponse): string {
+  if (result.status === "incomplete") {
+    return "Google Health のデータを最後まで取得できず、保存していません。再度同期してください。";
+  }
   if (result.status === "scope_missing" || result.status === "reauthorization_required") {
     return "Google Health の再認可が必要です。";
   }

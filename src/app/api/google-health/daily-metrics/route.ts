@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidateAfterDailyLogMutation } from "@/lib/cache/revalidate";
 import {
   fetchGoogleHealthDailyMetrics,
+  hasIncompleteGoogleHealthPages,
+  REQUIRED_SOURCE_KEYS,
   type GoogleHealthDailyMetric,
   type GoogleHealthStepsAttempt,
   type GoogleHealthStepsResult,
@@ -19,8 +21,6 @@ import { saveGoogleHealthWeightMetrics } from "@/lib/googleHealth/saveWeightMetr
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-
-const REQUIRED_SOURCE_KEYS = new Set(["sleep", "heartRateVariability", "restingHeartRate"]);
 
 type GoogleHealthSyncLogPayload = Record<string, unknown>;
 
@@ -167,6 +167,14 @@ export async function POST(req: NextRequest) {
     range: rangeResult.range,
     accessToken: tokenResult.accessToken,
   });
+
+  // 取得上限は連携自体のエラーではない。再同期できるよう接続状態は維持する。
+  if (hasIncompleteGoogleHealthPages(dailyResult)) {
+    return NextResponse.json(
+      { error: "Google Health のデータ取得が完了していません。", status: "incomplete", retryable: true },
+      { status: 502 },
+    );
+  }
 
   if (!dailyResult.stepsResult.ok) {
     const code = buildStepsApiErrorCode(dailyResult.stepsResult);

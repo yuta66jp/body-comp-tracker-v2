@@ -129,6 +129,22 @@ describe("GoogleHealthSyncButton", () => {
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it("ページ取得が未完了なら保存していないことを示し、連携を維持して再試行できる", async () => {
+    const fetchMock = jest.fn().mockImplementation(() => Promise.resolve(jsonResponse({ status: "incomplete" }, 502)));
+    Object.defineProperty(global, "fetch", { value: fetchMock, writable: true });
+    render(<GoogleHealthSyncButton initialStatus={makeStatus({
+      status: "connected", grantedScopes: REQUIRED_SCOPES, missingScopes: [],
+    })} />);
+
+    const button = screen.getByRole("button", { name: "Google Health 同期" });
+    fireEvent.click(button);
+    expect(await screen.findByText(/保存していません。再度同期してください/)).toBeInTheDocument();
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
   it("同期 API が scope 不足を返した場合は設定画面への再認可導線へ切り替える", async () => {
     const fetchMock = jest.fn().mockResolvedValue(jsonResponse({
       error: "Required Google Health OAuth scopes are missing.",
