@@ -45,11 +45,10 @@ permissions:
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -104,8 +103,14 @@ jobs:
           echo "Backtest extra_args: '$EXTRA_ARGS'"
 
       - name: Run forecast backtest (daily)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python ml-pipeline/backtest.py ${{ steps.build_args.outputs.extra_args }}
         continue-on-error: true
 
       - name: Run forecast backtest (sma7)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python ml-pipeline/backtest.py --series-type sma7 ${{ steps.build_args.outputs.extra_args }}

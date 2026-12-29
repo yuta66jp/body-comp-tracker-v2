@@ -56,4 +56,4 @@ jobs:
 
       - name: Test
         working-directory: ml-pipeline
-        run: pytest test_predict.py test_enrich.py test_backtest.py -v
+        run: pytest test_predict.py test_enrich.py test_backtest.py test_ml_workflows.py -v
