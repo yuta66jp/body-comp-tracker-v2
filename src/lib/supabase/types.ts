@@ -921,7 +921,7 @@ export interface RecipeItem {
  * analytics_cache["enriched_logs"] の payload 要素型。
  *
  * canonical source: ml-pipeline/enrich.py (batch)
- * - tdee_estimated : SMA7 差分 + rolling median (window=7, min_periods=3)
+ * - tdee_estimated : 実測日のSMA7差分を日割りし、後方7暦日の中央値を採用（3日以上）
  *                   係数: KCAL_PER_KG_FAT = 7200 kcal/kg (Hall et al., 2012)
  * - avg_tdee_7d    : 後方 7 日の tdee_estimated 平均 (min_periods=3)
  *                   短期変化確認用。front 側で再平均しないこと。

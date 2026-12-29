@@ -39,7 +39,8 @@
  *   helper 関数 (calcTheoreticalWeightChangePerWeek) が同係数を必要とするため存在する。
  *   係数を変更する場合は enrich.py と calcTdee.ts の両方を必ず更新すること。
  */
-import { toJstDateStr, parseLocalDateStr, daysBetween } from "./date";
+import type { EnrichedLogPayloadRow } from "@/lib/supabase/types";
+import { toJstDateStr, parseLocalDateStr, daysBetween, addDaysStr } from "./date";
 
 /**
  * 脂肪 1 kg あたりのエネルギー量 (kcal)。
@@ -355,4 +356,20 @@ export function buildTdeeInterpretation(
   }
 
   return `${direction} ${comparison}`;
+}
+
+/** バッチが明示した null は算出不能。平均列自体がない旧データだけを暦日で補う。 */
+export function batchTdeeAverage(rows: EnrichedLogPayloadRow[], days: 7 | 14): number | null {
+  const last = rows.at(-1);
+  if (!last) return null;
+  const average = days === 7 ? last.avg_tdee_7d : last.avg_tdee_14d;
+  if (average !== undefined) return average;
+  const start = addDaysStr(last.log_date, 1 - days);
+  if (!start) return null;
+  const values = rows
+    .filter(row => row.log_date >= start && row.log_date <= last.log_date)
+    .map(row => row.tdee_estimated)
+    .filter((value): value is number => value !== null && Number.isFinite(value));
+  const minimum = days === 7 ? 3 : 7;
+  return values.length >= minimum ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
 }

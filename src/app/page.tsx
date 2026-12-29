@@ -2,6 +2,7 @@
 // 設定ページ (settings/page.tsx) と同じ revalidate = 0 とすることで判定一致を保証する。
 export const revalidate = 0;
 
+import { batchTdeeAverage } from "@/lib/utils/calcTdee";
 import { StatusNotice } from "@/components/ui/StatusNotice";
 import { KpiCards } from "@/components/dashboard/KpiCards";
 import { ForecastChart } from "@/components/charts/ForecastChart";
@@ -198,16 +199,7 @@ export default async function DashboardPage() {
       ? readinessMetrics.days_to_contest - daysNeeded
       : null;
 
-  // 判断用 KPI の基準 TDEE は canonical な avg_tdee_14d を参照する。
-  // canonical は enrich.py の avg_tdee_14d 最終値。旧バッチ互換のため
-  // tdee_estimated 末尾 14 件の平均にフォールバックする（/tdee ページと同じ閾値）。
-  const batchAvgTdee14d: number | null = enrichedRows.at(-1)?.avg_tdee_14d ?? null;
-  const avgTdee14d: number | null = batchAvgTdee14d ?? (() => {
-    const vals = enrichedRows.slice(-14)
-      .map((r) => r.tdee_estimated)
-      .filter((v): v is number => v !== null);
-    return vals.length >= 7 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-  })();
+  const avgTdee14d = batchTdeeAverage(enrichedRows, 14);
 
   // 今月目標進捗の比較値: 最新体重優先 (単日ノイズ込みの実測値で進捗を把握する)
   // GoalNavigator のペース分析 (refWeight) は引き続き 7日平均優先のままとする

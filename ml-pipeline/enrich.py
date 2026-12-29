@@ -21,8 +21,8 @@ enrich.py — TDEE逆算・SMA計算・データ加工バッチ
 
 ── TDEE 推定仕様 ────────────────────────────────────────────────────────────
 canonical source: このファイル (batch)
-window:  SMA_WINDOW = 7 日 (weight_sma7.diff() ベース)
-平滑化:  weight_sma7.diff() + rolling median (min_periods=3)
+window:  後方7暦日（当日を含む）
+平滑化:  実測日の移動平均差を経過日数で日割りし、有効な候補が7暦日に3日以上なら中央値を採用
 係数:    KCAL_PER_KG_FAT = 7200 kcal/kg (Hall et al., 2012)
 front 側でこの値を再計算・再平滑化しないこと。
 front は analytics_cache["enriched_logs"] の tdee_estimated を表示・fallback・整形するだけにすること。
@@ -63,31 +63,25 @@ def enrich_data(df: pd.DataFrame) -> pd.DataFrame:
     df["log_date"] = pd.to_datetime(df["log_date"])
     df = df.sort_values("log_date").reset_index(drop=True)
 
-    # 7日間単純移動平均
-    df["weight_sma7"] = df["weight"].rolling(window=SMA_WINDOW, min_periods=1).mean()
+    # 時間窓は (当日 - 7日, 当日]。欠測行を追加せず、値のない日も観測に数えない。
+    df = df.set_index("log_date")
+    weights = pd.to_numeric(df["weight"], errors="coerce")
+    weights = weights.where(np.isfinite(weights) & (weights > 0))
+    window = f"{SMA_WINDOW}D"
+    df["weight_sma7"] = weights.rolling(window, min_periods=1).mean()
 
-    # TDEE逆算 — 平滑化済み体重推移を使って単日ノイズを除去する
-    #
-    # 従来: weight.diff() を使用 → 水分・塩分・便通で±2 kg 変動すると TDEE が±14,400 kcal 乱高下
-    # 改善: weight_sma7.diff() = 7日移動平均の差分
-    #       SMA7 の差分は 1 日分の変化が 1/7 に分散されるため、短期ノイズに強い
-    #       さらに rolling median (min_periods=3) で外れ値日のカロリー記録を平滑化する
-    #
-    # calories 列の意味論:
-    #   正数               = 食事記録あり。TDEE 計算に含める。
-    #   NULL / 0 以下      = 食事未記録。防御的に NaN へ正規化し計算から除外する。
-    weight_sma7_delta = df["weight_sma7"].diff()  # kg/day (SMA7 の差分: ≒ (w_t - w_{t-6}) / 6)
-    recorded_calories = df["calories"].where(df["calories"] > 0)
-    tdee_candidates = recorded_calories - weight_sma7_delta * KCAL_PER_KG_FAT
-    df["tdee_estimated"] = tdee_candidates.rolling(
-        window=SMA_WINDOW, min_periods=3  # min_periods=3: 3日分あれば中央値推定を開始する。
-        #   mean より median を採用するのは、カロリー記録が飛び抜けた日（祭典・絶食）でも
-        #   推定 TDEE が大きく乱れないようにするため（外れ値ロバスト性）。
-        #   1〜2 日では外れ値と正常値の区別がつかないため 3 を下限にしている。
-        #   7 日揃っていない初期・欠損区間でもデータが揃い次第 TDEE を早期に提供できる。
-    ).median()
+    # 実測日の移動平均同士の差を経過日数で日割りする。前の実測が窓外なら比較しない。
+    observed = df.loc[weights.notna(), "weight_sma7"]
+    elapsed = observed.index.to_series().diff().dt.days
+    per_day = observed.diff() / elapsed.where((elapsed > 0) & (elapsed < SMA_WINDOW))
+    calories = pd.to_numeric(df["calories"], errors="coerce")
+    recorded = calories.where(np.isfinite(calories) & (calories > 0))
+    candidates = recorded - per_day.reindex(df.index) * KCAL_PER_KG_FAT
 
-    return df
+    # 外れ値対策の中央値は有効な候補が7暦日に3日以上ある場合のみ。
+    # 当日に候補がない行へ以前の推定を転記すると、後方平均の標本数が水増しされる。
+    df["tdee_estimated"] = candidates.rolling(window, min_periods=3).median().where(candidates.notna())
+    return df.reset_index()
 
 
 def build_enriched_payload(df: pd.DataFrame) -> list[dict]:
@@ -108,29 +102,21 @@ def build_enriched_payload(df: pd.DataFrame) -> list[dict]:
       - avg_calories_7d : 後方 SMA_WINDOW (7) 日の摂取カロリー平均 (kcal/日)
                           front 側の週平均カロリー表示に使う場合はこの値を利用すること。
     """
-    work = df.copy()
-    work["log_date"] = work["log_date"].dt.strftime("%Y-%m-%d")
+    work = df.copy().sort_values("log_date").set_index("log_date")
+    window = f"{SMA_WINDOW}D"
+    # 有効な日次推定が7暦日に3日、14暦日に7日以上あれば平均を表示する。
+    estimates = work["tdee_estimated"].replace([np.inf, -np.inf], np.nan)
+    work["avg_tdee_7d"] = estimates.rolling(window, min_periods=3).mean()
+    work["avg_tdee_14d"] = estimates.rolling("14D", min_periods=7).mean()
 
-    # 後方 SMA_WINDOW 日の TDEE 平均 (min_periods=3: tdee_estimated と同じ閾値で早期提供)
-    work["avg_tdee_7d"] = work["tdee_estimated"].rolling(
-        window=SMA_WINDOW, min_periods=3
-    ).mean()
-
-    # 後方 14 日の TDEE 平均 (基準線用)
-    # min_periods=7: 7日平均と 14日平均が両方出るタイミングを 7日目以降に揃え、
-    # サンプル不足の初期区間に極端な値を出さない (14日分揃わなくても半分あれば提供)。
-    work["avg_tdee_14d"] = work["tdee_estimated"].rolling(
-        window=14, min_periods=7
-    ).mean()
-
-    # 後方 SMA_WINDOW 日のカロリー平均 (calories 列がある場合のみ)
     if "calories" in work.columns:
-        recorded_calories = work["calories"].where(work["calories"] > 0)
-        work["avg_calories_7d"] = recorded_calories.rolling(
-            window=SMA_WINDOW, min_periods=1
-        ).mean()
+        calories = pd.to_numeric(work["calories"], errors="coerce")
+        recorded = calories.where(np.isfinite(calories) & (calories > 0))
+        work["avg_calories_7d"] = recorded.rolling(window, min_periods=1).mean()
     else:
         work["avg_calories_7d"] = np.nan
+    work = work.reset_index()
+    work["log_date"] = work["log_date"].dt.strftime("%Y-%m-%d")
 
     payload = work[[
         "log_date",

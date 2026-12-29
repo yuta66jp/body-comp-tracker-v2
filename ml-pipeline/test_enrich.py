@@ -399,3 +399,75 @@ def test_owner_daily_page_error_stops_batch(batch_client):
     with pytest.raises(SystemExit):
         fetch_owner_daily_logs(batch_client, batch_client.owner, "log_date")
     assert select.call_count == 2
+
+
+def test_weekly_weight_does_not_turn_a_week_into_one_day():
+    raw = pd.DataFrame({
+        "log_date": pd.date_range("2026-01-01", periods=14, freq="7D"),
+        "weight": [70 - 0.5 * i for i in range(14)],
+        "calories": [2200] * 14,
+    })
+    rows = build_enriched_payload(enrich_data(raw.iloc[::-1]))
+    assert len(rows) == 14
+    assert rows[-1]["weight_sma7"] == 63.5
+    assert all(r["tdee_estimated"] is r["avg_tdee_7d"] is r["avg_tdee_14d"] is None for r in rows)
+
+
+def test_alternate_days_use_elapsed_days_and_skip_missing_observations():
+    raw = pd.DataFrame({
+        "log_date": pd.date_range("2026-01-01", periods=20, freq="2D"),
+        "weight": [70 - 0.2 * i for i in range(20)],
+        "calories": [2200] * 20,
+    })
+    sparse = build_enriched_payload(enrich_data(raw))
+    # 2日で0.2 kg変化。7日窓に4回、14日窓に7回の実測。
+    assert sparse[-1]["weight_sma7"] == pytest.approx(66.5)
+    for key in ("tdee_estimated", "avg_tdee_7d", "avg_tdee_14d"):
+        assert sparse[-1][key] == pytest.approx(2920)
+    dense = raw.set_index("log_date").asfreq("D").reset_index()
+    with_gaps = build_enriched_payload(enrich_data(dense))
+    assert with_gaps[::2] == sparse
+    assert all(row["tdee_estimated"] is None for row in with_gaps[1::2])
+
+
+def test_sufficient_daily_records_preserve_the_previous_calculation():
+    raw = _make_df(40)
+    rows = build_enriched_payload(enrich_data(raw))
+    sma = raw.weight.rolling(7, min_periods=1).mean()
+    estimates = (raw.calories - sma.diff() * 7200).rolling(7, min_periods=3).median()
+    for key, expected in [
+        ("weight_sma7", sma), ("tdee_estimated", estimates),
+        ("avg_tdee_7d", estimates.rolling(7, min_periods=3).mean()),
+        ("avg_tdee_14d", estimates.rolling(14, min_periods=7).mean()),
+    ]:
+        for row, value in zip(rows, expected):
+            if pd.isna(value):
+                assert row[key] is None
+            else:
+                assert row[key] == pytest.approx(value)
+
+
+def test_missing_data_cannot_fill_the_minimum_sample_counts():
+    raw = _make_df(21)
+    raw.loc[14:, "calories"] = [0, math.nan, 2100, 0, 2300, math.nan, 2200]
+    raw.loc[16, "weight"] = None
+    rows = build_enriched_payload(enrich_data(raw))
+    assert rows[-1]["avg_calories_7d"] == 2200
+    # 3日分の食事記録のうち1日は体重なし。推定の有効候補は2日しかない。
+    assert rows[-1]["tdee_estimated"] is None
+    assert rows[-1]["avg_tdee_7d"] is None
+    assert rows[16]["tdee_estimated"] is None
+
+
+def test_average_windows_exclude_older_valid_values():
+    dates = pd.date_range("2026-01-01", periods=15)
+    raw = pd.DataFrame({"log_date": dates, "weight": 70, "calories": 2000})
+    data = enrich_data(raw).iloc[[0, 1, 2, 3, 4, 5, 8, 9, 14]].copy()
+    data["tdee_estimated"] = [9999, 2000, 2000, 2000, 2000, 2000, 2100, 2300, 2200]
+    last = build_enriched_payload(data)[-1]
+    assert last["avg_tdee_7d"] == 2200
+    assert last["avg_tdee_14d"] == 2075
+    # 直近7日で2件、14日で6件に減ると、古い値を補わず未算出。
+    sparse = data.drop(index=[1, 8])
+    last = build_enriched_payload(sparse)[-1]
+    assert last["avg_tdee_7d"] is last["avg_tdee_14d"] is None
