@@ -168,8 +168,7 @@ def parse_event_period(s: str) -> ManualEventPeriod:
     ManualEventPeriod に変換する。
 
     CLI の --event-periods 引数パーサとして使用する。
-    REASON は省略可能。空白はアンダースコアで代替するとシェル展開の問題を避けられる。
-    REASON にコロンを含めることはできない。
+    REASON は省略可能。空白やコロンを含む場合も、期間全体を1つの引数として渡す。
     """
     parts = s.split(":", 2)  # 最大 2 分割 → ["START", "END"] or ["START", "END", "REASON"]
     if len(parts) < 2:
