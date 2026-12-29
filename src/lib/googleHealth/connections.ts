@@ -29,6 +29,7 @@ type GoogleHealthConnectionInsert =
 type SaveConnectionResult = {
   connection: GoogleHealthConnectionRow;
   missingScopes: string[];
+  // The attempt can lack scopes while the stored connection remains usable.
   status: GoogleHealthConnectionStatus;
 };
 
@@ -144,12 +145,19 @@ export async function saveGoogleHealthOAuthConnection(args: {
 }): Promise<SaveConnectionResult> {
   const client = args.client ?? createServiceRoleClient();
   const existing = await getGoogleHealthConnectionByUserId(args.userId, client);
+  const missingScopes = getMissingGoogleHealthOAuthScopes(args.token.grantedScopes);
+
+  if (existing?.status === "connected" && missingScopes.length > 0) {
+    return { connection: existing, missingScopes, status: "scope_missing" };
+  }
+  if (existing?.status === "reauthorization_required" && !args.token.refreshToken) {
+    return { connection: existing, missingScopes, status: "reauthorization_required" };
+  }
 
   const encryptedAccessToken = encryptedTokenToJson(encryptGoogleHealthToken(args.token.accessToken));
   const encryptedRefreshToken = args.token.refreshToken
     ? encryptedTokenToJson(encryptGoogleHealthToken(args.token.refreshToken))
     : existing?.encrypted_refresh_token ?? null;
-  const missingScopes = getMissingGoogleHealthOAuthScopes(args.token.grantedScopes);
   const status = resolveStatus({ missingScopes, encryptedRefreshToken });
   const lastCheckedAt = new Date().toISOString();
 

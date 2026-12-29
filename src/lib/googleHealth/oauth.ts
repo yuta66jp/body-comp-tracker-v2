@@ -263,10 +263,7 @@ export function getMissingGoogleHealthOAuthScopes(
   return requiredScopes.filter((scope) => !granted.has(scope));
 }
 
-function parseGrantedScopes(value: unknown): string[] {
-  if (typeof value !== "string" || value.trim().length === 0) {
-    return [...GOOGLE_HEALTH_DAILY_REQUIRED_SCOPES];
-  }
+function parseGrantedScopes(value: string): string[] {
   return value.split(/\s+/).map((scope) => scope.trim()).filter(Boolean);
 }
 
@@ -319,22 +316,23 @@ export async function exchangeGoogleHealthOAuthCode(args: {
   }
 
   const record = asRecord(payload);
-  const accessToken = typeof record?.access_token === "string" ? record.access_token : null;
-  if (!accessToken) {
+  const expiresIn = parseExpiresIn(record?.expires_in);
+  if (
+    !record || "error" in record || !expiresIn ||
+    typeof record.access_token !== "string" || !record.access_token.trim() ||
+    typeof record.token_type !== "string" || record.token_type.toLowerCase() !== "bearer" ||
+    typeof record.scope !== "string" || !record.scope.trim() ||
+    ("refresh_token" in record && (typeof record.refresh_token !== "string" || !record.refresh_token.trim()))
+  ) {
     throw new Error("google_health_oauth_token_response_invalid");
   }
 
-  const refreshToken = typeof record?.refresh_token === "string" && record.refresh_token.length > 0
-    ? record.refresh_token
-    : null;
-  const tokenType = typeof record?.token_type === "string" ? record.token_type : null;
-
   return {
-    accessToken,
-    refreshToken,
-    expiresIn: parseExpiresIn(record?.expires_in),
-    grantedScopes: parseGrantedScopes(record?.scope),
-    tokenType,
+    accessToken: record.access_token,
+    refreshToken: typeof record.refresh_token === "string" ? record.refresh_token : null,
+    expiresIn,
+    grantedScopes: parseGrantedScopes(record.scope),
+    tokenType: record.token_type,
   };
 }
 

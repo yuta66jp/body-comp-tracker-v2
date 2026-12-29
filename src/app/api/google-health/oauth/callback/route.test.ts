@@ -64,15 +64,24 @@ function makeRequest(params: Record<string, string>, cookie?: string): NextReque
   });
 }
 
+async function runCallback(request: NextRequest) {
+  const response = await GET(request);
+  expect(response.cookies.get(GOOGLE_HEALTH_OAUTH_STATE_COOKIE)).toMatchObject({
+    value: "", maxAge: 0, httpOnly: true, path: "/",
+  });
+  expect(mockMarkError).not.toHaveBeenCalled();
+  return response;
+}
+
 describe("GET /api/google-health/oauth/callback", () => {
   let fetchSpy: jest.SpyInstance;
 
   beforeEach(() => {
-    mockGetCurrentUser.mockReset();
+    mockGetCurrentUser.mockReset().mockResolvedValue({ id: "user-id" });
     mockSaveConnection.mockReset();
     mockMarkError.mockReset();
     setOAuthEnv();
-    fetchSpy = jest.spyOn(global, "fetch");
+    fetchSpy = jest.spyOn(global, "fetch").mockRejectedValue(new Error("unexpected request"));
   });
 
   afterEach(() => {
@@ -81,7 +90,6 @@ describe("GET /api/google-health/oauth/callback", () => {
   });
 
   it("authorization code を token に交換して connection を保存する", async () => {
-    mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
     fetchSpy.mockResolvedValue(new Response(JSON.stringify({
       access_token: "google-access-token",
       refresh_token: "google-refresh-token",
@@ -95,7 +103,7 @@ describe("GET /api/google-health/oauth/callback", () => {
       status: "connected",
     });
 
-    const response = await GET(makeRequest(
+    const response = await runCallback(makeRequest(
       { code: "authorization-code", state: "state-value" },
       makeStateCookie(),
     ));
@@ -124,43 +132,60 @@ describe("GET /api/google-health/oauth/callback", () => {
     });
   });
 
-  it("state が一致しない場合は token exchange しない", async () => {
-    mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
-
-    const response = await GET(makeRequest(
-      { code: "authorization-code", state: "different-state" },
-      makeStateCookie(),
-    ));
-
-    expect(response.headers.get("location")).toBe(
-      "http://localhost/settings?google_health=error&reason=google_health_oauth_state_mismatch",
-    );
+  it.each([
+    ["state なし", { code: "code" }, makeStateCookie()],
+    ["開始情報なし", { state: "state-value", code: "code" }, undefined],
+    ["不正な開始情報", { state: "state-value", code: "code" }, `${GOOGLE_HEALTH_OAUTH_STATE_COOKIE}=invalid`],
+    ["期限切れ", { state: "state-value", code: "code" }, makeStateCookie({ expiresAt: 1 })],
+    ["別の利用者", { state: "state-value", code: "code" }, makeStateCookie({ userId: "other" })],
+    ["異なる state", { state: "other", code: "code" }, makeStateCookie()],
+    ["code なし", { state: "state-value" }, makeStateCookie()],
+    ["空の code", { state: "state-value", code: " " }, makeStateCookie()],
+    ["応答の重複", { state: "state-value", code: "code", error: "access_denied" }, makeStateCookie()],
+    ["開始情報のない拒否", { error: "access_denied" }, makeStateCookie()],
+    ["別の利用者の拒否", { state: "state-value", error: "access_denied" }, makeStateCookie({ userId: "other" })],
+    ["Google のエラー", { state: "state-value", error: "private-detail" }, makeStateCookie()],
+  ] as [string, Record<string, string>, string | undefined][])("%s の場合は接続を変更しない", async (_, params, cookie) => {
+    const response = await runCallback(makeRequest(params, cookie));
+    expect(response.headers.get("location")).toBe("http://localhost/settings?google_health=error");
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(mockSaveConnection).not.toHaveBeenCalled();
-    expect(mockMarkError).toHaveBeenCalledWith({
-      userId: "user-id",
-      code: "oauth_state_mismatch",
-      message: undefined,
-    });
   });
 
-  it("Google OAuth が error を返した場合は sanitized reason で settings へ戻す", async () => {
-    mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
+  it.each(["state", "code", "error"])("%s が複数ある場合は結果を採用しない", async key => {
+    const request = makeRequest({ state: "state-value", code: "code" }, makeStateCookie());
+    if (key === "error") {
+      request.nextUrl.searchParams.delete("code");
+      request.nextUrl.searchParams.set("error", "access_denied");
+    }
+    request.nextUrl.searchParams.append(key, "another");
+    const response = await runCallback(request);
+    expect(response.headers.get("location")).toBe("http://localhost/settings?google_health=error");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mockSaveConnection).not.toHaveBeenCalled();
+  });
 
-    const response = await GET(makeRequest({
-      error: "access_denied",
-      error_description: "sensitive detail",
+  it.each(["未認証", "認証サービスの通信失敗", "設定不足"])("%s の場合は接続を変更しない", async state => {
+    if (state === "未認証") mockGetCurrentUser.mockResolvedValue(null);
+    if (state === "認証サービスの通信失敗") mockGetCurrentUser.mockRejectedValue(new Error("private detail"));
+    if (state === "設定不足") delete process.env.GOOGLE_OAUTH_CLIENT_ID;
+    const response = await runCallback(makeRequest({ state: "state-value", code: "code" }, makeStateCookie()));
+    expect(response.headers.get("location")).toBe("http://localhost/settings?google_health=error");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mockSaveConnection).not.toHaveBeenCalled();
+  });
+
+  it("本人の手続きであることを確認した場合だけキャンセルを案内する", async () => {
+    const response = await runCallback(makeRequest({
+      state: "state-value", error: "access_denied", error_description: "private detail",
     }, makeStateCookie()));
 
-    const location = response.headers.get("location") ?? "";
-    expect(location).toBe("http://localhost/settings?google_health=error&reason=google_oauth_error");
-    expect(location).not.toContain("sensitive");
+    expect(response.headers.get("location")).toBe("http://localhost/settings?google_health=cancelled");
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(mockSaveConnection).not.toHaveBeenCalled();
   });
 
   it("保存結果が scope_missing の場合は settings へ status を渡す", async () => {
-    mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
     fetchSpy.mockResolvedValue(new Response(JSON.stringify({
       access_token: "google-access-token",
       expires_in: 3600,
@@ -173,7 +198,7 @@ describe("GET /api/google-health/oauth/callback", () => {
       status: "scope_missing",
     });
 
-    const response = await GET(makeRequest(
+    const response = await runCallback(makeRequest(
       { code: "authorization-code", state: "state-value" },
       makeStateCookie(),
     ));
@@ -181,33 +206,49 @@ describe("GET /api/google-health/oauth/callback", () => {
     expect(response.headers.get("location")).toBe("http://localhost/settings?google_health=scope_missing");
   });
 
-  it("token exchange 失敗時は sanitized reason を返す", async () => {
-    mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
+  it.each([
+    { error: "private detail" },
+    { access_token: " " },
+    { token_type: "unknown" },
+    { scope: "" },
+    { scope: undefined },
+    { expires_in: -1 },
+    { refresh_token: 1 },
+  ])("確認できない token 応答では保存しない %#", async fields => {
+    fetchSpy.mockResolvedValue(Response.json({
+      access_token: "access", scope: GOOGLE_HEALTH_DAILY_REQUIRED_SCOPES.join(" "),
+      token_type: "Bearer", expires_in: 3600, ...fields,
+    }));
+    const response = await runCallback(makeRequest({ state: "state-value", code: "code" }, makeStateCookie()));
+    expect(response.headers.get("location")).toBe("http://localhost/settings?google_health=error");
+    expect(mockSaveConnection).not.toHaveBeenCalled();
+  });
+
+  it("通信失敗でも接続を変更しない", async () => {
+    fetchSpy.mockRejectedValueOnce(new Error("private detail"));
+    const response = await runCallback(makeRequest({ state: "state-value", code: "code" }, makeStateCookie()));
+    expect(response.headers.get("location")).toBe("http://localhost/settings?google_health=error");
+    expect(mockSaveConnection).not.toHaveBeenCalled();
+  });
+
+  it("認可コードの交換失敗では再認可扱いにせず接続を維持する", async () => {
     fetchSpy.mockResolvedValue(new Response(JSON.stringify({
       error: "invalid_grant",
       error_description: "sensitive detail",
     }), { status: 400 }));
 
-    const response = await GET(makeRequest(
+    const response = await runCallback(makeRequest(
       { code: "authorization-code", state: "state-value" },
       makeStateCookie(),
     ));
     const location = response.headers.get("location") ?? "";
 
-    expect(location).toBe(
-      "http://localhost/settings?google_health=error&reason=google_health_oauth_token_exchange_invalid_grant",
-    );
+    expect(location).toBe("http://localhost/settings?google_health=error");
     expect(location).not.toContain("sensitive");
     expect(mockSaveConnection).not.toHaveBeenCalled();
-    expect(mockMarkError).toHaveBeenCalledWith({
-      userId: "user-id",
-      code: "oauth_token_exchange_failed",
-      message: "google_health_oauth_token_exchange_invalid_grant",
-    });
   });
 
-  it("connection 保存失敗時は安全なエラー名だけを reason に含める", async () => {
-    mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
+  it("保存失敗時は内部の詳細を公開せず接続エラーを書き込まない", async () => {
     fetchSpy.mockResolvedValue(new Response(JSON.stringify({
       access_token: "google-access-token",
       refresh_token: "google-refresh-token",
@@ -217,18 +258,12 @@ describe("GET /api/google-health/oauth/callback", () => {
     }), { status: 200 }));
     mockSaveConnection.mockRejectedValue(new Error("supabase_service_role_env_missing"));
 
-    const response = await GET(makeRequest(
+    const response = await runCallback(makeRequest(
       { code: "authorization-code", state: "state-value" },
       makeStateCookie(),
     ));
 
-    expect(response.headers.get("location")).toBe(
-      "http://localhost/settings?google_health=error&reason=supabase_service_role_env_missing",
-    );
-    expect(mockMarkError).toHaveBeenCalledWith({
-      userId: "user-id",
-      code: "oauth_connection_save_failed",
-      message: "supabase_service_role_env_missing",
-    });
+    expect(mockSaveConnection).toHaveBeenCalledTimes(1);
+    expect(response.headers.get("location")).toBe("http://localhost/settings?google_health=error");
   });
 });
