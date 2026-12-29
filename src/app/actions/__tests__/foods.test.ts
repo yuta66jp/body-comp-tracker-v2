@@ -64,6 +64,27 @@ describe("foods/menu actions — auth_required", () => {
   });
 });
 
+describe("セットの分量をサーバー側でも検証する", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRequireCurrentUser.mockResolvedValue({ id: "test-user-id" } as never);
+  });
+
+  it.each([0, -1, 0.5, 9999.1, NaN, Infinity])("不正な分量 %s ではDBを呼ばない", async amount => {
+    const payload = { name: "朝食", recipe: [{ name: "食品", amount }] };
+    expect((await insertMenu(payload)).error).toMatch(/1.*9999/);
+    expect((await updateMenu("朝食", payload)).error).toMatch(/1.*9999/);
+    expect(mockCreateClient).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 1.5, 9999])("範囲内の %s gをそのまま保存する", async amount => {
+    const db = mockSupabaseAction();
+    const recipe = [{ name: "食品", amount }];
+    expect((await insertMenu({ name: "朝食", recipe })).error).toBeNull();
+    expect(db.insert).toHaveBeenCalledWith(expect.objectContaining({ recipe }));
+  });
+});
+
 describe("foods/menu actions — revalidate", () => {
   beforeEach(() => {
     jest.clearAllMocks();

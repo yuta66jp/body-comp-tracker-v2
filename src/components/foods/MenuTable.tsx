@@ -4,6 +4,7 @@ import { useState, useMemo, useTransition } from "react";
 import { Plus, Trash2, Save, ChevronDown, ChevronUp, X } from "lucide-react";
 import { mutate } from "swr";
 import type { FoodMaster, RecipeItem } from "@/lib/supabase/types";
+import { MENU_GRAMS, MENU_AMOUNT_ERROR, addMenuAmounts, parseMenuAmount, validMenuAmount, validMenuAmounts } from "@/lib/schemas/menuAmount";
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
 import { insertMenu, updateMenu, deleteMenu } from "@/app/actions/foods";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -16,7 +17,7 @@ interface MenuTableProps {
 interface EditingMenu {
   originalName: string | null; // null = 新規
   name: string;
-  items: RecipeItem[];
+  items: (RecipeItem & { amountInput?: string })[];
 }
 
 function calcRecipeItemKcal(item: RecipeItem, foodMap: Map<string, FoodMaster>): number {
@@ -69,7 +70,16 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
     [foods, addCategory]
   );
 
+  const amount = parseMenuAmount(addAmount);
+  const existingAmount = editing?.items.find(item => item.name === addFood)?.amount ?? 0;
+  const combined = amount === null ? null : addMenuAmounts(existingAmount, amount);
+  const invalidAddition = !!addFood && (combined === null || !validMenuAmount(combined));
+  const invalidItems = editing && (!validMenuAmounts(editing.items) ||
+    editing.items.some(item => item.amountInput !== undefined && parseMenuAmount(item.amountInput) === null));
+
   function startNew() {
+    setAddFood("");
+    setAddAmount("100");
     setEditing({ originalName: null, name: "", items: [] });
     setSaveError(null);
     setListError(null);
@@ -77,6 +87,8 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
   }
 
   function startEdit(menu: MenuEntry) {
+    setAddFood("");
+    setAddAmount("100");
     setEditing({ originalName: menu.name, name: menu.name, items: [...menu.recipe] });
     setSaveError(null);
     setListError(null);
@@ -85,14 +97,13 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
 
   function addItemToEditing() {
     if (!editing || !addFood) return;
-    if (!foodMap.has(addFood)) return;
-    const amount = Math.max(1, parseInt(addAmount) || 100);
+    if (!foodMap.has(addFood) || amount === null || combined === null || invalidAddition || invalidItems) return;
     const exists = editing.items.findIndex((i) => i.name === addFood);
     if (exists >= 0) {
       setEditing({
         ...editing,
         items: editing.items.map((i, idx) =>
-          idx === exists ? { ...i, amount: i.amount + amount } : i
+          idx === exists ? { name: i.name, amount: combined } : i
         ),
       });
     } else {
@@ -102,13 +113,22 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
     setAddAmount("100");
   }
 
+  function editAmount(index: number, raw: string) {
+    if (!editing) return;
+    // 入力途中の文字列は保存用の数値と分け、無効な間は合計と保存を止める。
+    const items = editing.items.map((item, i) => i === index
+      ? { ...item, amountInput: raw, amount: parseMenuAmount(raw) ?? item.amount }
+      : item);
+    setEditing({ ...editing, items });
+  }
+
   function removeItemFromEditing(idx: number) {
     if (!editing) return;
     setEditing({ ...editing, items: editing.items.filter((_, i) => i !== idx) });
   }
 
   async function handleSave() {
-    if (!editing) return;
+    if (!editing || invalidAddition || invalidItems) return;
     setListError(null);
     if (!editing.name.trim()) return setSaveError("セット名は必須です");
     if (editing.items.length === 0) return setSaveError("1品以上追加してください");
@@ -117,7 +137,8 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
     setSaveError(null);
 
     const nextName = editing.name.trim();
-    const payload = { name: nextName, recipe: editing.items };
+    const recipe = editing.items.map(({ name, amount }) => ({ name, amount }));
+    const payload = { name: nextName, recipe };
 
     const { error } = editing.originalName === null
       ? await insertMenu(payload)
@@ -128,7 +149,7 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
 
     setMenus((prev) => {
       const filtered = prev.filter((m) => m.name !== editing.originalName && m.name !== payload.name);
-      return [...filtered, { name: payload.name, recipe: editing.items }].sort((a, b) =>
+      return [...filtered, payload].sort((a, b) =>
         a.name.localeCompare(b.name)
       );
     });
@@ -229,6 +250,7 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
           )}
           <div className="flex gap-2">
             <select
+              aria-label="セットに追加する食品"
               value={addFood}
               onChange={(e) => setAddFood(e.target.value)}
               className="flex-1 rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm outline-none focus:border-amber-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
@@ -241,8 +263,11 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
             <input
               type="number"
               inputMode="decimal"
-              min={1}
-              max={9999}
+              aria-label="セットに追加する分量 (g)"
+              aria-invalid={invalidAddition}
+              min={MENU_GRAMS.min}
+              max={MENU_GRAMS.max}
+              step="any"
               value={addAmount}
               onChange={(e) => setAddAmount(e.target.value)}
               className="w-20 rounded-lg border border-gray-200 bg-white px-2 py-2 text-right text-sm outline-none focus:border-amber-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
@@ -250,12 +275,17 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
             <span className="self-center text-xs text-gray-400 dark:text-slate-500">g</span>
             <button
               onClick={addItemToEditing}
-              disabled={!addFood}
+              aria-label="セットに食品を追加"
+              disabled={!addFood || invalidAddition || !!invalidItems}
               className="rounded-lg bg-amber-500 px-3 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40 dark:bg-amber-700 dark:hover:bg-amber-600"
             >
               <Plus size={14} />
             </button>
           </div>
+
+          {(invalidAddition || invalidItems) && (
+            <p role="alert" className="text-xs text-rose-500">{MENU_AMOUNT_ERROR}</p>
+          )}
 
           {/* レシピ一覧（カロリー降順で表示）*/}
           {editing.items.length > 0 && (
@@ -264,12 +294,21 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
                 const kcal = calcRecipeItemKcal(ri, foodMap);
                 // 削除は元の items 配列のインデックスで行う
                 const originalIdx = editing.items.findIndex((i) => i.name === ri.name);
+                const raw = editing.items[originalIdx]?.amountInput ?? String(ri.amount);
+                const invalid = parseMenuAmount(raw) === null;
                 return (
                   <li key={ri.name} className="flex items-center justify-between px-3 py-2 text-sm">
-                    <span className="text-gray-800 dark:text-slate-200">{ri.name}</span>
+                    <span className="min-w-0 break-words text-gray-800 dark:text-slate-200">{ri.name}</span>
                     <div className="flex items-center gap-3 text-xs text-gray-400 dark:text-slate-500">
-                      <span>{ri.amount}g</span>
-                      <span className="text-gray-600 font-medium dark:text-slate-300">{kcal} kcal</span>
+                      <label className="flex items-center gap-1">
+                        <input
+                          type="number" inputMode="decimal" step="any" min={MENU_GRAMS.min} max={MENU_GRAMS.max}
+                          aria-label={`${ri.name}の分量 (g)`} aria-invalid={invalid}
+                          value={raw} onChange={e => editAmount(originalIdx, e.target.value)}
+                          className="w-20 rounded-lg border px-1 py-2 text-right text-gray-800 dark:bg-slate-800 dark:text-slate-100"
+                        />g
+                      </label>
+                      <span className="text-gray-600 font-medium dark:text-slate-300">{invalid ? "—" : kcal} kcal</span>
                       <button
                         onClick={() => setConfirmRemoveItem({ idx: originalIdx, name: ri.name })}
                         className="text-gray-300 hover:text-rose-500 dark:text-slate-600 dark:hover:text-rose-400"
@@ -282,7 +321,7 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
                 );
                 })}
               <li className="px-3 py-2 text-right text-xs font-semibold text-gray-700 dark:text-slate-300">
-                計 {calcRecipeKcal(editing.items, foodMap)} kcal
+                計 {invalidItems ? "—" : calcRecipeKcal(editing.items, foodMap)} kcal
               </li>
             </ul>
           )}
@@ -295,7 +334,7 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
             )}
             <button
               onClick={handleSave}
-              disabled={isSaving || saveSuccess}
+              disabled={isSaving || saveSuccess || invalidAddition || !!invalidItems}
               className="flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 disabled:opacity-60 disabled:cursor-not-allowed dark:bg-blue-800 dark:hover:bg-blue-700"
             >
               <Save size={14} />
