@@ -53,9 +53,26 @@ npm run e2e:smoke
 
 ### Node.js version
 
-CI uses **Node 20 LTS** (`node-version: "20"` in `.github/workflows/ci.yml`).
-A `.nvmrc` is provided — run `nvm use` to switch automatically if you use nvm.
-`package.json` declares `engines: { "node": ">=20" }` as the minimum.
+Use Node.js 24.x for dependency updates and checks, matching `package.json` and CI.
+With nvm, run `nvm use 24` and check that `node --version` starts with `v24.`.
+
+### Test and lint dependencies
+
+Keep the Jest environments on the same release as Jest. ESLint stays on 9.x while
+the import, React and JSX accessibility plugins used by Next.js declare peer support through 9.x.
+
+| Override | Reason to keep it |
+|---|---|
+| `glob` 14.0.9 | Jest 30 requests 13.x and `test-exclude` requests 10.x. Both need a maintained version that supports their file matching APIs. |
+| `test-exclude` 7.0.2 → `minimatch` 11.0.30 | Coverage filtering also imports `minimatch` directly and requests 10.x. |
+| `parse5` 8.1.1 | Both jsdom and its types request 7.x. Verify the newer parser with Node.js 24 and the jsdom integration suite. |
+| `eslint-config-next` 16.5.3 → `eslint-plugin-react-hooks` 7.0.1 | 7.1.x reports three existing `set-state-in-effect` errors in MealLogger and MonthlyGoalPlanSection. Keep the rule enabled and revisit this exception when those components change. |
+| `postcss` 8.5.23 | Keep the build tools aligned with the version used by Next.js. |
+
+Recheck overrides when their parent packages change. Run `npm ci` followed by
+`npm ls --all`, `npm audit` and `npm audit --omit=dev`. Both audits should report
+zero findings. Run `npm test -- --runInBand --coverage --coverageReporters=text-summary`
+to verify both Jest projects and the existing coverage thresholds.
 
 ## E2E Tests (Playwright)
 
