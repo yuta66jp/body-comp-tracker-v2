@@ -102,6 +102,22 @@ BEGIN
     RAISE EXCEPTION 'next season was not created on the transition day';
   END IF;
 
+  IF (
+    SELECT COUNT(*) FROM settings
+    WHERE (key, value_str) IN (
+      ('current_season', '1900_Cut'),
+      ('current_phase', 'Cut'),
+      ('contest_date', '1900-09-30'),
+      ('monthly_plan_start_month', '1900-04'),
+      ('monthly_plan_overrides', '[]')
+    ) OR (key, value_num) IN (
+      ('goal_weight', 68),
+      ('monthly_plan_start_weight', 77)
+    )
+  ) <> 7 THEN
+    RAISE EXCEPTION 'settings mirror was not updated on season switch';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM daily_logs
     WHERE log_date = '1900-04-01'
@@ -222,11 +238,15 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'season end did not preserve the latest end weight';
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM settings
-    WHERE key = 'current_season'
-      AND value_str IS NOT NULL
-  ) THEN
+  IF (
+    SELECT COUNT(*) FROM settings
+    WHERE key IN (
+      'current_season', 'current_phase', 'contest_date', 'goal_weight',
+      'monthly_plan_start_month', 'monthly_plan_start_weight', 'monthly_plan_overrides'
+    )
+      AND value_str IS NULL
+      AND value_num IS NULL
+  ) <> 7 THEN
     RAISE EXCEPTION 'current settings were not cleared after season end';
   END IF;
 
