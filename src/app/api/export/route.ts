@@ -8,6 +8,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import { isValidDateParam } from "@/lib/utils/date";
 
 // ── バリデーション ────────────────────────────────────────────────────────────
@@ -103,24 +104,27 @@ export async function GET(req: NextRequest) {
   if (table === "daily_logs") {
     // CSV エクスポート専用に daily_logs と Google Health 日次メトリクスを日付でマージする。
     // front SSR 用 projection query (src/lib/queries/dailyLogs.ts) とは異なる経路。
-    let dailyLogsQuery = supabase
-      .from("daily_logs")
-      .select(DAILY_LOG_EXPORT_COLUMNS.join(","))
-      .order("log_date", { ascending: true });
-    if (start) dailyLogsQuery = dailyLogsQuery.gte("log_date", start);
-    if (end) dailyLogsQuery = dailyLogsQuery.lte("log_date", end);
-
-    let googleHealthQuery = supabase
-      .from("google_health_daily_metrics")
-      .select(GOOGLE_HEALTH_SELECT_COLUMNS.join(","))
-      .order("metric_date", { ascending: true });
-    if (start) googleHealthQuery = googleHealthQuery.gte("metric_date", start);
-    if (end) googleHealthQuery = googleHealthQuery.lte("metric_date", end);
-
     const [
       { data: dailyLogsData, error: dailyLogsError },
       { data: googleHealthData, error: googleHealthError },
-    ] = await Promise.all([dailyLogsQuery, googleHealthQuery]);
+    ] = await Promise.all([
+      fetchAllPages((from, to) => {
+        let query = supabase.from("daily_logs")
+          .select(DAILY_LOG_EXPORT_COLUMNS.join(","), { count: "exact" })
+          .order("log_date", { ascending: true });
+        if (start) query = query.gte("log_date", start);
+        if (end) query = query.lte("log_date", end);
+        return query.range(from, to);
+      }),
+      fetchAllPages((from, to) => {
+        let query = supabase.from("google_health_daily_metrics")
+          .select(GOOGLE_HEALTH_SELECT_COLUMNS.join(","), { count: "exact" })
+          .order("metric_date", { ascending: true });
+        if (start) query = query.gte("metric_date", start);
+        if (end) query = query.lte("metric_date", end);
+        return query.range(from, to);
+      }),
+    ]);
     if (dailyLogsError) return NextResponse.json({ error: dailyLogsError.message }, { status: 500 });
     if (googleHealthError) return NextResponse.json({ error: googleHealthError.message }, { status: 500 });
 

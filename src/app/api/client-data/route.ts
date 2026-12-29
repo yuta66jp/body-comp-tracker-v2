@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import { isValidDateParam } from "@/lib/utils/date";
 import { fetchRecipes } from "@/lib/queries/recipes";
 
@@ -95,11 +96,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Invalid date range" }, { status: 400 });
   }
 
-  const { data, error } = await supabase
-    .from("daily_logs")
-    .select("log_date")
-    .gte("log_date", start)
-    .lte("log_date", end);
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("daily_logs")
+      .select("log_date", { count: "exact" })
+      .gte("log_date", start)
+      .lte("log_date", end)
+      .order("log_date", { ascending: true })
+      .range(from, to)
+  );
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ data: data ?? [] });
 }

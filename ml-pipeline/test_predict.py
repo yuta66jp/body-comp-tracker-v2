@@ -96,15 +96,21 @@ class TestFetchDailyLogsTransform:
         class _Query:
             def __init__(self, d):
                 self._data = d
-            def select(self, *_):
+            def select(self, *_, count):
+                assert count == "exact"
                 return self
             def eq(self, column, value):
                 assert (column, value) == ("user_id", _OWNER_ID)
                 return self
             def order(self, *_):
                 return self
+            def range(self, start, end):
+                self._page = self._data[start:end + 1]
+                return self
             def execute(self):
-                return _Response(self._data)
+                result = _Response(self._page)
+                result.count = len(self._data)
+                return result
 
         class _Client:
             def __init__(self, d):
@@ -393,7 +399,7 @@ def test_predict_only_trains_on_owner_and_keeps_upsert_format(batch_client, monk
 
     monkeypatch.setattr(predict, "run_model", forecast)
     predict.main()
-    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,is_cheat_day,is_travel_day")
+    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,is_cheat_day,is_travel_day", count="exact")
     saved = batch_client.table("predictions").upsert.call_args
     assert saved.kwargs == {"on_conflict": "ds"}
     rows = saved.args[0]

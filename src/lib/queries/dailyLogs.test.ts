@@ -35,13 +35,11 @@ jest.mock("@/lib/supabase/server", () => ({
 
 type ChainResult = { data: unknown; error: unknown };
 
-/**
- * .from().select().order() チェーンの
- * 最終 await 値を設定する。order() が直接 await される（limit なし）クエリ用。
- */
+// 全件取得の range と、件数制限のない単発クエリの両方に対応する。
 function setupChain(result: ChainResult) {
-  const terminal = Promise.resolve(result);
-  mockOrder.mockReturnValue(terminal);
+  const terminal = Promise.resolve({ ...result, count: Array.isArray(result.data) ? result.data.length : 0 });
+  const range = () => terminal;
+  mockOrder.mockReturnValue(Object.assign(terminal, { range, order: () => ({ range }) }));
   mockSelect.mockReturnValue({ order: mockOrder });
   mockFrom.mockReturnValue({ select: mockSelect });
 }
@@ -73,9 +71,29 @@ describe("fetchDashboardDailyLogs", () => {
       "log_date, weight, calories, protein, fat, carbs, " +
       "is_cheat_day, is_refeed_day, is_eating_out, is_travel_day, " +
       "is_tanning_day, is_posing_day, " +
-      "had_bowel_movement, training_type, work_mode, updated_at, season_id"
+      "had_bowel_movement, training_type, work_mode, updated_at, season_id", { count: "exact" }
     );
     expect(mockOrder).toHaveBeenCalledWith("log_date", { ascending: true });
+  });
+
+  it.each([999, 1000, 1001, 2001])("%d件をAPIの上限が小さくても日付順にすべて取得する", async (count) => {
+    const rows = Array.from({ length: count }, (_, i) => ({ log_date: new Date(Date.UTC(2022, 0, i + 1)).toISOString().slice(0, 10) }));
+    const range = jest.fn(async (from: number, to: number) => ({
+      count, data: rows.slice(from, Math.min(from + 600, to + 1)), error: null,
+    }));
+    setupChain({ data: [], error: null });
+    mockOrder.mockReturnValue({ range });
+    expect(await fetchDashboardDailyLogs()).toEqual({ kind: "ok", data: rows });
+    expect(range).toHaveBeenCalledTimes(Math.ceil(count / 600));
+  });
+
+  it("途中で総件数が変わった場合は一部分を返さない", async () => {
+    setupChain({ data: [], error: null });
+    const range = jest.fn()
+      .mockResolvedValueOnce({ data: [{ log_date: "2026-01-01" }], count: 2, error: null })
+      .mockResolvedValueOnce({ data: [], count: 1, error: null });
+    mockOrder.mockReturnValue({ range });
+    expect((await fetchSeasonHistoryDailyLogs()).kind).toBe("error");
   });
 
   it("取得失敗を空の記録として扱わない", async () => {
@@ -205,7 +223,7 @@ describe("fetchSeasonHistoryDailyLogs", () => {
       kind: "ok",
       data: rows,
     });
-    expect(mockSelect).toHaveBeenCalledWith("log_date, weight, season_id");
+    expect(mockSelect).toHaveBeenCalledWith("log_date, weight, season_id", { count: "exact" });
   });
 
   it("DBエラーをQueryResult errorとして返す", async () => {
@@ -299,19 +317,14 @@ describe("fetchCareerLogsForDashboard", () => {
     const rows = [
       { log_date: "2025-01-01", season: "2025_Spring", target_date: "2025-06-01" },
     ];
-    // .from().select().order() チェーン
-    const orderFn = jest.fn().mockResolvedValue({ data: rows, error: null });
-    const selectFn = jest.fn().mockReturnValue({ order: orderFn });
-    mockFrom.mockReturnValue({ select: selectFn });
+    setupChain({ data: rows, error: null });
     const result = await fetchCareerLogsForDashboard();
     expect(result).toHaveLength(1);
     expect(result[0]!.season).toBe("2025_Spring");
   });
 
   it("異常系: DB エラーのとき空配列を返す", async () => {
-    const orderFn = jest.fn().mockResolvedValue({ data: null, error: { message: "err" } });
-    const selectFn = jest.fn().mockReturnValue({ order: orderFn });
-    mockFrom.mockReturnValue({ select: selectFn });
+    setupChain({ data: null, error: { message: "err" } });
     const result = await fetchCareerLogsForDashboard();
     expect(result).toEqual([]);
   });

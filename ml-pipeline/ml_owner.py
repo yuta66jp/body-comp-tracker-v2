@@ -58,14 +58,25 @@ def require_ml_owner(client, *, expected: str | None = None) -> str:
 def fetch_owner_daily_logs(client, owner_id: str, columns: str) -> list[dict]:
     """他の利用者や帰属不明の行を取得せず、必要な列だけを日付順に返す。"""
     try:
-        return (
-            client.table("daily_logs")
-            .select(columns)
-            .eq("user_id", owner_id)
-            .order("log_date")
-            .execute()
-            .data
-        )
+        rows = []
+        total = None
+        page_size = 1000
+        while total is None or len(rows) < total:
+            page = (
+                client.table("daily_logs")
+                .select(columns, count="exact")
+                .eq("user_id", owner_id)
+                .order("log_date")
+                .range(len(rows), len(rows) + page_size - 1)
+                .execute()
+            )
+            if page.count is None or (total is not None and total != page.count):
+                raise ValueError("daily_logs count changed")
+            total = page.count
+            if (not page.data and len(rows) < total) or len(rows) + len(page.data) > total:
+                raise ValueError("incomplete daily_logs")
+            rows.extend(page.data)
+        return rows
     except Exception:
         # 通信例外にはフィルター値が含まれ得るため本文を記録しない。
         logger.error("daily_logs を取得できないため処理を中止します。")

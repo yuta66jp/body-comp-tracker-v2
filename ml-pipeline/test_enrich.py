@@ -304,7 +304,7 @@ def test_enrich_only_saves_owner_rows(batch_client):
     import enrich
 
     enrich.main()
-    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,calories")
+    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,calories", count="exact")
     saved = batch_client.table("analytics_cache").upsert.call_args.args[0]
     assert set(saved) == {"metric_type", "payload", "updated_at"}
     assert saved["metric_type"] == "enriched_logs"
@@ -317,7 +317,7 @@ def test_fetch_error_does_not_log_query_or_overwrite_cache(batch_client, caplog)
     import logging
     import enrich
 
-    def failed_request(columns):
+    def failed_request(columns, **kwargs):
         url = "https://example.invalid/daily_logs?user_id=eq." + batch_client.owner
         logging.getLogger("httpx").info("GET %s", url)
         raise RuntimeError(url)
@@ -374,3 +374,28 @@ def test_no_writes_without_owner_input(batch_client, caplog, module, problem):
     batch_client.table("predictions").upsert.assert_not_called()
     for suffix in ("runs", "metrics", "predictions"):
         batch_client.table("forecast_backtest_" + suffix).insert.assert_not_called()
+
+
+@pytest.mark.parametrize("size", [999, 1000, 1001, 2001])
+def test_owner_daily_pages(batch_client, size):
+    from ml_owner import fetch_owner_daily_logs
+
+    dates = pd.date_range("2020-01-01", periods=size).strftime("%Y-%m-%d").tolist()
+    batch_client.rows[:] = [dict(user_id=batch_client.owner, log_date=d) for d in dates]
+    batch_client.rows.append(dict(user_id=batch_client.other, log_date="2030-01-01"))
+    rows = fetch_owner_daily_logs(batch_client, batch_client.owner, "log_date")
+    assert [r["log_date"] for r in rows] == dates
+
+
+def test_owner_daily_page_error_stops_batch(batch_client):
+    from ml_owner import fetch_owner_daily_logs
+    from unittest.mock import MagicMock
+
+    first = MagicMock()
+    page = first.eq.return_value.order.return_value.range.return_value.execute.return_value
+    page.data, page.count = [{"log_date": "2026-01-01"}], 2
+    select = batch_client.table("daily_logs").select
+    select.side_effect = [first, RuntimeError("offline")]
+    with pytest.raises(SystemExit):
+        fetch_owner_daily_logs(batch_client, batch_client.owner, "log_date")
+    assert select.call_count == 2

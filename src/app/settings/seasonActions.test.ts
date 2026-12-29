@@ -36,7 +36,7 @@ const mockFrom = jest.fn((table: string) => {
   return {
     select: () => ({
       eq: () => ({ maybeSingle: mockPlanStartLogMaybeSingle }),
-      gte: () => ({ lte: () => ({ order: mockLogOrder }) }),
+      gte: () => ({ lte: () => ({ order: () => ({ range: mockLogOrder }) }) }),
       lte: () => ({
         not: () => ({
           order: () => ({
@@ -71,6 +71,7 @@ describe("season lifecycle actions", () => {
       error: null,
     });
     mockLogOrder.mockResolvedValue({
+      count: 1,
       data: [{ log_date: "2026-04-01", weight: 74 }],
       error: null,
     });

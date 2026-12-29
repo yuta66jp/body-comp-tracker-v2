@@ -29,12 +29,17 @@ def batch_client(monkeypatch, caplog):
     ])
     tables = defaultdict(MagicMock)
 
-    def select(columns):
+    def select(columns, *, count):
+        assert count == "exact"
         query = MagicMock()
 
         def eq(key, value):
             filtered = [{k: r[k] for k in columns.split(",")} for r in rows if r[key] == value]
-            query.order.return_value.execute.return_value.data = filtered
+            def page(start, end):
+                result = SimpleNamespace(data=filtered[start:end + 1], count=len(filtered))
+                return SimpleNamespace(execute=lambda: result)
+
+            query.order.return_value.range.side_effect = page
             return query
 
         query.eq.side_effect = eq
