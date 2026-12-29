@@ -131,7 +131,8 @@ export function ImportSection() {
       }
       // 全バッチ完了後に 1 回だけ revalidate する
       if (totalSaved > 0) {
-        await revalidateAfterImport();
+        const refresh = await revalidateAfterImport();
+        if (!refresh.ok) setErrorMsg(refresh.message);
       }
       setImportCount({ saved: totalSaved, skipped: totalSkipped });
       setResult("success");
@@ -356,6 +357,11 @@ export function ImportSection() {
                   )}
                 </span>
               </div>
+              {errorMsg && (
+                <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">
+                  保存後の表示を更新できませんでした。{errorMsg}
+                </p>
+              )}
             </div>
           )}
           {result === "error" && (
