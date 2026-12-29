@@ -750,6 +750,45 @@ describe("Google Health daily metrics", () => {
   });
 });
 
+describe("睡眠の起床日と取得期間", () => {
+  const january = { startDate: "2026-01-02", endDate: "2026-01-05", endExclusiveDate: "2026-01-06" };
+  const endTime = "2026-01-01T22:00:00Z";
+  const civilEndTime = { date: { year: 2026, month: 1, day: 2 }, time: { hours: 7 } };
+
+  it.each([
+    ["現地日付のみ", { civilEndTime }, "2026-01-02"],
+    ["現地日付を優先", { civilEndTime, endUtcOffset: "0s" }, "2026-01-02"],
+    ["終了時の時差で翌日", { endUtcOffset: "32400s" }, "2026-01-02"],
+    ["実在しない現地日付は時差で補う", {
+      civilEndTime: { date: { year: 2026, month: 2, day: 30 } }, endUtcOffset: "32400s",
+    }, "2026-01-02"],
+    ["初日の午前0時", { endTime: "2026-01-02T00:00:00Z", endUtcOffset: "0s" }, "2026-01-02"],
+    ["負の時差で前日に戻る", { endTime: "2026-01-06T01:00:00Z", endUtcOffset: "-18000s" }, "2026-01-05"],
+    ["末日の最後の秒", { endTime: "2026-01-05T14:59:59Z", endUtcOffset: "32400s" }, "2026-01-05"],
+    ["初日の直前", { endTime: "2026-01-01T14:59:59Z", endUtcOffset: "32400s" }, null],
+    ["末日の翌日午前0時", { endTime: "2026-01-05T15:00:00Z", endUtcOffset: "32400s" }, null],
+  ] as const)("%s", (_, fields, expectedDate) => {
+    const interval = { endTime, ...fields };
+    const startTime = new Date(Date.parse(interval.endTime) - 460 * 60_000).toISOString();
+    const result = normalizeGoogleHealthDailyMetrics({
+      range: january,
+      sourceResults: [okResult("sleep", [{ sleep: {
+        interval: { startTime, startUtcOffset: "32400s", ...interval },
+        summary: { minutesAsleep: "460" },
+      } }])],
+    });
+    expect(result.map(row => row.date)).toEqual(["2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05"]);
+    const recorded = result.filter(row => row.sleepMinutes !== null);
+    if (expectedDate === null) {
+      expect(recorded).toEqual([]);
+    } else {
+      expect(recorded).toMatchObject([{
+        date: expectedDate, sleepMinutes: 460, sleepBedAt: startTime, sleepWakeAt: new Date(interval.endTime).toISOString(),
+      }]);
+    }
+  });
+});
+
 describe("Google Health ページ上限", () => {
   const point = { civilStartTime: { date: { year: 2026, month: 6, day: 2 } }, steps: { count: "100" } };
 

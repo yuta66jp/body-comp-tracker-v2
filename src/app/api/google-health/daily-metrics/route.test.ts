@@ -515,6 +515,28 @@ describe("POST /api/google-health/daily-metrics", () => {
     expect(mockRevalidate).not.toHaveBeenCalled();
   });
 
+  it.each([undefined, "invalid"])("睡眠の現地終了日がなく時差が %s なら空日や途中の結果を保存しない", async (endUtcOffset) => {
+    mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
+    mockResolveStoredAccessToken.mockResolvedValue({ ok: true, accessToken: "test" });
+    const actual = jest.requireActual<typeof import("@/lib/googleHealth/dailyMetrics")>("@/lib/googleHealth/dailyMetrics");
+    const fetchImpl = async (input: string) => Response.json({
+      dataPoints: input.includes("/sleep/") ? [
+        { sleep: { interval: { endTime: "2026-01-03T06:00:00Z", endUtcOffset: "0s" }, summary: { minutesAsleep: "60" } } },
+        { sleep: { interval: { endTime: "2026-01-01T22:00:00Z", endUtcOffset }, summary: { minutesAsleep: "460" } } },
+      ] : [],
+    });
+    mockFetchGoogleHealthDailyMetrics.mockImplementationOnce(args =>
+      actual.fetchGoogleHealthDailyMetrics({ ...args, fetchImpl }));
+    const response = await POST(makeRequest({ start: "2026-01-02", end: "2026-01-05" }));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({
+      code: "google_health_required_sources_api_error", results: [{ key: "sleep", status: 502 }],
+    });
+    expect(mockSaveGoogleHealthWeightMetrics).not.toHaveBeenCalled();
+    expect(mockSaveGoogleHealthDailyMetrics).not.toHaveBeenCalled();
+    expect(mockMarkConnectionSynced).not.toHaveBeenCalled();
+  });
+
   it.each([503, 401, 0])("必須データの失敗 %i を保存せず再試行と再認可を区別する", async (status) => {
     mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
     mockResolveStoredAccessToken.mockResolvedValue({ ok: true, accessToken: "stored-google-token" });
