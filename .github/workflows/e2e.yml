@@ -1,7 +1,6 @@
 name: E2E Smoke Tests
 
-# 主要ページ表示の読み取り専用 smoke tests を chromium で実行する。
-# E2E_AUTH_EMAIL / E2E_AUTH_PASSWORD secrets がある場合は認証済み主要画面も必須実行する。
+# ジョブごとにローカルの Auth・API・DB を起動する。リポジトリの Secrets は使用しない。
 on:
   pull_request:
     branches: [main]
@@ -15,8 +14,11 @@ permissions:
 jobs:
   e2e-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
@@ -30,28 +32,10 @@ jobs:
       - name: Verify system Chrome
         run: google-chrome --version
 
-      - name: Build
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          ALLOWED_AUTH_EMAIL: ${{ secrets.E2E_AUTH_EMAIL }}
-        run: npm run build
-
-      - name: Run smoke tests
-        env:
-          CI: true
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          ALLOWED_AUTH_EMAIL: ${{ secrets.E2E_AUTH_EMAIL }}
-          E2E_REQUIRE_AUTH: ${{ (secrets.E2E_AUTH_EMAIL != '' && secrets.E2E_AUTH_PASSWORD != '') && 'true' || 'false' }}
-          E2E_AUTH_EMAIL: ${{ secrets.E2E_AUTH_EMAIL }}
-          E2E_AUTH_PASSWORD: ${{ secrets.E2E_AUTH_PASSWORD }}
-        run: npm run e2e:smoke
-
-      - name: Upload Playwright report on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7
+          version: "2.75.0"
+
+      - name: Build and run isolated smoke tests
+        run: node e2e/run-smoke.mjs
