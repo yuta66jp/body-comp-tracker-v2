@@ -1,3 +1,4 @@
+import { comparisonBlockReason, formatRunTime } from "@/lib/utils/backtestComparison";
 import { BacktestResults } from "@/components/charts/BacktestResults";
 import { BacktestComparison } from "@/components/charts/BacktestComparison";
 import { BacktestPolicyComparison } from "@/components/charts/BacktestPolicyComparison";
@@ -137,6 +138,9 @@ export default async function ForecastAccuracyPage() {
       <div className="space-y-6">
         {/* ── 単日 vs 7日平均 比較 ── */}
         <BacktestComparison
+          dailyTime={dailyRun && formatRunTime(dailyRun.created_at)}
+          sma7Time={sma7Run && formatRunTime(sma7Run.created_at)}
+          comparisonReason={comparisonBlockReason(dailyRun, sma7Run)}
           dailyMetrics={dailyMetrics}
           sma7Metrics={sma7Metrics}
           prevDailyMetrics={prevDailyMetrics}
@@ -184,7 +188,7 @@ export default async function ForecastAccuracyPage() {
             <h2 className="mb-3 text-sm font-bold text-slate-600 dark:text-slate-300">
               単日体重ベース評価
               <span className="ml-2 text-xs font-normal text-slate-400 dark:text-slate-500">
-                ({dailyRun.created_at.slice(0, 10)} 実行)
+                ({formatRunTime(dailyRun.created_at)} 実行)
               </span>
             </h2>
             <BacktestResults run={dailyRun} metrics={dailyMetrics} horizons={horizons} />
@@ -205,7 +209,7 @@ export default async function ForecastAccuracyPage() {
             <h2 className="mb-3 text-sm font-bold text-slate-600 dark:text-slate-300">
               7日平均体重ベース評価
               <span className="ml-2 text-xs font-normal text-slate-400 dark:text-slate-500">
-                ({sma7Run.created_at.slice(0, 10)} 実行)
+                ({formatRunTime(sma7Run.created_at)} 実行)
               </span>
               <span className="ml-2 rounded-full bg-emerald-100 dark:bg-emerald-900/30 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                 ノイズ除去済み
