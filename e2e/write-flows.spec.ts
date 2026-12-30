@@ -8,7 +8,7 @@ test.describe.configure({ retries: 0 });
 const TEST_LOG_DATE = "2099-12-31";
 
 async function openLog(page: Page) {
-  await page.getByRole("button", { name: "体重・体調" }).click();
+  await page.getByRole("button", { name: /体重・体調|今日の体重を記録/ }).click();
   const dialog = page.getByRole("dialog", { name: "食事・体重ログ入力" });
   await dialog.getByLabel("日付", { exact: true }).fill(TEST_LOG_DATE);
   return dialog;
@@ -101,8 +101,9 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const card = page.getByRole("region", { name: "今日の食事" });
-  await expect(card.getByRole("button", { name: "食事を記録" })).toBeVisible();
-  await card.getByRole("link", { name: "設定で目標マクロを入力" }).click();
+  const start = page.getByRole("region", { name: "今日の記録" });
+  await expect(start.getByRole("button", { name: "今日の体重を記録" })).toBeVisible();
+  await start.getByRole("link", { name: "設定で目標マクロを入力" }).click();
   await expect(page.getByRole("button", { name: "目標マクロを閉じる" })).toBeVisible();
   await capture("settings");
   const goals = { target_calories_kcal: 2200, target_protein_g: 152, target_fat_g: 60, target_carbs_g: 263 };
