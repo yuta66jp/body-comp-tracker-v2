@@ -3,7 +3,6 @@
 import { useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { CalendarLauncher } from "./DashboardControls";
 import { RecentLogsTable } from "./RecentLogsTable";
-import { RecentLogsCards } from "./RecentLogsCards";
 import { MonthlyCalendar } from "./MonthlyCalendar";
 import { MonthlyGoalTable } from "./MonthlyGoalTable";
 import { MonthlyBehaviorSummary } from "./MonthlyBehaviorSummary";
@@ -99,13 +98,8 @@ export function LogsAndSummaryTabs({ logs, today, failed, healthFailed, googleHe
       <div className="p-4 sm:p-5">
         {tab === "logs" && (
           <div role="tabpanel" id="panel-logs" aria-labelledby="tab-logs">
-            {/* モバイル: カードリスト。sm+ ではテーブル表示に切り替え */}
-            <div className="sm:hidden">
-              <RecentLogsCards logs={logs} today={today} googleHealthMetrics={googleHealthMetrics} seasonMap={seasonMap} />
-            </div>
-            <div className="hidden sm:block">
-              <RecentLogsTable logs={logs} today={today} googleHealthMetrics={googleHealthMetrics} embedded seasonMap={seasonMap} />
-            </div>
+            <RecentLogsTable logs={logs} today={today} googleHealthMetrics={googleHealthMetrics}
+              healthFailed={healthFailed} seasonMap={seasonMap} />
           </div>
         )}
         {tab === "calendar" && (

@@ -14,7 +14,8 @@ import type { DashboardDailyLog } from "@/lib/supabase/types";
 import type { GoogleHealthDailyMetricForDisplay } from "@/lib/googleHealth/displayMetrics";
 import { metricMinutesToHours } from "@/lib/googleHealth/displayMetrics";
 import { DAY_TAGS, DAY_TAG_LABELS, DAY_TAG_BADGE_COLORS } from "./dayTags";
-import { isRecordedCalories } from "./nutritionRecord";
+import { toJstDateStr } from "./date";
+import { getNutritionState, isRecordedCalories, nutritionUsage } from "./nutritionRecord";
 import { formatConditionSummary, isValidTrainingType, isValidWorkMode, TRAINING_TYPE_LABELS, WORK_MODE_LABELS } from "./trainingType";
 
 // ── 型定義 ──────────────────────────────────────────────────────────────────
@@ -151,6 +152,7 @@ export function getMobileTrainingLabel(
 export function buildCalendarDayMap(
   logs: DashboardDailyLog[],
   googleHealthMetrics: GoogleHealthDailyMetricForDisplay[] = [],
+  today = toJstDateStr(),
 ): Map<string, CalendarDayData> {
   const sorted = [...logs].sort((a, b) => a.log_date.localeCompare(b.log_date));
 
@@ -178,7 +180,8 @@ export function buildCalendarDayMap(
     let calDelta: number | null = null;
     if (isRecordedCalories(log.calories)) {
       const idx = withCals.findIndex((d) => d.log_date === log.log_date);
-      if (idx > 0) {
+      if (idx > 0 && nutritionUsage(getNutritionState(log, today)).weekly &&
+          nutritionUsage(getNutritionState(withCals[idx - 1]!, today)).weekly) {
         calDelta = Math.round(log.calories - withCals[idx - 1]!.calories!);
       }
     }

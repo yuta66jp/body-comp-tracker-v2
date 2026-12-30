@@ -505,8 +505,8 @@ export function MonthlyCalendar({ logs, googleHealthMetrics = [], today: todayKe
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   const dayMap = useMemo(
-    () => buildCalendarDayMap(logs, googleHealthMetrics),
-    [logs, googleHealthMetrics],
+    () => buildCalendarDayMap(logs, googleHealthMetrics, todayKey),
+    [logs, googleHealthMetrics, todayKey],
   );
 
   const handleSelectDay = useCallback((key: string) => {

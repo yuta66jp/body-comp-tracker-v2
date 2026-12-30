@@ -1,133 +1,37 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Minus } from "lucide-react";
+import { useState } from "react";
+import { buildRecentLogArrays } from "@/lib/utils/recentLogsUtils";
 import type { DashboardDailyLog } from "@/lib/supabase/types";
-import { DAY_TAGS, DAY_TAG_LABELS, DAY_TAG_BADGE_COLORS } from "@/lib/utils/dayTags";
-import { formatConditionSummary } from "@/lib/utils/trainingType";
-import { computeWeightDelta, buildRecentLogArrays } from "@/lib/utils/recentLogsUtils";
-import { RecentMeal } from "./RecentMeal";
-import {
-  buildGoogleHealthDailyMetricMap,
-  formatGoogleHealthDailyMetricLine,
-  type GoogleHealthDailyMetricForDisplay,
-} from "@/lib/googleHealth/displayMetrics";
+import type { GoogleHealthDailyMetricForDisplay } from "@/lib/googleHealth/displayMetrics";
+import { RecentLogsCards } from "./RecentLogsCards";
 
 interface RecentLogsTableProps {
   logs: DashboardDailyLog[];
   today: string;
   googleHealthMetrics?: GoogleHealthDailyMetricForDisplay[];
-  embedded?: boolean;
-  seasonMap?: Map<string, string>;   // log_date → season name
+  healthFailed?: boolean;
+  seasonMap?: Map<string, string>;
 }
 
-export function RecentLogsTable({ logs, today, googleHealthMetrics = [], embedded = false, seasonMap }: RecentLogsTableProps) {
+export function RecentLogsTable({ logs, ...props }: RecentLogsTableProps) {
+  const [expanded, setExpanded] = useState(false);
   const { sorted, ascending } = buildRecentLogArrays(logs);
-  const googleHealthMetricByDate = buildGoogleHealthDailyMetricMap(googleHealthMetrics);
-
-  const table = (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-slate-50 text-left dark:border-slate-700">
-            <th className="pb-2 pr-4 text-xs font-semibold uppercase tracking-wide text-slate-400">日付</th>
-            <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">体重</th>
-            <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">変化</th>
-            <th className="pb-2 pl-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">カロリー</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-50 dark:divide-slate-700/60">
-          {sorted.map((log) => {
-            const delta = computeWeightDelta(ascending, log);
-            const DeltaIcon = delta === null ? null : delta > 0 ? ArrowUp : delta < 0 ? ArrowDown : Minus;
-            const conditionSummary = formatConditionSummary({
-              had_bowel_movement: log.had_bowel_movement as boolean | null,
-              training_type: log.training_type,
-              work_mode: log.work_mode,
-            });
-
-            return (
-              <tr key={log.log_date} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800">
-                <td className="py-2 pr-4">
-                  <div className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300">{log.log_date}</div>
-                  <div className="mt-0.5 flex flex-wrap gap-1">
-                    {(() => {
-                      const season = seasonMap?.get(log.log_date);
-                      return season ? (
-                        <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-blue-500 dark:bg-blue-900/30 dark:text-blue-400">
-                          {season}
-                        </span>
-                      ) : null;
-                    })()}
-                    {DAY_TAGS.filter((tag) => log[tag]).map((tag) => (
-                      <span
-                        key={tag}
-                        className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none ${DAY_TAG_BADGE_COLORS[tag]}`}
-                      >
-                        {DAY_TAG_LABELS[tag]}
-                      </span>
-                    ))}
-                  </div>
-                  {(() => {
-                    const firstLine = [
-                      conditionSummary,
-                    ]
-                      .filter(Boolean)
-                      .join(" / ");
-                    const googleHealthLine = formatGoogleHealthDailyMetricLine(
-                      googleHealthMetricByDate.get(log.log_date),
-                    );
-                    if (!firstLine && googleHealthLine === "データなし") return null;
-                    return (
-                      <div className="mt-1 space-y-0.5 text-xs leading-snug text-slate-500 dark:text-slate-400">
-                        {firstLine && (
-                          <div className="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-1">
-                            <span>日次ログ:</span>
-                            <span>{firstLine}</span>
-                          </div>
-                        )}
-                        <div className="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-1">
-                          <span>Google Health:</span>
-                          <span>{googleHealthLine}</span>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </td>
-                <td className="py-2 pr-4 text-right font-semibold text-slate-800 dark:text-slate-200">
-                  {log.weight?.toFixed(1)}
-                  <span className="ml-0.5 text-xs font-normal text-slate-400 dark:text-slate-500">kg</span>
-                </td>
-                <td className="py-2 pr-4 text-right">
-                  {delta !== null && DeltaIcon ? (
-                    <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${
-                      delta > 0 ? "text-rose-500" : delta < 0 ? "text-blue-500" : "text-slate-300"
-                    }`}>
-                      <DeltaIcon size={12} />
-                      {Math.abs(delta).toFixed(1)}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-slate-300">—</span>
-                  )}
-                </td>
-                <td className="py-2 pl-2 text-right text-xs">
-                  <RecentMeal log={log} ascending={ascending} today={today} />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-
-  if (embedded) return table;
+  if (!sorted.length) return <p className="py-5 text-center text-sm text-slate-600 dark:text-slate-300">体重の記録はありません</p>;
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white shadow-sm">
-      <div className="border-b border-slate-100 px-5 py-4">
-        <h2 className="text-sm font-semibold text-slate-700">直近ログ</h2>
+    <>
+      <div aria-hidden className="hidden grid-cols-[1fr_1fr_1fr_1fr_1rem] gap-3 pb-1 text-xs text-slate-500 sm:grid dark:text-slate-400">
+        <span>日付</span><span>体重</span><span>食事合計</span><span>食事の状態</span>
       </div>
-      <div className="p-5">{table}</div>
-    </div>
+      <RecentLogsCards {...props} rows={expanded ? sorted : sorted.slice(0, 3)} ascending={ascending} />
+      {sorted.length > 3 && (
+        <button type="button" aria-expanded={expanded} aria-controls="recent-logs"
+          className="mt-1 min-h-11 w-full rounded-xl text-sm font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 dark:hover:bg-slate-800"
+          onClick={() => setExpanded(value => !value)}>
+          {expanded ? "3件に戻す" : `全${sorted.length}件を表示`}
+        </button>
+      )}
+    </>
   );
 }
