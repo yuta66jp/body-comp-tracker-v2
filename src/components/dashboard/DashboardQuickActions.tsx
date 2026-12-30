@@ -42,7 +42,7 @@ export function DashboardQuickActions({ googleHealthStatus, legacyNutrition, goa
     <div className={`grid min-w-0 grid-cols-1 gap-2.5 sm:gap-4 ${weightCard ? "lg:grid-cols-2 lg:[reading-flow:grid-rows]" : ""}`}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 lg:justify-start lg:gap-x-4">
         {date && (
-          <button type="button" onClick={event => calendar?.current?.openFrom(event.currentTarget)}
+          <button id="home-calendar" type="button" onClick={event => calendar?.current?.openFrom(event.currentTarget)}
             className="inline-flex min-h-11 items-center gap-1 rounded-lg text-base font-bold text-slate-800 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-500 min-[375px]:text-lg sm:text-xl dark:text-slate-100">
             <time dateTime={date}>
               {new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "long", day: "numeric", weekday: "short" })

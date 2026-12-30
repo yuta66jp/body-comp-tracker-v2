@@ -17,7 +17,8 @@ import type { MealGoals } from "@/lib/utils/mealBalance";
  * - z-50 で MobileBottomNav (z-30) より上に重なる
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { LogEditorLauncher } from "./DashboardControls";
+import { useState, useEffect, useCallback, useRef, useContext, useImperativeHandle } from "react";
 import { PenLine, X, ChevronRight } from "lucide-react";
 import { TodayMealCard, type TodayMeal } from "./TodayMealCard";
 import { toJstDateStr } from "@/lib/utils/date";
@@ -32,6 +33,8 @@ interface SheetProps {
 }
 
 export function MobileMealLoggerSheet({ legacyNutrition, goals, todayMeal, onStale }: SheetProps = {}) {
+  const editor = useContext(LogEditorLauncher);
+  const [initialDate, setInitialDate] = useState<string>();
   const [foodEntry, setFoodEntry] = useState(false);
   const [open, setOpen] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -41,11 +44,22 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals, todayMeal, onSta
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
+  const openDate = useCallback((date: string, trigger: HTMLButtonElement, food = false) => {
+    if (open) return;
+    triggerRef.current = trigger;
+    setInitialDate(date);
+    setFoodEntry(food);
+    setOpen(true);
+  }, [open]);
+
+  useImperativeHandle(editor, () => ({ openDate }), [openDate]);
+
   const closeSheet = useCallback(() => {
     lastFormFocus.current = null;
     setConfirmClose(false);
     setOpen(false);
-    triggerRef.current?.focus();
+    if (triggerRef.current?.isConnected) triggerRef.current.focus();
+    else document.getElementById("home-calendar")?.focus();
   }, []);
 
   const requestClose = useCallback(() => {
@@ -154,15 +168,13 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals, todayMeal, onSta
             onStale?.();
             return;
           }
-          triggerRef.current = event.currentTarget;
-          setFoodEntry(food);
-          setOpen(true);
+          openDate(todayMeal.date, event.currentTarget, food);
         }} />
       ) : (
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={event => openDate(toJstDateStr(), event.currentTarget)}
           className="flex w-full items-center gap-2.5 rounded-xl border border-slate-100 bg-white px-3.5 py-2.5 shadow-sm transition-all hover:bg-slate-50 hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:shadow-none dark:hover:bg-slate-800/60 lg:max-w-xs"
         >
           <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-900/30">
@@ -232,7 +244,7 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals, todayMeal, onSta
               if (event.currentTarget.contains(event.target)) lastFormFocus.current = event.target;
             }}
           >
-            <MealLogger initialDate={todayMeal?.date} foodEntry={foodEntry} goals={goals} legacyNutrition={legacyNutrition} ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
+            <MealLogger initialDate={initialDate} foodEntry={foodEntry} goals={goals} legacyNutrition={legacyNutrition} ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
           </div>
         </div>
       )}

@@ -9,8 +9,9 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("@/components/meal/MealLogger", () => ({
-  MealLogger: ({ onSaveSuccess }: { onSaveSuccess: () => void }) => (
+  MealLogger: ({ onSaveSuccess, initialDate }: { onSaveSuccess: () => void; initialDate?: string }) => (
     <div>
+      <span>入力日 {initialDate}</span>
       <button type="button" onClick={onSaveSuccess}>
         保存する
       </button>
@@ -79,11 +80,27 @@ describe("今日の食事", () => {
     expect(day).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "2026年12月30日" }));
     expect(screen.getByText(/この日の体重・食事の記録はありません/)).toBeVisible();
+    const add = screen.getByRole("button", { name: "この日に記録" });
+    fireEvent.click(add);
+    expect(screen.getByText("入力日 2026-12-30")).toBeVisible();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(add).toHaveFocus();
     fireEvent.keyDown(screen.getByRole("button", { name: "2026年12月31日" }), { key: "ArrowRight" });
     const future = screen.getByRole("button", { name: "2027年1月1日" });
     expect(future).toHaveFocus();
     fireEvent.click(future);
     expect(screen.getByText("420 kcal ・ 予定")).toBeVisible();
+    const edit = screen.getByRole("button", { name: "この日を編集" });
+    fireEvent.click(edit);
+    expect(screen.getByText("入力日 2027-01-01")).toBeVisible();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    expect(edit).toHaveFocus();
+    expect(future).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "食事を追記" }));
+    expect(screen.getByText("入力日 2026-12-29")).toBeVisible();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("1,780")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "前月" }));
     expect(screen.queryByText("420 kcal ・ 予定")).toBeNull();
