@@ -23,7 +23,7 @@
  * | 関数 | 取得列 | 用途 | 戻り値型 |
  * |---|---|---|---|
  * | fetchDashboardDailyLogs()   | 17列（season_id含む）       | Dashboard 専用 (#165, #765)          | QueryResult |
- * | fetchMacroDailyLogs(days)   | 6列・DESC LIMIT days         | Macro 専用 (#166)                    | QueryResult |
+ * | fetchMacroDailyLogs(days, today) | 6列・当日以前・DESC LIMIT days         | Macro 専用 (#166)                    | QueryResult |
  * | fetchTdeeDailyLogs(limit)   | 3列・DESC LIMIT limit        | TDEE raw fallback 専用 (#166)        | QueryResult |
  * | fetchLatestUpdatedAt()      | updated_at 1行               | TDEE stale 判定用                    | 0件は null、失敗は undefined |
  * | fetchSeasonHistoryDailyLogs() | log_date, weight, season_id | History ページのシーズン所属判定     | QueryResult |
@@ -32,7 +32,7 @@
  * 詳細: docs/daily-logs-read-inventory.md
  */
 import { createClient } from "@/lib/supabase/server";
-import { daysBetween } from "@/lib/utils/date";
+import { daysBetween, toJstDateStr } from "@/lib/utils/date";
 import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import type { DailyLog, DashboardDailyLog, MacroDailyLog, TdeeDailyLog, CareerLog, Prediction } from "@/lib/supabase/types";
 import type { DataQualityLog } from "@/lib/utils/calcDataQuality";
@@ -105,7 +105,7 @@ export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDa
 }
 
 /**
- * Macro ページ専用: 直近 days 日分の daily_logs を 6 列で取得する。
+ * Macro ページ専用: 日本時間の基準日以前の daily_logs を最大 days 件、6 列で取得する。
  *
  * 取得列: log_date, weight, calories, protein, fat, carbs
  * 並び順: 日付降順で LIMIT {days} 取得後、昇順に並び直して返す。
@@ -116,11 +116,12 @@ export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDa
  *   kind: "ok"    — 取得成功。data が空配列 = ログ未入力（正常な空状態）。
  *   kind: "error" — DB フェッチ失敗。呼び出し側で error banner を表示すること。
  */
-export async function fetchMacroDailyLogs(days = 60): Promise<QueryResult<MacroDailyLog[]>> {
+export async function fetchMacroDailyLogs(days = 60, today = toJstDateStr()): Promise<QueryResult<MacroDailyLog[]>> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("daily_logs")
     .select("log_date, weight, calories, protein, fat, carbs")
+    .lte("log_date", today)
     .order("log_date", { ascending: false })
     .limit(days);
   if (error) {

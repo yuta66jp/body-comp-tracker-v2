@@ -78,7 +78,7 @@ Dashboard は 18列中 16列を使用しており全列に近い。ただし:
 | 関数名 | 取得テーブル | SELECT 列 | 絞り込み | sort | 戻り値型 | fallback 方針 |
 |---|---|---|---|---|---|---|
 | `fetchDashboardDailyLogs()` | `daily_logs` | 17列（season_id 含む） | なし | log_date ASC・全期間 | `QueryResult<DashboardDailyLog[]>` | error banner 表示、空配列フォールバック |
-| `fetchMacroDailyLogs(days)` | `daily_logs` | 6列（log_date/weight/calories/protein/fat/carbs） | なし | log_date DESC LIMIT days | `QueryResult<MacroDailyLog[]>` | error banner 表示・早期 return |
+| `fetchMacroDailyLogs(days, today)` | `daily_logs` | 6列（log_date/weight/calories/protein/fat/carbs） | `log_date <= today`（JST） | log_date DESC LIMIT days | `QueryResult<MacroDailyLog[]>` | error banner 表示・早期 return |
 | `fetchTdeeDailyLogs(limit=180)` | `daily_logs` | 3列（log_date/weight/calories） | なし | log_date DESC LIMIT 180 | `QueryResult<TdeeDailyLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchLatestUpdatedAt()` | `daily_logs` | updated_at | なし | updated_at DESC LIMIT 1 | `string \| null \| undefined` | 0件は null、取得失敗は undefined（鮮度不明） |
 | `fetchSeasonHistoryDailyLogs()` | `daily_logs` | log_date, weight, season_id | なし | log_date ASC | `QueryResult<SeasonHistoryDailyLog[]>` | error banner + career_logs fallback |
@@ -184,7 +184,9 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 
 ### 2-2. Macro (`src/app/macro/page.tsx`)
 
-**使用クエリ:** `fetchMacroDailyLogs(60)` (6列・DESC LIMIT 60 — #166 実装済み)
+**使用クエリ:** `fetchMacroDailyLogs(60, today)`（6列）
+
+ページで日本時間の基準日を一度決め、DBで `log_date <= today` を指定してから日付降順で最大60件を取得する。未来の予定を実績に含めず、当日以前の記録を昇順で週次集計・グラフ・日次表に渡す。
 
 **実際に参照する列:**
 
@@ -204,7 +206,7 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 
 **sort:** log_date ASC
 
-**error fallback:** QueryResult → ページ全体を error 表示（Macro は主データのため strong requirement）
+**取得失敗時**はエラーを表示する。正常に取得できた実績が0件の場合だけ未記録の案内を表示する。
 
 > **UI 表示期間固定要件（#164 確定）**
 > Macro の PFC スタック・日次テーブルは **直近 60 日表示** を維持する。

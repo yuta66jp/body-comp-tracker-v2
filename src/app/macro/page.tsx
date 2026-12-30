@@ -12,19 +12,21 @@ import {
   calcPfcKcalRatio,
 } from "@/lib/utils/calcMacro";
 import type { MacroTargets } from "@/lib/utils/calcMacro";
+import { toJstDateStr } from "@/lib/utils/date";
 import { fetchMacroDailyLogs } from "@/lib/queries/dailyLogs";
 import { fetchMacroTargets, fetchSettings } from "@/lib/queries/settings";
 
 export const revalidate = 3600;
 
 export default async function MacroPage() {
+  const today = toJstDateStr();
   const [logsResult, targetsResult, settingsResult] = await Promise.all([
-    fetchMacroDailyLogs(60),
+    fetchMacroDailyLogs(60, today),
     fetchMacroTargets(),
     fetchSettings(),
   ]);
 
-  // QueryResult を展開。エラー時はフォールバック値で graceful degradation を維持する。
+  // 集計・グラフ・表のすべてに、当日までの同じ実績を渡す。
   const logs = logsResult.kind === "ok" ? logsResult.data : [];
 
   const { calTarget, ...targets }: MacroTargets & { calTarget: number | null } = targetsResult;
@@ -37,16 +39,13 @@ export default async function MacroPage() {
   return (
     <PageShell title="栄養分析">
 
-      {/* error banner — graceful degradation: ページ全体はブロックしない */}
-      {logsResult.kind === "error" && (
+      {logsResult.kind === "error" ? (
         <StatusNotice status="error" className="mb-5">
           ログデータの取得中にエラーが発生しました。ページを再読み込みしてください。
         </StatusNotice>
-      )}
-
-      {logs.length === 0 ? (
+      ) : logs.length === 0 ? (
         <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-700">
-          栄養データが記録されるとグラフが表示されます。
+          今日までの実績はまだありません。食事を記録するとグラフが表示されます。
         </div>
       ) : (
         <div className="space-y-6">
