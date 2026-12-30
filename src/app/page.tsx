@@ -269,6 +269,11 @@ export default async function DashboardPage() {
   const weeklyQualityReport = phase === "Bulk"
     ? calcDataQuality(weeklyLogs, today, { startDate: monthlyPlanStartDate ?? undefined })
     : qualityReport;
+  // どちらも今日を終端とする。開始直後や、前日がシーズン外の体重急変は評価範囲が異なる。
+  const separateSeasonQuality = phase === "Bulk" && (
+    weeklyQualityReport.period7.totalDays !== qualityReport.period7.totalDays ||
+    weeklyQualityReport.period7.anomalies.length !== qualityReport.period7.anomalies.length
+  );
   const bulkPlanPace =
     phase === "Bulk" &&
     activeSeason &&
@@ -391,7 +396,12 @@ export default async function DashboardPage() {
                   currentMonthMinWeight={currentMonthMinWeight}
                   bulkPlanPace={bulkPlanPace}
                 />}
-                <WeeklyReviewCard data={weeklyReview} phase={phase} enrichedAvailability={enrichedAvailability} />
+                <WeeklyReviewCard
+                  data={weeklyReview}
+                  phase={phase}
+                  enrichedAvailability={enrichedAvailability}
+                  qualityMode={separateSeasonQuality ? "season" : "shared"}
+                />
               </WeeklySummary>
               <DataQualityBadge report={qualityReport} />
               {predictions.length > 0 ? (

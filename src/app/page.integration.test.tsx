@@ -301,13 +301,33 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
     expect(screen.queryByText(/が未入力/)).not.toBeInTheDocument();
   });
 
-  it("Cutは開始前も含めた直近7日の欠損・スコアと従来の表示を維持する", async () => {
+  it("入力中は低カロリー判定から除外し、確定した異常値と重複の日付を区別する", async () => {
+    jest.mocked(fetchSeasons).mockResolvedValue({ kind: "ok", data: [] });
+    const logs = makeLogs();
+    const today = logs.at(-1)!;
+    const draft = { ...today, calories: 420, nutrition_status: "draft" as const };
+    jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data: [
+      ...logs.slice(0, -2), { ...logs.at(-2)!, calories: 380, nutrition_status: "confirmed", weight: 75 }, draft, draft,
+    ] });
+    render(await DashboardPage());
+    fireEvent.click(screen.getByText("食事入力中 1日"));
+    expect(screen.getByText(/入力中の食事は減点せず/)).toHaveTextContent("2026-08-30（420 kcal）");
+    expect(screen.getByText(/摂取カロリーが低め/)).toHaveTextContent("2026-08-29");
+    expect(screen.getByText(/記録の重複/)).toHaveTextContent("2026-08-30");
+    expect(screen.getAllByText(/体重の急変/).length).toBeGreaterThan(0);
+  });
+
+  it("Cutは同一期間の点数を一度だけ表示し、開くと項目別の日数が分かる", async () => {
     jest.mocked(fetchSeasons).mockResolvedValue({ kind: "ok", data: [{ ...season, phase: "Cut", targetWeight: 69 }] });
     jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data: makeLogs("2026-08-29") });
     render(await DashboardPage());
 
-    expect(screen.getByText("体重 5 日 / カロリー 5 日 が未入力")).toBeInTheDocument();
-    expect(screen.getByText("品質 0/100")).toBeInTheDocument();
+    expect(screen.queryByText("品質 0/100")).toBeNull();
+    const check = screen.getByText("未入力の5項目を確認");
+    expect(screen.getByText("体重の未入力 5日")).not.toBeVisible();
+    fireEvent.click(check);
+    expect(screen.getByText("体重の未入力 5日")).toBeVisible();
+    expect(screen.getByText("カロリーの未入力 5日")).toBeVisible();
     expect(screen.queryByText(/今シーズン.*日分/)).not.toBeInTheDocument();
     expect(screen.getByText("0 / 100")).toBeInTheDocument();
   });
