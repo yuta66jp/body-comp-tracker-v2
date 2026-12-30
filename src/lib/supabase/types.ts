@@ -162,6 +162,7 @@ export type Database = {
           leg_flag: boolean | null
           log_date: string
           note: string | null
+          nutrition_revision: string
           nutrition_status: "draft" | "confirmed" | null
           protein: number | null
           season_id: number | null
@@ -187,6 +188,7 @@ export type Database = {
           leg_flag?: boolean | null
           log_date: string
           note?: string | null
+          nutrition_revision?: string
           nutrition_status?: "draft" | "confirmed" | null
           protein?: number | null
           season_id?: number | null
@@ -212,6 +214,7 @@ export type Database = {
           leg_flag?: boolean | null
           log_date?: string
           note?: string | null
+          nutrition_revision?: string
           nutrition_status?: "draft" | "confirmed" | null
           protein?: number | null
           season_id?: number | null
@@ -660,6 +663,10 @@ export type Database = {
         Args: { p_log_date: string; p_user_id: string }
         Returns: number
       }
+      save_daily_nutrition_once: {
+        Args: { p_log_date: string; p_fields: Json; p_mode: string; p_request_id: string; p_expected_revision: string | null }
+        Returns: string
+      }
       save_daily_log_with_status: {
         Args: { p_fields: Json; p_log_date: string }
         Returns: undefined
@@ -866,7 +873,8 @@ type OptionalUserId<Row extends { user_id: string | null }> =
   Omit<Row, "user_id"> & { user_id?: string | null };
 
 type DailyLogRow = Database["public"]["Tables"]["daily_logs"]["Row"];
-export type DailyLog = Omit<OptionalUserId<DailyLogRow>, "season_id" | "nutrition_status"> & {
+export type DailyLog = Omit<OptionalUserId<DailyLogRow>, "season_id" | "nutrition_status" | "nutrition_revision"> & {
+  nutrition_revision?: string;
   nutrition_status?: DailyLogRow["nutrition_status"];
   season_id?: number | null;
 };
@@ -883,7 +891,7 @@ export type DailyLog = Omit<OptionalUserId<DailyLogRow>, "season_id" | "nutritio
  * DailyLog は DashboardDailyLog の全プロパティを含む（plus note / leg_flag）ため、
  * DailyLog[] は DashboardDailyLog[] を受け入れる関数に渡せる（後方互換）。
  */
-export type DashboardDailyLog = Omit<DailyLog, "note" | "leg_flag">;
+export type DashboardDailyLog = Omit<DailyLog, "note" | "leg_flag" | "nutrition_revision">;
 
 /**
  * Macro ページ専用の daily_logs projection 型。

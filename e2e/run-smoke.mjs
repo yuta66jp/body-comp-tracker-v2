@@ -130,7 +130,7 @@ try {
   const specs = ["e2e/smoke.spec.ts"];
   if (write) specs.push("e2e/write-flows.spec.ts");
   if (recipes) specs.push("e2e/recipes.spec.ts");
-  const expected = 11 + (write ? 2 : 0) + (recipes ? 2 : 0);
+  const expected = 11 + (write ? 3 : 0) + (recipes ? 2 : 0);
   const result = spawnSync("npm", ["run", "--silent", "e2e", "--", ...specs, "--reporter=json"], {
     env: testEnv, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
   });
@@ -145,7 +145,7 @@ try {
     throw new Error(`全 ${expected} 件の E2E テストが成功する必要があります。`);
   }
   console.log("Smoke tests: 11 passed, 0 skipped");
-  if (write) console.log("Write tests: 2 passed, 0 skipped");
+  if (write) console.log("Write tests: 3 passed, 0 skipped");
   if (recipes) console.log("Recipe tests: 2 passed, 0 skipped");
 } finally {
   // 毎回生成した専用 project_id の一時環境に限定する。

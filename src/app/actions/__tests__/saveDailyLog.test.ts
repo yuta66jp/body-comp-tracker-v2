@@ -786,3 +786,40 @@ describe("saveDailyLog — skipRevalidate オプション", () => {
     expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 });
+describe("食事の日合計に一度だけ追記", () => {
+  const nutritionOperation = { mode: "append", requestId: "ed141e2a-847b-43fe-9192-3d5ba91eb45b",
+    expectedRevision: "92400000-0000-0000-0000-000000000001" } as const;
+  const meal = { log_date: "2026-04-01", calories: 350, protein: 20, fat: 0, carbs: 54, note: "昼", nutritionOperation };
+  const rpc = jest.fn();
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCreateClient.mockResolvedValue({ rpc } as unknown as Awaited<ReturnType<typeof createClient>>);
+  });
+
+  it("今回分と識別情報を分け、再送済みも再取得する", async () => {
+    rpc.mockResolvedValueOnce({ data: "applied" }).mockResolvedValueOnce({ data: "already_applied" });
+    expect(await saveDailyLog(meal)).toEqual({ ok: true });
+    expect(rpc).toHaveBeenCalledWith("save_daily_nutrition_once", {
+      p_log_date: meal.log_date, p_fields: { calories: 350, protein: 20, fat: 0, carbs: 54, note: "昼" },
+      p_mode: "append", p_request_id: nutritionOperation.requestId, p_expected_revision: nutritionOperation.expectedRevision,
+    });
+    expect(await saveDailyLog(meal)).toEqual({ ok: true, alreadyApplied: true });
+    expect(revalidatePath).toHaveBeenCalledWith("/macro");
+  });
+
+  it("競合、保存結果不明、検証エラーを区別する", async () => {
+    rpc.mockResolvedValueOnce({ error: { message: "nutrition_conflict" }, status: 400 })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ error: { message: "nutrition_overflow" }, status: 400 });
+    for (const reason of ["conflict", "unknown", "invalid"]) {
+      expect(await saveDailyLog(meal)).toMatchObject({ ok: false, reason });
+    }
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([{ calories: 0 }, { calories: null }, { fat: -1 }, { protein: null }, { carbs: NaN },
+    { nutritionOperation: { ...nutritionOperation, requestId: "error" } }])("不正な追記を拒否する %j", async (input) => {
+    expect(await saveDailyLog({ ...meal, ...input })).toMatchObject({ ok: false, reason: "invalid" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});
