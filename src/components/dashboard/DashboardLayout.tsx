@@ -17,9 +17,10 @@ interface DashboardLayoutProps {
   /** 左右カラムの上に全幅で表示するコンテンツ（シーズンバッジ・エラーバナーなど） */
   header?: React.ReactNode;
   googleHealthStatus: GoogleHealthStatusSnapshot;
+  legacyNutrition?: boolean;
 }
 
-export function DashboardLayout({ children, header, googleHealthStatus }: DashboardLayoutProps) {
+export function DashboardLayout({ children, header, googleHealthStatus, legacyNutrition }: DashboardLayoutProps) {
   return (
     <div className="flex flex-col min-h-screen bg-slate-50 py-6 gap-2 dark:bg-slate-950">
       {/* 全幅ヘッダー（シーズンバッジ・エラーバナーなど） */}
@@ -28,7 +29,7 @@ export function DashboardLayout({ children, header, googleHealthStatus }: Dashbo
       {/* メインコンテンツ（full-width） */}
       <main className="flex flex-col gap-6">
         {/* 記録・Google Health 同期の主要アクション */}
-        <DashboardQuickActions googleHealthStatus={googleHealthStatus} />
+        <DashboardQuickActions legacyNutrition={legacyNutrition} googleHealthStatus={googleHealthStatus} />
 
         {children}
       </main>

@@ -91,10 +91,12 @@ async function withNutritionStatus<T extends { error: { message: string; code: s
  *   kind: "ok"    — 取得成功。data が空配列 = ログ未入力（正常な空状態）。
  *   kind: "error" — DB フェッチ失敗。呼び出し側で error banner を表示すること。
  */
-export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDailyLog[]>> {
+export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDailyLog[]> & { legacyNutrition?: boolean }> {
+  let legacyNutrition = false;
   const supabase = await createClient();
-  const { data, error } = await withNutritionStatus((suffix) => fetchAllPages((from, to) =>
-    supabase
+  const { data, error } = await withNutritionStatus((suffix) => {
+    legacyNutrition = !suffix;
+    return fetchAllPages((from, to) => supabase
       .from("daily_logs")
       .select(
         "log_date, weight, calories, protein, fat, carbs, " +
@@ -105,14 +107,15 @@ export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDa
       )
       .order("log_date", { ascending: true })
       .range(from, to)
-  ));
+    );
+  });
   if (error) {
     console.error("[fetchDashboardDailyLogs] daily_logs fetch error:", error.message, { code: error.code });
     return { kind: "error", message: error.message };
   }
   // 列を明示指定すると supabase-js が戻り値型を絞り込むため unknown 経由でキャストする。
   // DashboardDailyLog は取得列と 1:1 対応しており、未取得の note / leg_flag は含まない。
-  return { kind: "ok", data: (data as unknown as DashboardDailyLog[]) ?? [] };
+  return { kind: "ok", data: (data as unknown as DashboardDailyLog[]) ?? [], ...(legacyNutrition ? { legacyNutrition } : {}) };
 }
 
 /**

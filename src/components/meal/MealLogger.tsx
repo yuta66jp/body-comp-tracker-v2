@@ -30,7 +30,7 @@ import {
 import { useDailyLogByDate, useDailyLogs } from "@/lib/hooks/useDailyLogs";
 import { dailyLogNumberError } from "@/lib/schemas/dailyLogNumbers";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
-import { isRecordedCalories } from "@/lib/utils/nutritionRecord";
+import { getNutritionState, isRecordedCalories, nutritionStateLabels } from "@/lib/utils/nutritionRecord";
 
 type SaveNotice = { type: "success" | "error"; message: string };
 
@@ -128,6 +128,7 @@ export interface MealLoggerHandle {
 }
 
 interface MealLoggerProps {
+  legacyNutrition?: boolean;
   ref?: Ref<MealLoggerHandle>;
   sidebar?: boolean; // サイドバーモード: 常時展開・縦レイアウト
   /** サイドバーモード時のみ有効。false にすると内部ヘッダー行を非表示にする */
@@ -141,7 +142,7 @@ interface MealLoggerProps {
   onSaveSuccess?: () => void;
 }
 
-export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSuccess }: MealLoggerProps) {
+export function MealLogger({ ref, legacyNutrition, sidebar = false, showHeader = true, onSaveSuccess }: MealLoggerProps) {
   const { data: logs, error: logsError, isValidating: checkingLogs, mutate: mutateLogs, invalidateDate } = useDailyLogs();
 
   // ── 既存フィールド ──
@@ -155,6 +156,7 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
   const [noteInput, setNote] = useState<string | null>("");
   const [noteTouched, setNoteTouched] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [confirmChoice, setConfirmChoice] = useState<boolean | null>(null);
   const [clearingNutrition, setClearingNutrition] = useState(false);
   const [tagInputs, setTags] = useState<ReturnType<typeof emptyTagState>>(emptyTagState);
   // 明示的にトグルされたタグのみ追跡する（未操作タグは undefined として送り既存値を保持）
@@ -228,9 +230,19 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
     if (!touchedTags.has(tag)) tags[tag] = hydratedLog?.[tag] ?? false;
   }
 
+  const today = todayStr();
+  const future = date > today;
+  const supportsStatus = !legacyNutrition && (!hydratedLog || "nutrition_status" in hydratedLog);
+  const savedState = getNutritionState(hydratedLog, today);
+  const wasConfirmed = savedState === "confirmed";
+  const hasCart = cartItems.length > 0;
+  const confirmed = !future && (confirmChoice ?? (!hasCart && wasConfirmed));
+  const statusChanged = supportsStatus && !clearingNutrition && !hasCart && savedState !== "missing" &&
+    confirmChoice !== null && confirmed !== wasConfirmed;
+
   // 保存可否とは分け、入力途中やエラー時も保護する。初期値に戻した変更は除く。
   const hasUnsavedChanges =
-    clearingNutrition || cartItems.length > 0 ||
+    statusChanged || clearingNutrition || cartItems.length > 0 ||
     (weightTouched && weightValue !== (hydratedLog?.weight ?? null)) ||
     (noteTouched && (note ?? "") !== (hydratedLog?.note ?? "")) ||
     (hadBowelMovementTouched && hadBowelMovement !== (hydratedLog?.had_bowel_movement ?? null)) ||
@@ -249,6 +261,7 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
     setTrainingTypeTouched(false);
     setWorkModeTouched(false);
     setTouchedTags(new Set());
+    setConfirmChoice(null);
     setCartItems([]);
     setClearingNutrition(false);
   }
@@ -288,6 +301,7 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
 
   function addFood(food: FoodMaster) {
     markEdited();
+    if (!hasCart) setConfirmChoice(null);
     setClearingNutrition(false);
     setCartItems((prev) => {
       const existing = prev.findIndex(
@@ -307,6 +321,7 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
 
   function addFromMenu(items: CartItem[]) {
     markEdited();
+    if (!hasCart) setConfirmChoice(null);
     setClearingNutrition(false);
     setCartItems((prev) => {
       const next = [...prev];
@@ -330,18 +345,21 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
 
   function addTempFood(food: TempFoodItem) {
     markEdited();
+    if (!hasCart) setConfirmChoice(null);
     setClearingNutrition(false);
     setCartItems((prev) => [...prev, { kind: "temp" as const, food }]);
   }
 
   function addRecipe(recipe: Recipe) {
     markEdited();
+    if (!hasCart) setConfirmChoice(null);
     setClearingNutrition(false);
     setCartItems((prev) => addRecipeToCart(prev, recipe));
   }
 
   function changeCart(items: CartItem[]) {
     markEdited();
+    if (!items.length) setConfirmChoice(null);
     setCartItems(items);
   }
 
@@ -367,7 +385,7 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
     setNotice(null);
 
     try {
-      const hasDailyLogChanges = computeHasDailyLogChanges({
+      const hasDailyLogChanges = statusChanged || computeHasDailyLogChanges({
         weight, weightTouched, cartItems, clearingNutrition,
         note, noteTouched, touchedTags,
         hadBowelMovementTouched, trainingTypeTouched, workModeTouched,
@@ -382,6 +400,8 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
 
         const result = await saveDailyLog({
           log_date: date,
+          ...(supportsStatus && (replacingNutrition || statusChanged)
+            ? { nutrition_status: confirmed ? "confirmed" as const : "draft" as const } : {}),
           // touched=true かつユーザーが操作した場合のみ送信。
           // touched=false (hydrate のみ) は undefined → 既存値を保持。
           weight: weightValue,
@@ -427,7 +447,7 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
     }
   }
 
-  const hasContent = computeHasContent({
+  const hasContent = statusChanged || computeHasContent({
     weight, weightTouched, cartItems, clearingNutrition,
     note, noteTouched, touchedTags,
     hadBowelMovementTouched, trainingTypeTouched, workModeTouched,
@@ -472,6 +492,13 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
           ) : (
             <p className="mt-1 text-xs text-slate-400">新規入力</p>
           ))}
+          {logReady && supportsStatus && (
+            <span className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs font-medium ${wasConfirmed
+              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200"
+              : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200"}`}>
+              食事　{nutritionStateLabels[savedState]}
+            </span>
+          )}
           {/* 日付が入力済みのときにクリアボタンを表示 */}
           {date !== "" && (
             <button
@@ -739,6 +766,26 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
         </div>
       )}
 
+      {logReady && supportsStatus && !clearingNutrition && (hasCart || recordedNutrition) && (
+        future ? (
+          <p className="text-xs text-slate-600 dark:text-slate-300">予定として保存します。当日以降に内容を確認して確定してください。</p>
+        ) : (
+          <div>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+              <input type="checkbox" className="size-5 accent-blue-600" checked={confirmed} disabled={invalidCart}
+                onChange={(event) => { markEdited(); setConfirmChoice(event.target.checked); }} />
+              この日の食事を確定
+            </label>
+            <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              {savedState === "legacy" && !hasCart ? "旧記録は週集計の対象です。"
+                : confirmed ? "確定した一日分の合計を週平均に含めます。"
+                : wasConfirmed ? "入力中に戻し、再び確定するまで週平均から外します。"
+                : "入力中は週平均に含みません。一日分が揃ったら確定してください。"}
+            </p>
+          </div>
+        )
+      )}
+
       {/* 保存ボタン */}
       <div className="flex items-center justify-end">
         <button
@@ -750,7 +797,7 @@ export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSucc
             ? <><Loader2 size={14} className="animate-spin" /> 保存中...</>
             : logReady && changingNutrition
               ? (clearingNutrition ? "食事を消去して保存" : "食事を置き換えて保存")
-              : "保存"}
+              : statusChanged ? (confirmed ? "確定して保存" : "入力中に戻して保存") : "保存"}
         </button>
       </div>
 

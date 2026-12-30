@@ -303,6 +303,7 @@ export default async function DashboardPage() {
   return (
     <DashboardLayout
       googleHealthStatus={googleHealthStatus}
+      legacyNutrition={logsResult.legacyNutrition}
       header={
         <>
           {/* Read error banners — graceful degradation: コンテンツはブロックしない */}
