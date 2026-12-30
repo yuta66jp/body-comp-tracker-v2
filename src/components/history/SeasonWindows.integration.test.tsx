@@ -23,7 +23,10 @@ it("同じ時点の体重と差が要約と両方の表で揃う", () => {
     <SeasonComparisonTable {...props} />
     <SeasonComparisonAccordion {...props} />
   </>);
-  expect(screen.getAllByText("70.3 kg")).toHaveLength(4);
+  const summary = within(screen.getByLabelText("2シーズンの比較要約"));
+  expect(summary.getByText("70.3 kg")).toBeInTheDocument();
+  expect(summary.getByText("0.0 kg")).toBeInTheDocument();
+  expect(screen.getAllByText("70.3 kg", { selector: "td" })).toHaveLength(4);
   expect(screen.getAllByText("70.3")).toHaveLength(2);
   expect(screen.getAllByText("0.0 kg")).toHaveLength(3);
   expect(screen.getByText(/測定 6日/)).toBeInTheDocument();
@@ -36,6 +39,7 @@ it("比較先が未到来なら平均と差を作らない", () => {
     entries={[entries[1]!, { ...entries[0]!, count: 0, avgWeight: null, status: "future" }]} />);
   expect(within(screen.getByRole("button", { name: /過去/ }).closest("tr")!).getByText("未到来")).toBeInTheDocument();
   expect(screen.getByText("—")).toBeInTheDocument();
+  expect(screen.queryByLabelText("2シーズンの比較要約")).not.toBeInTheDocument();
 });
 
 it("同じ比較時点の目標差と超過・未設定を識別する", () => {
@@ -50,5 +54,5 @@ it("同じ比較時点の目標差と超過・未設定を識別する", () => {
   rerender(view(null));
   expect(screen.getByText("未設定")).toBeInTheDocument();
   expect(screen.getByText("3.0")).toBeInTheDocument();
-  expect(screen.queryByText(/目標までの差/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("2シーズンの比較要約")).not.toBeInTheDocument();
 });

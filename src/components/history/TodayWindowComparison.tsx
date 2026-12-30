@@ -48,9 +48,10 @@ export function TodayWindowComparison({ metric, seasons, entries, series, legend
   const diff = (index: number) => metricDifference(values[0]![metric], values[index]![metric]);
   const title = { weight: "平均体重", change: "開始比", left: "目標まで" }[metric];
   const peer = entries.length === 2 ? entries[1] : null;
+  const pairDiff = peer ? diff(1) : null;
   return (
-    <div className="min-w-0 border-t border-slate-100 pt-3 text-sm text-slate-800 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 dark:border-slate-800 dark:text-slate-100">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+    <div className="flex min-w-0 flex-col border-t border-slate-100 pt-3 text-sm text-slate-800 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 dark:border-slate-800 dark:text-slate-100">
+      <div className="order-first mb-2 flex flex-wrap items-center justify-between gap-1">
         <h3 className="font-bold" aria-live="polite">{label}</h3>
         <span className="text-xs text-slate-600 dark:text-slate-300">{entries.length}シーズン・kg</span>
       </div>
@@ -100,15 +101,27 @@ export function TodayWindowComparison({ metric, seasons, entries, series, legend
       <p className="mt-2 text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere] dark:text-slate-300">
         差 ＝ 基準（{series[0].name}）− {peer ? series[1]?.name : "各シーズン"}
       </p>
-      {peer && diff(1) !== null && (
-        <p className="mt-2 rounded-xl bg-blue-50 p-3 dark:bg-blue-950/60">
-          {metric === "weight" ? "7日平均" : title}の差 <strong className="whitespace-nowrap">{formatMetric(diff(1), true)} kg</strong>
+      {pairDiff !== null && (
+        <div className="order-first mb-2 rounded-xl bg-blue-50 px-3 py-2 lg:order-none lg:mb-0 lg:mt-2 lg:py-3 dark:bg-blue-950/60">
+          <dl aria-label="2シーズンの比較要約" className="grid grid-cols-2 items-end gap-x-2 text-center tabular-nums lg:block lg:text-left">
+            <div className="lg:hidden">
+              <dt className="text-xs">基準</dt>
+              <dd className="text-lg font-bold">{formatMetric(values[0]![metric], metric === "change")} kg</dd>
+            </div>
+            <div className="border-l border-blue-200 lg:flex lg:gap-1 lg:border-0 dark:border-blue-800">
+              <dt className="text-xs lg:text-sm">
+                <span className="break-keep lg:hidden">差（基準 − 比較先）</span>
+                <span className="hidden lg:inline">{metric === "weight" ? "7日平均" : title}の差</span>
+              </dt>
+              <dd className="text-lg font-bold lg:whitespace-nowrap lg:text-sm">{formatMetric(pairDiff, true)} kg</dd>
+            </div>
+          </dl>
           {metric === "left" && (
             <span className="mt-1 block text-xs leading-relaxed [overflow-wrap:anywhere]">
               {series[0].name}は{goalDistance(values[0]!)}、{series[1]!.name}は{goalDistance(values[1]!)}
             </span>
           )}
-        </p>
+        </div>
       )}
       {metric === "left" && (
         <p className="mt-2 text-xs">負の値は最終目標を超えた量です。目標未設定のシーズンは差を計算しません。</p>

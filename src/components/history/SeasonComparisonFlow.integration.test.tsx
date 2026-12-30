@@ -16,6 +16,7 @@ const click = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 const table = () => within(screen.getByRole("table", { name: /の比較$/ }));
 const row = (name: string) => table().getByRole("row", { name: new RegExp(name) });
 const slider = () => screen.getByRole("slider");
+const summary = () => screen.queryByLabelText("2シーズンの比較要約");
 
 // グラフの系列と選択点を実際の描画結果で照合する。線の座標や描画順には依存しない。
 function series() {
@@ -49,10 +50,12 @@ it("30日前の指標変更でグラフと表が切り替わり、基準を交�
   expect(screen.getByText(/測定 7日/)).toBeVisible();
   click("目標まで");
   expect(row("2025 夏")).toHaveTextContent("−0.2");
+  expect(summary()).toHaveTextContent(/2\.8 kg.*−0\.2 kg/);
   expect(series().find((s) => s.name === "2026 夏")?.line).not.toEqual(weight?.line);
   fireEvent.change(screen.getByRole("combobox", { name: "基準シーズン" }), { target: { value: "5" } });
   expect(slider()).toHaveAttribute("aria-valuetext", "大会30日前");
   expect(row("2026 夏")).toHaveTextContent("+0.2");
+  expect(summary()).toHaveTextContent(/3\.0 kg.*\+0\.2 kg/);
   click("体重");
   expect(row("2026 夏")).toHaveTextContent("−0.8");
   click("14日前");
@@ -72,6 +75,19 @@ it("52日目は両方とも46〜52日目。過去の53〜56日目や未来の入
   click("開始比");
   expect(table().getAllByText("+1.8")).toHaveLength(2);
   expect(table().getByText("0.0")).toBeVisible();
+});
+
+it("未所属ログの件数と除外を示し、減量期の2件比較では選択時点の基準値と差の向きを示す", () => {
+  render(<SeasonHistoryExplorer {...buildSeasonFixture("default")} unassignedLogCount={1234} />);
+  expect(summary()).not.toBeInTheDocument();
+  click("減量期 6");
+  click("30日前");
+  expect(screen.getByText("シーズン未所属の日次ログが 1234 件（比較対象外）")).toBeVisible();
+  expect(summary()).toHaveTextContent("基準70.8 kg");
+  expect(summary()).toHaveTextContent("差（基準 − 比較先）");
+  expect(summary()).toHaveTextContent("+0.8 kg");
+  click("全6件");
+  expect(summary()).not.toBeInTheDocument();
 });
 
 it("単独→2件→任意→全件、凡例からの非表示・復帰で線と行を同期する", () => {

@@ -197,8 +197,8 @@ export function SeasonHistoryExplorer({
     <div className="min-w-0 space-y-3 [overflow-wrap:anywhere] md:space-y-5">
       <SeasonComparisonPicker records={records} selection={selection} onChange={handleSelection} />
       {unassignedLogCount > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:border-amber-700/50 dark:bg-amber-900/30 dark:text-amber-300">
-          シーズン未所属の日次ログが {unassignedLogCount} 件あります。所属が確定するまでシーズン比較には含めていません。
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800 md:px-4 md:py-3 dark:border-amber-700/50 dark:bg-amber-900/30 dark:text-amber-300">
+          シーズン未所属の日次ログが {unassignedLogCount} 件（比較対象外）
         </div>
       )}
 
