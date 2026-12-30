@@ -391,6 +391,7 @@ export default async function DashboardPage() {
             </StatusNotice>
           )}
         <LogsAndSummaryTabs
+          today={today}
           logs={logs}
           googleHealthMetrics={googleHealthMetrics}
             monthStats={monthStats}
