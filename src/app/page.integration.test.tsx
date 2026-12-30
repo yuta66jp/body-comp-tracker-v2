@@ -358,7 +358,7 @@ describe("DashboardPageの月別シーズン表示", () => {
 
   afterEach(() => { jest.useRealTimers(); });
 
-  it("PC表とスマホカードで同日履歴の有無によらず日次ログの所属を優先する", async () => {
+  it("共通の日別詳細で同日履歴の有無によらず日次ログの所属を優先する", async () => {
     const logs = makeLogs("2026-08-27");
     jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data: logs.map((log, i) => ({
       ...log, season_id: [null, 100, completed.id, active.id][i]!,
@@ -371,10 +371,12 @@ describe("DashboardPageの月別シーズン表示", () => {
     ]);
     render(await DashboardPage());
     const panel = within(screen.getByRole("tabpanel"));
+    fireEvent.click(panel.getByRole("button", { name: "全4件を表示" }));
     for (const [i, name] of ["未所属", "所属不明", completed.name, active.name].entries()) {
-      const dates = panel.getAllByText(logs[i]!.log_date);
-      expect(dates).toHaveLength(2);
-      for (const date of dates) expect(date.parentElement).toHaveTextContent(name);
+      const date = panel.getByText(logs[i]!.log_date);
+      fireEvent.click(date.closest("details")!.querySelector("summary")!);
+      expect(date).toBeVisible();
+      expect(date.parentElement).toHaveTextContent(name);
     }
     expect(panel.queryByText("変更前の名称")).toBeNull();
     expect(fetchCareerLogsForDashboard).not.toHaveBeenCalled();
@@ -386,7 +388,7 @@ describe("DashboardPageの月別シーズン表示", () => {
       { ...makeLogs().at(-1)!, season_id: active.id },
     ] });
     render(await DashboardPage());
-    expect(within(screen.getByRole("tabpanel")).getAllByText("所属取得失敗")).toHaveLength(2);
+    expect(within(screen.getByRole("tabpanel")).getByText("所属取得失敗")).toBeInTheDocument();
   });
 
   async function renderMonthly() {

@@ -1,142 +1,84 @@
 "use client";
 
-/**
- * RecentLogsCards — 直近ログのモバイル向けカードリスト表示
- *
- * RecentLogsTable はデスクトップ用の横スクロール table。
- * このコンポーネントはモバイルで各行を縦積みカードとして表示し、
- * 日付・体重・カロリーの要点を視認しやすくする。
- *
- * 表示情報を意図的に絞る:
- *   - 日付（font-mono）+ シーズン・タグバッジ
- *   - 体重 + 前日比
- *   - カロリー
- * 詳細（条件メモ・Google Health 指標など）は secondary として小さく添える。
- */
-
-import { ArrowDown, ArrowUp, Minus } from "lucide-react";
-import type { DashboardDailyLog } from "@/lib/supabase/types";
-import { DAY_TAGS, DAY_TAG_LABELS, DAY_TAG_BADGE_COLORS } from "@/lib/utils/dayTags";
-import { formatConditionSummary } from "@/lib/utils/trainingType";
-import { computeWeightDelta, buildRecentLogArrays } from "@/lib/utils/recentLogsUtils";
+import { useContext } from "react";
+import { ChevronDown } from "lucide-react";
+import { LogEditorLauncher } from "./DashboardControls";
 import { RecentMeal } from "./RecentMeal";
-import {
-  buildGoogleHealthDailyMetricMap,
-  formatGoogleHealthDailyMetricLine,
-  type GoogleHealthDailyMetricForDisplay,
-} from "@/lib/googleHealth/displayMetrics";
+import { buildGoogleHealthDailyMetricMap, formatGoogleHealthDailyMetricLine, type GoogleHealthDailyMetricForDisplay } from "@/lib/googleHealth/displayMetrics";
+import type { DashboardDailyLog } from "@/lib/supabase/types";
+import { DAY_TAGS, DAY_TAG_LABELS } from "@/lib/utils/dayTags";
+import { computeWeightDelta } from "@/lib/utils/recentLogsUtils";
+import { formatConditionSummary } from "@/lib/utils/trainingType";
+import { getNutritionState, nutritionStateLabels } from "@/lib/utils/nutritionRecord";
 
 interface RecentLogsCardsProps {
-  logs: DashboardDailyLog[];
+  rows: DashboardDailyLog[];
+  ascending: DashboardDailyLog[];
   today: string;
   googleHealthMetrics?: GoogleHealthDailyMetricForDisplay[];
+  healthFailed?: boolean;
   seasonMap?: Map<string, string>;
 }
 
-export function RecentLogsCards({ logs, today, googleHealthMetrics = [], seasonMap }: RecentLogsCardsProps) {
-  const { sorted, ascending } = buildRecentLogArrays(logs);
-  const googleHealthMetricByDate = buildGoogleHealthDailyMetricMap(googleHealthMetrics);
+function grams(value: number | null) {
+  return value == null ? "不明" : value.toLocaleString("ja-JP") + " g";
+}
 
-  if (sorted.length === 0) {
-    return (
-      <p className="py-8 text-center text-sm text-slate-400">ログがありません</p>
-    );
-  }
-
+// 一覧と日別詳細は全画面幅で同じ要素を使い、画面幅を変えても選択を保つ。
+export function RecentLogsCards({ rows, ascending, today, googleHealthMetrics = [], healthFailed, seasonMap }: RecentLogsCardsProps) {
+  const editor = useContext(LogEditorLauncher);
+  const metrics = buildGoogleHealthDailyMetricMap(googleHealthMetrics);
   return (
-    <div className="divide-y divide-slate-50 dark:divide-slate-700/60">
-      {sorted.map((log) => {
+    <ul id="recent-logs" className="divide-y divide-slate-100 dark:divide-slate-700">
+      {rows.map((log, index) => {
+        const date = log.log_date;
         const delta = computeWeightDelta(ascending, log);
-        const DeltaIcon =
-          delta === null ? null : delta > 0 ? ArrowUp : delta < 0 ? ArrowDown : Minus;
-        const season = seasonMap?.get(log.log_date);
-        const conditionSummary = formatConditionSummary({
-          had_bowel_movement: log.had_bowel_movement as boolean | null,
-          training_type: log.training_type,
-          work_mode: log.work_mode,
-        });
+        const previous = ascending[ascending.findIndex(item => item.log_date === date) - 1];
+        const state = getNutritionState(log, today);
+        const season = seasonMap?.get(date);
+        const tags = DAY_TAGS.filter(key => log[key]).map(key => DAY_TAG_LABELS[key]);
+        const condition = formatConditionSummary(log);
+        const metric = metrics.get(date);
 
         return (
-          <div
-            key={log.log_date}
-            className="flex items-start justify-between gap-3 py-3"
-          >
-            {/* 左: 日付 + バッジ */}
-            <div className="min-w-0 flex-1">
-              <div className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300">
-                {log.log_date}
-              </div>
-              <div className="mt-0.5 flex flex-wrap gap-1">
-                {season && (
-                  <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-blue-500 dark:bg-blue-900/30 dark:text-blue-400">
-                    {season}
-                  </span>
-                )}
-                {DAY_TAGS.filter((tag) => log[tag]).map((tag) => (
-                  <span
-                    key={tag}
-                    className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none ${DAY_TAG_BADGE_COLORS[tag]}`}
-                  >
-                    {DAY_TAG_LABELS[tag]}
-                  </span>
-                ))}
-              </div>
-              {(() => {
-                const firstLine = [
-                  conditionSummary,
-                ]
-                  .filter(Boolean)
-                  .join(" / ");
-                const googleHealthLine = formatGoogleHealthDailyMetricLine(
-                  googleHealthMetricByDate.get(log.log_date),
-                );
-                if (!firstLine && googleHealthLine === "データなし") return null;
-                return (
-                  <div className="mt-0.5 space-y-0.5 text-[10px] leading-snug text-slate-400 dark:text-slate-500">
-                    {firstLine && (
-                      <div className="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-1">
-                        <span>日次ログ:</span>
-                        <span>{firstLine}</span>
-                      </div>
-                    )}
-                    <div className="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-1">
-                      <span>Google Health:</span>
-                      <span>{googleHealthLine}</span>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* 右: 体重 + カロリー */}
-            <div className="flex-shrink-0 text-right">
-              <div className="flex items-baseline justify-end gap-1">
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {log.weight?.toFixed(1)}
+          <li key={date + "-" + index}>
+            <details className="group/log">
+              <summary className="grid min-h-14 cursor-pointer list-none grid-cols-[auto_auto_1fr_1rem] items-center gap-x-2 gap-y-0.5 rounded-lg py-2 text-xs tabular-nums hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-500 sm:grid-cols-[1fr_1fr_1fr_1fr_1rem] sm:gap-3 sm:text-sm dark:hover:bg-slate-800 [&::-webkit-details-marker]:hidden">
+                <time dateTime={date} className="row-span-2 font-semibold sm:row-auto">
+                  {date.slice(date.slice(0, 4) === today.slice(0, 4) ? 5 : 0).replaceAll("-", "/")}
+                </time>
+                <span className="row-span-2 font-bold sm:row-auto">{log.weight?.toFixed(1)} kg</span>
+                <span className="text-right font-medium sm:text-left">
+                  {state !== "missing" ? log.calories?.toLocaleString("ja-JP") + " kcal" : "—"}
                 </span>
-                <span className="text-xs text-slate-400 dark:text-slate-500">kg</span>
-                {delta !== null && DeltaIcon && (
-                  <span
-                    className={`inline-flex items-center gap-0.5 text-xs font-semibold ${
-                      delta > 0
-                        ? "text-rose-500"
-                        : delta < 0
-                        ? "text-blue-500"
-                        : "text-slate-300 dark:text-slate-600"
-                    }`}
-                  >
-                    <DeltaIcon size={11} />
-                    {Math.abs(delta).toFixed(1)}
-                  </span>
+                <span className={`col-start-3 row-start-2 text-right text-xs sm:col-auto sm:row-auto sm:text-left ${state === "draft" ? "text-blue-700 dark:text-blue-300" : "text-slate-600 dark:text-slate-300"}`}>
+                  {nutritionStateLabels[state]}
+                </span>
+                <ChevronDown size={16} aria-hidden className="col-start-4 row-span-2 row-start-1 text-slate-500 group-open/log:rotate-180 sm:col-auto sm:row-auto" />
+              </summary>
+              <div className="mb-2 space-y-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <p className="break-words font-semibold"><span>{date}</span>{season && <> ・ <span>{season}</span></>}</p>
+                {previous && delta !== null && (
+                  <p>体重の前回比（{previous.log_date}）{delta > 0 ? "+" : ""}{delta.toFixed(1)} kg</p>
+                )}
+                <RecentMeal log={log} today={today} ascending={ascending} />
+                {state !== "missing" && <p>日合計　P {grams(log.protein)} / F {grams(log.fat)} / C {grams(log.carbs)}</p>}
+                {tags.length > 0 && <p>{tags.join(" ・ ")}</p>}
+                {condition && <p>{condition}</p>}
+                {healthFailed ? <p>Google Health の記録を取得できませんでした。</p> : (
+                  <p>Google Health　{formatGoogleHealthDailyMetricLine(metric)}</p>
+                )}
+                {editor && (
+                  <button type="button" onClick={event => editor.current?.openDate(date, event.currentTarget)}
+                    className="min-h-11 rounded-xl bg-blue-600 px-4 font-semibold text-white hover:bg-blue-700">
+                    この日を編集
+                  </button>
                 )}
               </div>
-              <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-300">
-                <RecentMeal log={log} ascending={ascending} today={today} />
-              </div>
-            </div>
-          </div>
+            </details>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
