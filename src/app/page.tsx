@@ -406,6 +406,7 @@ export default async function DashboardPage() {
             </>
           )}
         <LogsAndSummaryTabs
+          today={today}
           logs={logs}
           googleHealthMetrics={googleHealthMetrics}
             monthStats={monthStats}

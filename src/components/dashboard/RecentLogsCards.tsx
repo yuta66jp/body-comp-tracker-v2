@@ -19,7 +19,7 @@ import type { DashboardDailyLog } from "@/lib/supabase/types";
 import { DAY_TAGS, DAY_TAG_LABELS, DAY_TAG_BADGE_COLORS } from "@/lib/utils/dayTags";
 import { formatConditionSummary } from "@/lib/utils/trainingType";
 import { computeWeightDelta, buildRecentLogArrays } from "@/lib/utils/recentLogsUtils";
-import { isRecordedCalories } from "@/lib/utils/nutritionRecord";
+import { RecentMeal } from "./RecentMeal";
 import {
   buildGoogleHealthDailyMetricMap,
   formatGoogleHealthDailyMetricLine,
@@ -28,11 +28,12 @@ import {
 
 interface RecentLogsCardsProps {
   logs: DashboardDailyLog[];
+  today: string;
   googleHealthMetrics?: GoogleHealthDailyMetricForDisplay[];
   seasonMap?: Map<string, string>;
 }
 
-export function RecentLogsCards({ logs, googleHealthMetrics = [], seasonMap }: RecentLogsCardsProps) {
+export function RecentLogsCards({ logs, today, googleHealthMetrics = [], seasonMap }: RecentLogsCardsProps) {
   const { sorted, ascending } = buildRecentLogArrays(logs);
   const googleHealthMetricByDate = buildGoogleHealthDailyMetricMap(googleHealthMetrics);
 
@@ -130,14 +131,7 @@ export function RecentLogsCards({ logs, googleHealthMetrics = [], seasonMap }: R
                 )}
               </div>
               <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-300">
-                {isRecordedCalories(log.calories) ? (
-                  <>
-                    {log.calories.toLocaleString()}
-                    <span className="ml-0.5 text-[10px] text-slate-400 dark:text-slate-500">kcal</span>
-                  </>
-                ) : (
-                  <span className="text-slate-300 dark:text-slate-600">—</span>
-                )}
+                <RecentMeal log={log} ascending={ascending} today={today} />
               </div>
             </div>
           </div>
