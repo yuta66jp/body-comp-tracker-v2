@@ -19,10 +19,10 @@ const credentials = smokeCredentials(process.env);
 
 // ナビゲーションリンク名と URL の対応 (NavBar.tsx の NAV_ITEMS に準拠)
 const MAIN_PAGES = [
-  { path: "/",        navLabel: "ダッシュボード" },
+  { path: "/",        navLabel: "ホーム" },
   { path: "/macro",   navLabel: "栄養" },
   { path: "/tdee",    navLabel: "TDEE" },
-  { path: "/history", navLabel: "履歴" },
+  { path: "/history", navLabel: "シーズン" },
   { path: "/forecast-accuracy", navLabel: "予測精度" },
   { path: "/foods",   navLabel: "食品DB" },
   { path: "/settings",navLabel: "設定" },
@@ -68,7 +68,9 @@ for (const { path, navLabel } of MAIN_PAGES) {
 
     // layout.tsx には desktop NavBar と mobile bottom nav の 2 つの nav がある。
     // Desktop Chrome project では先頭の desktop NavBar が表示されることを確認する。
-    await expect(page.locator("nav").first()).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "メインナビゲーション" });
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole("link", { name: navLabel, exact: true })).toHaveAttribute("aria-current", "page");
 
     // Next.js の Application error ページが出ていないこと
     await expect(page.getByText("Application error")).not.toBeVisible();
@@ -94,17 +96,24 @@ test("設定ページ: 設定セクションが表示できる", async ({ page }
   await expect(page.getByRole("heading", { name: "目標・身体情報", exact: true })).toBeVisible();
 });
 
-test("履歴ページ: シーズン一覧が表示できる", async ({ page }) => {
+test("シーズン履歴で一覧が表示できる", async ({ page }) => {
   await login(page);
   await page.goto("/history");
 
-  await expect(page.getByRole("heading", { name: "履歴", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "シーズン履歴", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "シーズン一覧", exact: true })).toBeVisible();
 });
 
-test("NavBar リンクからダッシュボード → 設定ページへ遷移できる", async ({ page }) => {
+test("NavBar リンクからホーム → 設定ページへ遷移できる", async ({ page }) => {
   await login(page);
 
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const nav = page.getByRole("navigation", { name: width < 768 ? "モバイルナビゲーション" : "メインナビゲーション" });
+    await expect(nav.getByRole("link", { name: "ホーム" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "シーズン" })).toHaveAttribute("href", "/history");
+    expect(await nav.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
   // NavBar の「設定」リンクをクリック
   await page.getByRole("link", { name: "設定", exact: true }).click();
   await page.waitForURL("/settings");

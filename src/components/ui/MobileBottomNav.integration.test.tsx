@@ -58,7 +58,7 @@ describe("MobileBottomNav", () => {
     expect(screen.getByText("ホーム")).toBeInTheDocument();
     expect(screen.getByText("栄養")).toBeInTheDocument();
     expect(screen.getByText("TDEE")).toBeInTheDocument();
-    expect(screen.getByText("履歴")).toBeInTheDocument();
+    expect(screen.getByText("シーズン")).toBeInTheDocument();
     expect(screen.getByText("その他")).toBeInTheDocument();
   });
 
@@ -69,7 +69,7 @@ describe("MobileBottomNav", () => {
     expect(screen.getByText("ホーム").closest("a")).toHaveAttribute("href", "/");
     expect(screen.getByText("栄養").closest("a")).toHaveAttribute("href", "/macro");
     expect(screen.getByText("TDEE").closest("a")).toHaveAttribute("href", "/tdee");
-    expect(screen.getByText("履歴").closest("a")).toHaveAttribute("href", "/history");
+    expect(screen.getByText("シーズン").closest("a")).toHaveAttribute("href", "/history");
   });
 
   // ── active 状態 ────────────────────────────────────────────────────────
@@ -167,11 +167,11 @@ describe("MobileBottomNav", () => {
 
   // ── prefix 一致（ネストルート）────────────────────────────────────────
 
-  it("/history/2026-03 のとき履歴タブが active になる", () => {
+  it("/history/2026-03 のときシーズンタブが active になる", () => {
     mockUsePathname.mockReturnValue("/history/2026-03");
     render(<MobileBottomNav />);
 
-    const historyLink = screen.getByText("履歴").closest("a");
+    const historyLink = screen.getByText("シーズン").closest("a");
     expect(historyLink).toHaveAttribute("aria-current", "page");
   });
 
