@@ -66,3 +66,29 @@ export function nutritionUsage(state: NutritionState) {
     confirmed: state === "confirmed",
   };
 }
+export interface MealDays {
+  confirmed: number;
+  legacy: number;
+  draft: number;
+}
+
+/** 期間・シーズンを絞り込んだ後、食事にだけ適用する。体重などの母集団は変更しない。 */
+export function weeklyNutrition<T extends NutritionLog>(logs: T[], today: string) {
+  const mealDays: MealDays = { confirmed: 0, legacy: 0, draft: 0 };
+  const nutritionLogs = logs.filter((log) => {
+    const state = getNutritionState(log, today);
+    const usage = nutritionUsage(state);
+    if (usage.confirmed) mealDays.confirmed++;
+    if (state === "legacy") mealDays.legacy++;
+    if (state === "draft") mealDays.draft++;
+    return usage.weekly;
+  });
+  return { nutritionLogs, mealDays };
+}
+
+export function mealDaysLabel(total: number, days?: MealDays) {
+  if (!days) return `集計${total}日`;
+  const legacy = days.legacy ? `・旧記録${days.legacy}日` : "";
+  const draft = days.draft ? `　入力中${days.draft}日は集計外` : "";
+  return `集計${total}日（確定${days.confirmed}日${legacy}）${draft}`;
+}

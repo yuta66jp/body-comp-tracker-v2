@@ -1,5 +1,6 @@
 "use client";
 
+import { mealDaysLabel } from "@/lib/utils/nutritionRecord";
 import { TrendingDown, TrendingUp, Minus } from "lucide-react";
 import type { MacroKpiData, MacroTargets, MacroDiff } from "@/lib/utils/calcMacro";
 
@@ -91,12 +92,12 @@ export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps)
           <dt className="font-medium">今週</dt>
           <dd className="flex flex-wrap gap-x-3 font-medium">
             <span>{formatDate(period.start)}〜{formatDate(period.end)}</span>
-            <span className="whitespace-nowrap">食事記録{weekly.days}日</span>
+            <span className="text-balance">{mealDaysLabel(weekly.days, weekly.mealDays)}</span>
           </dd>
           <dt className="text-xs text-slate-500 dark:text-slate-400">前週</dt>
           <dd className="flex flex-wrap gap-x-3 text-xs text-slate-500 dark:text-slate-400">
             <span>{formatDate(period.prevStart)}〜{formatDate(period.prevEnd)}</span>
-            <span className="whitespace-nowrap">食事記録{prevWeekly.days}日</span>
+            <span className="text-balance">{mealDaysLabel(prevWeekly.days, prevWeekly.mealDays)}</span>
           </dd>
         </dl>
         {period.bulkStart && period.bulkStart > period.prevStart && (

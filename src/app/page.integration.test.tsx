@@ -112,7 +112,7 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
     jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data });
     render(await DashboardPage());
     expect(screen.getByText("2026-12-23〜2026-12-29")).toBeVisible();
-    const nutrition = screen.getByText("栄養 (6 日分)");
+    const nutrition = screen.getByText("集計6日（確定0日・旧記録6日）");
     expect(nutrition).toBeVisible();
     expect(nutrition.parentElement?.parentElement).toHaveTextContent("カロリー2,100kcal");
   });

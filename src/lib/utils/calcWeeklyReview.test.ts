@@ -1,3 +1,4 @@
+import { calcMacroKpi, calcPfcKcalRatio } from "./calcMacro";
 import { calcWeeklyReview } from "./calcWeeklyReview";
 import type { DashboardDailyLog } from "@/lib/supabase/types";
 import type { GoogleHealthDailyMetricForDisplay } from "@/lib/googleHealth/displayMetrics";
@@ -383,5 +384,35 @@ describe("calcWeeklyReview", () => {
     expect(result.nutrition.avgProtein).toBe(135);
     expect(result.nutrition.proteinGPerKgBw).toBeNull();
     expect(result.nutrition.fatCaloriesRatioPct).toBeNull();
+  });
+});
+describe("週の食事集計を両画面で統一", () => {
+  const today = "2026-12-29";
+  const six = Array.from({ length: 6 }, (_, i) =>
+    makeLog(`2026-12-${23 + i}`, { calories: 2100, nutrition_status: "confirmed" }));
+  it.each([
+    ["draft", 420, 2100, 6],
+    ["confirmed", 420, 1860, 7],
+    ["confirmed", 2100, 2100, 7],
+  ] as const)("%s %i kcal", (nutrition_status, calories, average, count) => {
+    const rows = [...six, makeLog(today, { calories, nutrition_status, protein: null, fat: 0 })];
+    const home = calcWeeklyReview(rows, makeMetrics(), calcDataQuality(rows, today), { today }).nutrition;
+    const { weekly } = calcMacroKpi(rows, today);
+    expect(home).toMatchObject({ daysLogged: count, avgCalories: average, avgProtein: 140, mealDays: { confirmed: count } });
+    expect(weekly).toMatchObject({ days: count, avgCalories: average, avgProtein: 140, mealDays: home.mealDays });
+    expect(weekly.avgFat).toBe(300 / count);
+    expect(home.avgFat).toBe(weekly.avgFat);
+  });
+
+  it("今週が入力中だけでも体重を残し、前週も入力中を除く", () => {
+    const rows = [makeLog("2026-12-21", { weight: 70 }),
+      makeLog("2026-12-22", { calories: 420, weight: 70, nutrition_status: "draft" }),
+      makeLog(today, { calories: 420, weight: 71, nutrition_status: "draft" })];
+    const kpi = calcMacroKpi(rows, today);
+    expect(kpi.weekly.avgCalories).toBeNull();
+    expect(calcPfcKcalRatio(kpi.weekly)).toBeNull();
+    expect(kpi.prevWeekly).toMatchObject({ days: 1, avgCalories: 2000, mealDays: { legacy: 1, draft: 1 } });
+    expect(kpi.weightChangeRate).toBeCloseTo(100 / 70);
+    expect(kpi.monthly.days).toBe(3);
   });
 });

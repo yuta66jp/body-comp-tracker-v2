@@ -40,6 +40,7 @@ import { DAY_TAG_LABELS, DAY_TAG_BADGE_COLORS } from "@/lib/utils/dayTags";
 import { AnalyticsStatusNote } from "@/components/analytics/AnalyticsStatusNote";
 import type { AnalyticsAvailability } from "@/lib/analytics/status";
 import { InsightCardList } from "@/components/ui/InsightCard";
+import { mealDaysLabel } from "@/lib/utils/nutritionRecord";
 import { deriveWeeklyInsightItems } from "@/lib/utils/weeklyInsights";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import {
@@ -371,8 +372,11 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability }: Props) {
           {/* 栄養 (左列は要約値のみ。評価は右列の所見カードに寄せる) */}
           <div>
             <SectionLabel icon={<Flame size={12} className="text-orange-400" />}>
-              栄養 ({data.nutrition.daysLogged} 日分)
+              栄養
             </SectionLabel>
+            <p className="mb-1 text-xs text-slate-500 dark:text-slate-400">
+              {mealDaysLabel(nutrition.daysLogged, nutrition.mealDays)}
+            </p>
             <div className="space-y-0.5">
               <StatRow label="カロリー" value={fmt0(nutrition.avgCalories)} unit="kcal" />
               <StatRow
