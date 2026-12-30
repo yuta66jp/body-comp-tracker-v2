@@ -4,7 +4,9 @@
 > 作成日: 2026-03-21 / #165 追記: 2026-03-21 / #166 追記: 2026-03-21 / #167 追記: 2026-03-21
 > 目的: 後続 Issue (#165 #166 #167) が迷わず着手できる粒度での設計整理
 
-> #765 更新: Dashboard は月別の所属表示用に `season_id` を追加取得（現行17列）。月別は `seasons` を正本として表示し、現在シーズンへ補完しない。以下の #165 実装サマリーは当時の記録。
+> #765 更新: Dashboard は月別の所属表示用に `season_id` を追加取得（当時17列）。月別は `seasons` を正本として表示し、現在シーズンへ補完しない。以下の #165 実装サマリーは当時の記録。
+
+> #928 ではホームで食事の状態と版を取得する。現行の取得列は19列で、旧DBでは未導入の列を除いて取得する。
 
 > #778 更新: 食事記録は `calories > 0` を記録済み、`calories / protein / fat / carbs` の全 `NULL` を未記録とする。`0 kcal` は絶食日として扱わず、保存・集計・表示・ML処理から除外する。
 
@@ -77,7 +79,7 @@ Dashboard は 18列中 16列を使用しており全列に近い。ただし:
 
 | 関数名 | 取得テーブル | SELECT 列 | 絞り込み | sort | 戻り値型 | fallback 方針 |
 |---|---|---|---|---|---|---|
-| `fetchDashboardDailyLogs()` | `daily_logs` | 18列（season_id, nutrition_status 含む） | なし | log_date ASC・全期間 | `QueryResult<DashboardDailyLog[]>` | error banner 表示、空配列フォールバック |
+| `fetchDashboardDailyLogs()` | `daily_logs` | 19列（season_id, nutrition_status, nutrition_revision 含む） | なし | log_date ASC・全期間 | `QueryResult<DashboardDailyLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchMacroDailyLogs(days, today)` | `daily_logs` | 8列（log_date/weight/calories/protein/fat/carbs/season_id/nutrition_status） | `log_date <= today`（JST） | log_date DESC LIMIT days | `QueryResult<MacroDailyLog[]>` | error banner 表示・早期 return |
 | `fetchTdeeDailyLogs(limit=180)` | `daily_logs` | 3列（log_date/weight/calories） | なし | log_date DESC LIMIT 180 | `QueryResult<TdeeDailyLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchLatestUpdatedAt()` | `daily_logs` | updated_at | なし | updated_at DESC LIMIT 1 | `string \| null \| undefined` | 0件は null、取得失敗は undefined（鮮度不明） |
@@ -155,7 +157,7 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 
 ### 2-1. Dashboard (`src/app/page.tsx`)
 
-**使用クエリ:** `fetchDashboardDailyLogs()` (18列・全期間 — #165 実装、#765 所属列追加)
+**使用クエリ:** `fetchDashboardDailyLogs()` (19列・全期間 — #165 実装、#765 所属列追加)
 
 **実際に参照する列:**
 
@@ -163,6 +165,7 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 |---|---|---|
 | `log_date` | calcReadiness, calcWeeklyReview, calcDataQuality, ForecastChart, RecentLogsTable, MonthlyCalendar, monthlyGoalVisualization, buildMonthStats | 日付インデックスとして全処理で使用 |
 | `weight` | calcReadiness (7d/14d 平均・トレンド), calcWeeklyReview, buildMonthStats, monthlyGoalVisualization, ForecastChart, MonthlyCalendar | null 許容 |
+| `nutrition_status` / `nutrition_revision` | 今日の食事・週次レビュー | 日合計の状態と追記可能な環境を区別する。版がない環境では追記を案内しない。 |
 | `calories` | calcWeeklyReview (栄養収支), buildMonthStats, calcDataQuality, RecentLogsTable | null 許容 |
 | `protein` | calcWeeklyReview (PFC 比率), buildMonthStats | null 許容 |
 | `fat` | buildMonthStats (月間平均算出用・将来拡張) | 現状 MonthStats に avgFat なし、ただし calcWeeklyReview経由間接参照 |

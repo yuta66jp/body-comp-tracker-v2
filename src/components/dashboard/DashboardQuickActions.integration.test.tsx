@@ -1,7 +1,7 @@
 // @jest-environment jest-environment-jsdom
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { GoogleHealthStatusSnapshot } from "@/lib/googleHealth/status";
 
 jest.mock("next/navigation", () => ({
@@ -46,5 +46,66 @@ describe("DashboardQuickActions", () => {
 
     expect(screen.getByRole("button", { name: "食事・体重を記録する" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Google Health 同期" })).toBeInTheDocument();
+  });
+});
+const goals = { goalCalories: 2200, proteinTarget: 152, fatTarget: 60, carbsTarget: 263 };
+const date = "2026-12-29";
+const log = { log_date: date, calories: 420, protein: 22, fat: 8, carbs: 65, nutrition_status: "draft" as const };
+const todayMeal = { date, log, failed: false, canAppend: true };
+
+describe("今日の食事", () => {
+  beforeEach(() => { jest.useFakeTimers().setSystemTime(new Date("2026-12-29T04:00:00Z")); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  it("当日の設定残量を示し、1操作で記録を開き、閉じると同じボタンに戻る", () => {
+    const view = render(<DashboardQuickActions todayMeal={todayMeal} goals={goals} googleHealthStatus={makeStatus()} />);
+    expect(screen.getByText("1,780")).toBeVisible();
+    for (const amount of [130, 52, 198]) expect(screen.getByText(`残り ${amount} g`)).toBeVisible();
+    const trigger = screen.getByRole("button", { name: "食事を追記" });
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    expect(trigger).toHaveFocus();
+    view.rerender(<DashboardQuickActions todayMeal={{ ...todayMeal, log: {
+      ...log, calories: 770, protein: 42, fat: 14, carbs: 119, nutrition_status: "confirmed",
+    } }} goals={goals} googleHealthStatus={makeStatus()} />);
+    expect(screen.getByText("1,430")).toBeVisible();
+    expect(screen.getByText("確定済み")).toBeVisible();
+    expect(screen.getByText("残り 110 g")).toBeVisible();
+  });
+
+  it.each([null, { ...log, calories: null }, { ...log, log_date: "2026-12-28" }, { ...log, log_date: "2026-12-30" }])(
+    "食事がなければ当日以外で補わず記録を案内する", row => {
+      render(<DashboardQuickActions todayMeal={{ ...todayMeal, log: row }} goals={{ ...goals, goalCalories: null }} googleHealthStatus={makeStatus()} />);
+      expect(screen.getByRole("button", { name: "食事を記録" })).toBeVisible();
+      expect(screen.queryByText("1,780")).toBeNull();
+      expect(screen.getByRole("link", { name: "設定で目標マクロを入力" })).toHaveAttribute("href", "/settings#settings-heading-macro");
+    }
+  );
+
+  it("一部の目標や実績が不明なとき他の残量を維持し、旧DBでは追記を案内しない", () => {
+    render(<DashboardQuickActions todayMeal={{ ...todayMeal, canAppend: false, log: { ...log, fat: null, nutrition_status: null } }}
+      goals={{ ...goals, proteinTarget: null }} googleHealthStatus={makeStatus()} />);
+    expect(screen.getByText("22 g / 未設定")).toBeVisible();
+    expect(screen.getByText("不明 / 60 g")).toBeVisible();
+    expect(screen.getByText("残り 198 g")).toBeVisible();
+    expect(screen.getByRole("link", { name: "設定で目標マクロを入力" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "食事を追記" })).toBeNull();
+  });
+
+  it("ログや設定の取得失敗を未設定と取り違えない", () => {
+    const view = render(<DashboardQuickActions todayMeal={todayMeal} goals={null} googleHealthStatus={makeStatus()} />);
+    expect(screen.getByText(/設定目標を取得できません/)).toBeVisible();
+    expect(screen.queryByText("設定で目標マクロを入力")).toBeNull();
+    view.rerender(<DashboardQuickActions todayMeal={{ ...todayMeal, failed: true }} goals={goals} googleHealthStatus={makeStatus()} />);
+    expect(screen.getByText(/今日の記録を取得できません/)).toBeVisible();
+    expect(screen.queryByText("1,780")).toBeNull();
+  });
+
+  it("日付が変わったら前日のカードから別日の食事を操作しない", () => {
+    render(<DashboardQuickActions todayMeal={todayMeal} goals={goals} googleHealthStatus={makeStatus()} />);
+    jest.setSystemTime(new Date("2026-12-29T15:00:00Z"));
+    fireEvent.click(screen.getByRole("button", { name: "食事を追記" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { addDaysStr, toJstDateStr } from "../src/lib/utils/date";
 import { loginForWrite } from "./writeSession";
 
 // テストデータは run-smoke.mjs がジョブ終了時に一時環境ごと回収する。
@@ -7,7 +8,7 @@ test.describe.configure({ retries: 0 });
 const TEST_LOG_DATE = "2099-12-31";
 
 async function openLog(page: Page) {
-  await page.getByRole("button", { name: "食事・体重を記録する" }).click();
+  await page.getByRole("button", { name: "体重・体調" }).click();
   const dialog = page.getByRole("dialog", { name: "食事・体重ログ入力" });
   await dialog.getByLabel("日付", { exact: true }).fill(TEST_LOG_DATE);
   return dialog;
@@ -88,4 +89,91 @@ test("同時の追記は同じ操作なら1回、別操作なら競合する", a
   expect(different.map(r => r.data ?? r.error?.message).sort()).toEqual(["applied", "nutrition_conflict"]);
   expect((await append(first.nutrition_revision, request)).data).toBe("already_applied");
   expect((await read()).calories).toBe(1120);
+});
+test("当日の追記、残量、確定をホームと週集計で確認できる", async ({ page, baseURL }, testInfo) => {
+  test.setTimeout(90_000);
+  const { client, userId } = await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");
+  const today = toJstDateStr();
+  const iso = (days: number) => addDaysStr(today, days)!;
+  const capture = async (name: string) => {
+    await page.screenshot({ path: testInfo.outputPath(`p2-${name}.png`) });
+  };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "今日の食事" });
+  await expect(card.getByRole("button", { name: "食事を記録" })).toBeVisible();
+  await card.getByRole("link", { name: "設定で目標マクロを入力" }).click();
+  await expect(page.getByRole("button", { name: "目標マクロを閉じる" })).toBeVisible();
+  await capture("settings");
+  const goals = { target_calories_kcal: 2200, target_protein_g: 152, target_fat_g: 60, target_carbs_g: 263 };
+  expect((await client.from("settings").upsert(Object.entries(goals).map(([key, value_num]) => ({
+    user_id: userId, key, value_num,
+  })))).error).toBeNull();
+  expect((await client.from("food_master").insert({
+    user_id: userId, name: "チキンと雑穀ごはん", calories: 350, protein: 20, fat: 6, carbs: 54,
+  })).error).toBeNull();
+  for (let i = -13; i <= 0; i++) {
+    const fields = i === 0
+      ? { weight: 70.5, calories: 420, protein: 22, fat: 8, carbs: 65, nutrition_status: "draft" }
+      : { weight: 70.5, calories: 2100, protein: 150, fat: 60, carbs: 240, nutrition_status: "confirmed" };
+    expect((await client.rpc("save_daily_log_with_status", { p_log_date: iso(i), p_fields: fields })).error).toBeNull();
+  }
+  const started = await client.rpc("start_or_switch_season", {
+    p_expected_active_season_id: null, p_expected_active_season_updated_at: null, p_name: "減量期", p_phase: "Cut",
+    p_previous_plan_snapshot: null, p_start_date: iso(-13), p_target_date: iso(72), p_target_weight: 70,
+  });
+  expect(started.error).toBeNull();
+  await page.goto("/");
+  const trigger = card.getByRole("button", { name: "食事を追記" });
+  const dialog = page.getByRole("dialog", { name: "食事・体重ログ入力" });
+  for (const width of [320, 360, 1440, 390]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 960 : 844 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(trigger).toBeInViewport({ ratio: 1 });
+    await expect(card.getByText("1,780")).toBeInViewport();
+    await capture("home-" + width);
+    await expect(card.getByText("残り 130 g")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByText("調整後の試算").scrollIntoViewIfNeeded();
+    await capture("nav-" + width);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await trigger.click();
+    await expect(dialog.getByPlaceholder("食品名で検索...")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "この日に追記" })).toHaveAttribute("aria-pressed", "true");
+    await expect(dialog.getByPlaceholder("食品名で検索...")).toBeInViewport();
+    await dialog.getByRole("button", { name: "チキンと雑穀ごはんを追加" }).click();
+    await expect(dialog.getByRole("button", { name: "追記して保存" })).toBeInViewport({ ratio: 1 });
+    await dialog.getByRole("button", { name: /内訳/ }).click();
+    await expect(dialog.getByRole("region", { name: "設定目標と残量" })).toContainText("残り 1,430 kcal");
+    await capture("append-" + width);
+    await expect(dialog.getByRole("region", { name: "設定目標と残量" })).toContainText("P 残り 110 g");
+    await expect(dialog.getByRole("region", { name: "設定目標と残量" })).toContainText("F 残り 46 g");
+    await expect(dialog.getByRole("region", { name: "設定目標と残量" })).toContainText("C 残り 144 g");
+    if (width !== 390) {
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "破棄して閉じる" }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    }
+  }
+  await dialog.getByRole("button", { name: "追記して保存" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card.getByText("1,430")).toBeVisible();
+  await expect(card.getByText("残り 110 g")).toBeVisible();
+  await expect(page.getByText("調整後の試算").locator("..")).toContainText("2,050");
+  await expect(page.getByText(/集計6日（確定6日）.*入力中1日は集計外/).first()).toBeVisible();
+  await capture("saved");
+  await card.getByRole("button", { name: "入力中の食事を確認" }).click();
+  await dialog.getByRole("checkbox", { name: "この日の食事を確定" }).check();
+  await dialog.getByRole("button", { name: "確定して保存" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card.getByText("確定済み")).toBeVisible();
+  await capture("confirmed");
+  await expect(page.getByText(/集計6日（確定6日）.*入力中1日は集計外/)).toHaveCount(0);
+  await expect(page.getByText("集計7日（確定7日）").first()).toBeVisible();
+  const { data } = await client.from("daily_logs").select("calories,protein,fat,carbs,nutrition_status").eq("log_date", today).single();
+  expect(data).toEqual({ calories: 770, protein: 42, fat: 14, carbs: 119, nutrition_status: "confirmed" });
+  await page.goto("/macro");
+  await expect(page.getByText("週平均カロリー", { exact: true }).locator("..")).toContainText("1,910");
+  await capture("macro");
 });

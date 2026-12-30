@@ -19,10 +19,20 @@ import type { MealGoals } from "@/lib/utils/mealBalance";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { PenLine, X, ChevronRight } from "lucide-react";
+import { TodayMealCard, type TodayMeal } from "./TodayMealCard";
+import { toJstDateStr } from "@/lib/utils/date";
 import { MealLogger, type MealLoggerHandle } from "@/components/meal/MealLogger";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
-export function MobileMealLoggerSheet({ legacyNutrition, goals }: { legacyNutrition?: boolean; goals?: MealGoals | null } = {}) {
+interface SheetProps {
+  legacyNutrition?: boolean;
+  goals?: MealGoals | null;
+  todayMeal?: TodayMeal;
+  onStale?: () => void;
+}
+
+export function MobileMealLoggerSheet({ legacyNutrition, goals, todayMeal, onStale }: SheetProps = {}) {
+  const [foodEntry, setFoodEntry] = useState(false);
   const [open, setOpen] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const formRef = useRef<MealLoggerHandle>(null);
@@ -138,21 +148,32 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals }: { legacyNutrit
 
   return (
     <div>
-      {/* ── Trigger ── */}
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-2.5 rounded-xl border border-slate-100 bg-white px-3.5 py-2.5 shadow-sm transition-all hover:bg-slate-50 hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:shadow-none dark:hover:bg-slate-800/60 lg:max-w-xs"
-      >
-        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-900/30">
-          <PenLine size={15} className="text-blue-600 dark:text-blue-400" />
-        </div>
-        <span className="flex-1 text-left text-sm font-semibold text-slate-700 dark:text-slate-200">
-          食事・体重を記録する
-        </span>
-        <ChevronRight size={14} className="flex-shrink-0 text-slate-300 dark:text-slate-600" />
-      </button>
+      {todayMeal ? (
+        <TodayMealCard today={todayMeal} goals={goals ?? null} onOpen={(event, food) => {
+          if (todayMeal.date !== toJstDateStr()) {
+            onStale?.();
+            return;
+          }
+          triggerRef.current = event.currentTarget;
+          setFoodEntry(food);
+          setOpen(true);
+        }} />
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex w-full items-center gap-2.5 rounded-xl border border-slate-100 bg-white px-3.5 py-2.5 shadow-sm transition-all hover:bg-slate-50 hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:shadow-none dark:hover:bg-slate-800/60 lg:max-w-xs"
+        >
+          <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-900/30">
+            <PenLine size={15} className="text-blue-600 dark:text-blue-400" />
+          </div>
+          <span className="flex-1 text-left text-sm font-semibold text-slate-700 dark:text-slate-200">
+            食事・体重を記録する
+          </span>
+          <ChevronRight size={14} className="flex-shrink-0 text-slate-300 dark:text-slate-600" />
+        </button>
+      )}
 
       {/* ── Backdrop ── */}
       {open && (
@@ -211,7 +232,7 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals }: { legacyNutrit
               if (event.currentTarget.contains(event.target)) lastFormFocus.current = event.target;
             }}
           >
-            <MealLogger goals={goals} legacyNutrition={legacyNutrition} ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
+            <MealLogger initialDate={todayMeal?.date} foodEntry={foodEntry} goals={goals} legacyNutrition={legacyNutrition} ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
           </div>
         </div>
       )}

@@ -28,6 +28,6 @@ export async function loginForWrite(page: Page, baseURL: string | undefined, fla
   });
   expect(response.ok()).toBe(true);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "食事・体重を記録する" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "体重・体調" })).toBeVisible();
   return { client, userId };
 }

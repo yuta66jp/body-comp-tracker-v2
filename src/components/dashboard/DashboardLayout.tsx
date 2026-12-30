@@ -1,5 +1,6 @@
 "use client";
 
+import type { TodayMeal } from "./TodayMealCard";
 import type { MealGoals } from "@/lib/utils/mealBalance";
 
 /**
@@ -21,9 +22,10 @@ interface DashboardLayoutProps {
   googleHealthStatus: GoogleHealthStatusSnapshot;
   legacyNutrition?: boolean;
   goals?: MealGoals | null;
+  todayMeal?: TodayMeal;
 }
 
-export function DashboardLayout({ children, header, googleHealthStatus, legacyNutrition, goals }: DashboardLayoutProps) {
+export function DashboardLayout({ children, header, googleHealthStatus, legacyNutrition, goals, todayMeal }: DashboardLayoutProps) {
   return (
     <div className="flex flex-col min-h-screen bg-slate-50 py-6 gap-2 dark:bg-slate-950">
       {/* 全幅ヘッダー（シーズンバッジ・エラーバナーなど） */}
@@ -32,7 +34,7 @@ export function DashboardLayout({ children, header, googleHealthStatus, legacyNu
       {/* メインコンテンツ（full-width） */}
       <main className="flex flex-col gap-6">
         {/* 記録・Google Health 同期の主要アクション */}
-        <DashboardQuickActions goals={goals} legacyNutrition={legacyNutrition} googleHealthStatus={googleHealthStatus} />
+        <DashboardQuickActions todayMeal={todayMeal} goals={goals} legacyNutrition={legacyNutrition} googleHealthStatus={googleHealthStatus} />
 
         {children}
       </main>

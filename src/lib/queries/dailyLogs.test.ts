@@ -63,7 +63,7 @@ function setupLimitChain(result: ChainResult) {
 describe("fetchDashboardDailyLogs", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("所属IDと未所属のnullを含む18列を取得し、日付昇順で返す", async () => {
+  it("所属IDと未所属のnullを含む19列を取得し、日付昇順で返す", async () => {
     const rows = [
       { log_date: "2026-06-01", weight: 70, season_id: 6 },
       { log_date: "2026-08-24", weight: 70, season_id: null },
@@ -75,7 +75,7 @@ describe("fetchDashboardDailyLogs", () => {
       "log_date, weight, calories, protein, fat, carbs, " +
       "is_cheat_day, is_refeed_day, is_eating_out, is_travel_day, " +
       "is_tanning_day, is_posing_day, " +
-      "had_bowel_movement, training_type, work_mode, updated_at, season_id, nutrition_status", { count: "exact" }
+      "had_bowel_movement, training_type, work_mode, updated_at, season_id, nutrition_status, nutrition_revision", { count: "exact" }
     );
     expect(mockOrder).toHaveBeenCalledWith("log_date", { ascending: true });
   });
@@ -412,6 +412,17 @@ describe("食事状態の投影", () => {
     setupLimitChain({ data, error: null });
     expect(await fetchMacroDailyLogs(60, "2026-12-30")).toEqual({ kind: "ok", data });
     for (const [projection] of mockSelect.mock.calls) expect(projection).toContain("nutrition_status");
+  });
+
+  it("状態だけ導入済みの環境では、版以外の列は維持する", async () => {
+    const data = [{ log_date: "2026-12-30", nutrition_status: "draft", calories: 420 }];
+    setupChain({ data, error: null });
+    mockOrder.mockReturnValueOnce({ range: async () => ({
+      data: null, count: null, error: { code: "42703", message: "daily_logs.nutrition_revision does not exist" },
+    }) });
+    expect(await fetchDashboardDailyLogs()).toEqual({ kind: "ok", data });
+    expect(mockSelect.mock.calls[1][0]).toContain("nutrition_status");
+    expect(mockSelect.mock.calls[1][0]).not.toContain("nutrition_revision");
   });
 
   it("旧DBの列未定義だけ旧投影を使う", async () => {
