@@ -118,17 +118,18 @@ export function buildSeasonHistoryData(
   const records = sortedSeasons.map((season) => {
     const label = labels.get(season.id) ?? season.name;
     const dailyForSeason = dailyLogs.filter(
-      (log) => log.season_id === season.id && isWithinSeason(season, log.log_date)
+      (log) => log.season_id === season.id && log.log_date <= today && isWithinSeason(season, log.log_date)
     );
 
     const careerById = careerLogs.flatMap((log, index) => {
       if (log.season_id !== season.id) return [];
       consumedCareerIndexes.add(index);
-      return isWithinSeason(season, log.log_date) ? [log] : [];
+      return log.log_date <= today && isWithinSeason(season, log.log_date) ? [log] : [];
     });
 
     const legacyByIdentity = careerLogs.flatMap((log, index) => {
       if (
+        log.log_date > today ||
         log.season_id !== undefined ||
         consumedCareerIndexes.has(index) ||
         log.season !== season.name ||
@@ -141,18 +142,14 @@ export function buildSeasonHistoryData(
       return [log];
     });
 
-    const sourceLogs =
-      dailyForSeason.some((log) => log.weight !== null)
-        ? dailyForSeason
-        : careerById.length > 0
-          ? careerById
-          : legacyByIdentity;
-    const source: SeasonHistorySource =
-      dailyForSeason.some((log) => log.weight !== null)
-        ? "daily_logs"
-        : sourceLogs.length > 0
-          ? "career_logs"
-          : "none";
+    const dailyAvailable = dailyForSeason.some((log) => log.weight !== null);
+    const archive = season.status === "completed"
+      ? (careerById.length > 0 ? careerById : legacyByIdentity)
+      : [];
+    const sourceLogs = dailyAvailable ? dailyForSeason : archive;
+    const source: SeasonHistorySource = dailyAvailable
+      ? "daily_logs"
+      : archive.length > 0 ? "career_logs" : "none";
     const logs = toCareerLogs(season, label, sourceLogs);
     const latestWeight = logs.at(-1)?.weight ?? season.endWeight ?? null;
     const actualForGoal = season.status === "completed"
@@ -196,7 +193,7 @@ export function buildSeasonHistoryData(
   });
 
   const remainingLegacy = careerLogs.filter(
-    (_, index) => !consumedCareerIndexes.has(index)
+    (log, index) => log.log_date <= today && !consumedCareerIndexes.has(index)
   );
   const legacyGroups = new Map<string, CareerLog[]>();
   for (const log of remainingLegacy) {

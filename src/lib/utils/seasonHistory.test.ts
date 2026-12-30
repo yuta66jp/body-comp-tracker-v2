@@ -126,6 +126,32 @@ describe("buildSeasonHistoryData", () => {
     expect(result.unassignedLogCount).toBe(1);
   });
 
+  it("日本時間の今日までの実績だけを目標・月次・比較に渡す", () => {
+    const current = { ...activeBulk, phase: "Cut" as const, targetWeight: 70 };
+    const logs = [
+      { log_date: "2026-05-01", weight: 72, season_id: 2 },
+      { log_date: "2026-05-02", weight: 69, season_id: 2 },
+    ];
+    const record = buildSeasonHistoryData([current], logs, [], "2026-05-01").records[0]!;
+    expect(record).toMatchObject({ latestWeight: 72, goalStatus: "not_achieved" });
+    expect(record.logs).toHaveLength(1);
+    expect(record.planEntries.find((p) => p.month === "2026-05")?.actualWeight).toBe(72);
+    expect(buildSeasonHistoryData([current], logs, [], "2026-05-02").records[0]!.latestWeight).toBe(69);
+  });
+
+  it("未来日のみの進行中に移行履歴を流用しない", () => {
+    const result = buildSeasonHistoryData([activeBulk],
+      [{ log_date: "2026-05-03", weight: 74, season_id: 2 }],
+      [career({ season_id: 2, log_date: "2026-05-01" })], "2026-05-02");
+    expect(result.records[0]).toMatchObject({ latestWeight: null, source: "none", goalStatus: "unknown", logs: [] });
+  });
+
+  it("終了済みの判定には最終測定値より終了体重を優先する", () => {
+    const data = buildSeasonHistoryData([completedCut],
+      [{ log_date: "2026-03-30", weight: 71, season_id: 1 }], [], "2026-04-01");
+    expect(data.records[0]).toMatchObject({ latestWeight: 71, goalStatus: "achieved" });
+  });
+
   it("終了済みsnapshotは現在日やログから再計算しない", () => {
     const result = buildSeasonHistoryData(
       [completedCut],
