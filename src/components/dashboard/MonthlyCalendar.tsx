@@ -37,6 +37,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { LogEditorLauncher } from "./DashboardControls";
 import { DayPicker } from "react-day-picker";
 import { ja } from "date-fns/locale";
 import * as JapaneseHolidays from "japanese-holidays";
@@ -352,6 +353,7 @@ function DayDetailPanel({
   const dateObj    = new Date(y, mo - 1, d);
   const dow        = DOW_JA[dateObj.getDay()];
   const dateLabel = `${y}年${mo}月${d}日（${dow}）`;
+  const editor = useContext(LogEditorLauncher);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -471,8 +473,14 @@ function DayDetailPanel({
 
             </div>
           )}
-
-
+        </div>
+      )}
+      {editor && (
+        <div className="p-3">
+          <button type="button" onClick={event => editor.current?.openDate(dateKey, event.currentTarget)}
+            className="min-h-11 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">
+            {data ? "この日を編集" : "この日に記録"}
+          </button>
         </div>
       )}
     </div>

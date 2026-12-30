@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { CalendarLauncher, type CalendarHandle } from "./DashboardControls";
+import { CalendarLauncher, type CalendarHandle, LogEditorLauncher, type LogEditorHandle } from "./DashboardControls";
 import type { TodayMeal } from "./TodayMealCard";
 import type { MealGoals } from "@/lib/utils/mealBalance";
 
@@ -29,6 +29,7 @@ interface DashboardLayoutProps {
 }
 
 export function DashboardLayout({ children, header, weightCard, googleHealthStatus, legacyNutrition, goals, todayMeal }: DashboardLayoutProps) {
+  const editor = useRef<LogEditorHandle>(null);
   const calendar = useRef<CalendarHandle>(null);
   return (
     <div className="flex min-h-screen flex-col gap-2 bg-slate-50 py-2 sm:py-4 dark:bg-slate-950">
@@ -39,8 +40,10 @@ export function DashboardLayout({ children, header, weightCard, googleHealthStat
       <main className="flex min-w-0 flex-col gap-3 sm:gap-4">
         {/* 記録・Google Health 同期の主要アクション */}
         <CalendarLauncher.Provider value={calendar}>
-          <DashboardQuickActions weightCard={weightCard} todayMeal={todayMeal} goals={goals} legacyNutrition={legacyNutrition} googleHealthStatus={googleHealthStatus} />
-          {children}
+          <LogEditorLauncher.Provider value={editor}>
+            <DashboardQuickActions weightCard={weightCard} todayMeal={todayMeal} goals={goals} legacyNutrition={legacyNutrition} googleHealthStatus={googleHealthStatus} />
+            {children}
+          </LogEditorLauncher.Provider>
         </CalendarLauncher.Provider>
       </main>
     </div>
