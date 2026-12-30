@@ -20,7 +20,7 @@ jest.mock("recharts", () => ({
   ),
   Line:               () => <div data-testid="recharts-line" />,
   XAxis:              () => <div data-testid="recharts-xaxis" />,
-  YAxis:              () => <div data-testid="recharts-yaxis" />,
+  YAxis:              ({ domain }: { domain: number[] }) => <div data-testid="recharts-yaxis">{domain.join(",")}</div>,
   CartesianGrid:      () => <div data-testid="recharts-grid" />,
   Tooltip:            () => <div data-testid="recharts-tooltip" />,
   ReferenceLine:      () => <div data-testid="recharts-ref-line" />,
@@ -51,6 +51,24 @@ it("凡例は描画領域の外に置き、期間に合わせて予測の表示�
     fireEvent.click(screen.getByRole("button", { name }));
     expect(legend.textContent?.includes("AI予測")).toBe(["全体", "60日"].includes(name));
   }
+});
+
+it("拡大は表示中の移動平均と目標を含め、期間別の標準縮尺に戻せる", () => {
+  const date = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
+  render(<ForecastChart logs={[]} sma7={[{ date, value: 70.7 }]}
+    predictions={[{ ...basePrediction, ds: date }]} goalWeight={65} />);
+  const domain = () => screen.getByTestId("recharts-yaxis").textContent!.split(",").map(Number);
+  const initial = domain();
+  const toggle = screen.getByRole("button", { name: "縦軸を拡大" });
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(domain()[0]).toBeLessThan(65);
+  expect(domain()[1]).toBeGreaterThan(70.7);
+  fireEvent.click(screen.getByRole("button", { name: "7日" }));
+  expect(domain()[0]).toBeGreaterThan(70);
+  fireEvent.click(screen.getByRole("button", { name: "全体" }));
+  fireEvent.click(toggle);
+  expect(domain()).toEqual(initial);
 });
 
 const baseProps = {

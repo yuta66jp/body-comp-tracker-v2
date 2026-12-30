@@ -1,6 +1,6 @@
 import cases from "@/test/ewTrendCases.json";
 import { addDaysStr } from "./date";
-import { buildForecastMap, calcEwLinearForecast, buildYAxisConfig } from "./forecastUtils";
+import { buildForecastMap, calcEwLinearForecast, buildYAxisConfig, weightZoomAxis } from "./forecastUtils";
 
 // ─── calcEwLinearForecast ─────────────────────────────────────────────────────
 
@@ -270,4 +270,22 @@ it("平均の最終有効点と起点の間も暦日で延長し、起点後の�
   ], "2026-12-14");
   expect(points[0]!.date).toBe("2026-12-15");
   expect(points[0]!.value).toBeCloseTo(68, 6);
+});
+describe("weightZoomAxis", () => {
+  it.each([[70.5], [70.5, 70.5], [70.3, 70.7, 70], [70, 125, 55], [70.001, 70.002]])(
+    "単点・一定値・離れた目標の上下を確保する %p", (...values) => {
+      const axis = weightZoomAxis([null, undefined, NaN, 0, ...values])!;
+      expect(axis.min).toBeLessThan(Math.min(...values));
+      expect(axis.max).toBeGreaterThan(Math.max(...values));
+      expect(axis.min).toBeGreaterThan(0);
+      expect(new Set(axis.ticks).size).toBe(axis.ticks.length);
+      expect(axis.ticks.length).toBeLessThanOrEqual(9);
+    }
+  );
+
+  it("70kg付近を拡大し、データなしでは拡大しない", () => {
+    const zoom = weightZoomAxis([70.3, 70.7, 70])!;
+    expect(zoom.max - zoom.min).toBeLessThan(2);
+    expect(weightZoomAxis([null, undefined, NaN, Infinity, 0])).toBeNull();
+  });
 });
