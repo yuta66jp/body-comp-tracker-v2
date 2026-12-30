@@ -44,6 +44,8 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await page.goto("/");
     await page.getByRole("button", { name: "食事・体重を記録する" }).click();
     const dialog = page.getByRole("dialog", { name: "食事・体重ログ入力" });
+    await expect(dialog.getByRole("button", { name: "食品を追加", exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole("button", { name: "保存", exact: true })).toBeInViewport({ ratio: 1 });
     await dialog.getByLabel("日付", { exact: true }).fill(date);
     const weight = dialog.getByLabel("体重 (kg)", { exact: true });
     await weight.fill("70");
@@ -74,6 +76,16 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await dialog.getByRole("tab", { name: "単品", exact: true }).click();
     await dialog.getByPlaceholder("食品名で検索...").fill(foodName);
     await dialog.getByRole("button", { name: `${foodName}を追加`, exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "保存", exact: true })).toBeInViewport({ ratio: 1 });
+    for (const checkWidth of [320, 360, 390, 1440]) {
+      await page.setViewportSize({ width: checkWidth, height: checkWidth === 360 ? 460 : 844 });
+      await expect(dialog.getByRole("button", { name: "保存", exact: true })).toBeInViewport({ ratio: 1 });
+      const scroll = dialog.locator("[data-meal-scroll]");
+      await expect.poll(() => scroll.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await dialog.getByLabel(`${copiedName}の食数`, { exact: true }).focus();
+      await expect(dialog.getByLabel(`${copiedName}の食数`, { exact: true })).toBeInViewport();
+    }
+    await page.setViewportSize({ width, height });
     await dialog.screenshot({ path: testInfo.outputPath(`cart-${width}.png`) });
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
     await expect(dialog).toHaveCount(0);

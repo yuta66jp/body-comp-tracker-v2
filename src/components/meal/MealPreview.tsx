@@ -31,7 +31,7 @@ export function MealPreview({ saved, current, after, mode }: {
     </tr>
   );
   return (
-    <section aria-label="保存後の見込み" className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+    <section id="meal-preview" aria-label="保存後の見込み" className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
       <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">保存後の見込み</h3>
       {saved && mode === "replace" && (
         <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">

@@ -7,6 +7,7 @@ import { Loader2, PenLine, X, Undo2, ChevronDown, Plus } from "lucide-react";
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toast } from "@/components/ui/Toast";
+import { mealBalance } from "@/lib/utils/mealBalance";
 import { MealBalancePanel } from "./MealBalancePanel";
 import { afterMeal, MealPreview, type MealMode } from "./MealPreview";
 import { saveDailyLog, type SaveDailyLogInput } from "@/app/actions/saveDailyLog";
@@ -536,10 +537,19 @@ export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showH
         : "border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300 dark:hover:border-slate-500 dark:hover:bg-slate-600"
     }`;
 
-  const content = (
-    <div className={sidebar ? "flex flex-col gap-4 min-w-0 overflow-hidden" : "border-t border-slate-100 px-5 pb-5 pt-4"}>
-      {/* 日付・体重・メモ */}
-      <div className={`grid gap-3 min-w-0 ${sidebar ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-3"}`}>
+  const projected = goals && logReady && hasCart && !invalidCart ? mealBalance(goals, after).calories : null;
+  const scrollToFood = () => {
+    if (!foodPickerOpen) requestAnimationFrame(() => {
+      const picker = document.getElementById("meal-food-picker");
+      picker?.scrollIntoView?.({ block: "nearest" });
+      picker?.querySelector("input")?.focus();
+    });
+    setFoodPickerOpen(!foodPickerOpen);
+  };
+
+  const fields = (
+    <div className="flex min-w-0 flex-col gap-3 px-4 py-3 sm:px-5">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-3">
         <div className="min-w-0">
           <label htmlFor="meal-log-date" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">日付</label>
           <input id="meal-log-date" type="date" value={date} onChange={(e) => handleDateChange(e.target.value)} className={dateTimeInputCls} style={{ width: "100%", minWidth: "0" }} />
@@ -554,12 +564,12 @@ export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showH
           ) : !logReady ? (
             <p role="status" className="mt-1 text-xs text-slate-500">記録を確認中…</p>
           ) : hydratedLog ? (
-            <p className="mt-1 text-xs font-medium text-amber-600">既存ログあり — 差分のみ編集できます</p>
+            <p className="sr-only">既存ログあり — 差分のみ編集できます</p>
           ) : (
-            <p className="mt-1 text-xs text-slate-400">新規入力</p>
+            <p className="mr-1 mt-1 inline-block text-xs text-slate-500">新規入力</p>
           ))}
           {logReady && supportsStatus && (
-            <span className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs font-medium ${wasConfirmed
+            <span className={`mt-1 inline-block rounded-full px-2 py-1 text-xs font-medium ${wasConfirmed
               ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200"
               : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200"}`}>
               食事　{nutritionStateLabels[savedState]}
@@ -570,7 +580,7 @@ export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showH
             <button
               type="button"
               onClick={() => handleDateChange("")}
-              className="mt-1 text-[10px] text-slate-400 underline hover:text-rose-400 transition-colors"
+              className="ml-1 min-h-8 text-[11px] text-slate-500 underline hover:text-rose-500 dark:text-slate-400"
             >
               日付をクリア
             </button>
@@ -632,6 +642,99 @@ export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showH
             </p>
           )}
         </div>
+      </div>
+
+      {logReady && canAppend && !clearingNutrition && (
+        <div role="group" aria-label="食事の保存方法" className="flex rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
+          {(["append", "replace"] as const).map(value => (
+            <button key={value} type="button" disabled={mealLocked} aria-pressed={mode === value}
+              className={`min-h-11 flex-1 rounded-lg px-1 text-xs font-semibold ${mode === value
+                ? "bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-blue-200"
+                : "text-slate-600 dark:text-slate-300"}`}
+              onClick={() => { markEdited(); setMealMode(value); }}>
+              {value === "append" ? "この日に追記" : "一日分を置換"}
+            </button>
+          ))}
+        </div>
+      )}
+      {logReady && recordedNutrition && !hasCart && (
+        <div className="grid gap-x-2 rounded-xl bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600 sm:grid-cols-[1fr_auto] dark:bg-slate-800 dark:text-slate-300">
+          <span className="font-semibold">記録済みマクロ:</span>
+          <p>{recordedNutrition}</p>
+          <p>{clearingNutrition ? "消去予定です。保存するまでは元に戻せます。" : mode === "append" ? "今回の食事をこの合計に加えます。" : "食品をカートに入れて保存すると、この日の食事合計が置き換わります。"}</p>
+          <button type="button" className="min-h-9 justify-self-start font-medium text-slate-600 underline sm:col-start-2 sm:row-span-3 sm:row-start-1 dark:text-slate-300" disabled={mealLocked} onClick={() => planNutritionClear(!clearingNutrition)}>
+            {clearingNutrition ? "食事合計を元に戻す" : "食事合計を消去する"}
+          </button>
+        </div>
+      )}
+
+      {/* 食品を追加（開閉式） */}
+      <fieldset disabled={mealLocked} className="flex min-w-0 flex-col gap-2">
+        <button
+          type="button"
+          onClick={scrollToFood} aria-expanded={foodPickerOpen} aria-controls={foodPickerOpen ? "meal-food-picker" : undefined}
+          className="flex min-h-11 w-full items-center justify-between rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-700/60"
+        >
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-200">
+            <Plus size={13} />
+            食品を追加
+            {cartItems.length > 0 && !foodPickerOpen && (
+              <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-900/40 dark:text-blue-400">
+                {cartItems.length}品
+              </span>
+            )}
+          </span>
+          <ChevronDown
+            size={15}
+            className={`text-slate-400 transition-transform duration-200 dark:text-slate-500 ${foodPickerOpen ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        {foodPickerOpen && (
+          <div id="meal-food-picker" className="flex min-w-0 flex-col gap-3">
+            <FoodPicker onAdd={addFood} onAddSet={addFromMenu} onAddTemp={addTempFood} onAddRecipe={addRecipe} />
+            {cartItems.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">今回の食事 <span className="text-xs text-slate-500">{cartItems.length}品</span></p>
+                <Cart items={cartItems} onChange={changeCart} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* カート（閉じているときも品数があれば表示） */}
+        {!foodPickerOpen && cartItems.length > 0 && (
+          <div>
+            <p className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">今回の食事 <span className="text-xs text-slate-500">{cartItems.length}品</span></p>
+            <Cart items={cartItems} onChange={changeCart} />
+          </div>
+        )}
+      </fieldset>
+
+      {invalidCart && !hasInvalidRecipeAmount && (
+        <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+          {invalidTotal ? "合計が0 kcalです。" : invalidGrams ? "食品は0gより多く9,999g以下で入力してください。" : "合計が上限を超えます。"}数量を修正するか、品目をカートから外してください。
+        </p>
+      )}
+
+      {logReady && !retry && hasCart && !invalidCart && (canAppend || !saved) && (
+        <MealPreview saved={saved} current={totals} after={after} mode={mode} />
+      )}
+
+      {logReady && changingNutrition && (clearingNutrition || !canAppend) && (
+        <div id="meal-preview" role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300">
+          <p className="font-semibold">{clearingNutrition ? "この日の食事合計を消去します。" : "この日の食事合計をカートの合計で置き換えます。"}</p>
+          <p>保存済み　{recordedNutrition}</p>
+          <p>保存後　{invalidCart ? "数量を確認してください" : clearingNutrition ? "未記録" : nutritionSummary(totals)}</p>
+        </div>
+      )}
+
+      {goals !== undefined && logReady && !invalidCart && !retry && (
+        <MealBalancePanel goals={goals} date={date} preview={hasCart || clearingNutrition}
+          meal={clearingNutrition ? null : hasCart ? after : saved} clearing={clearingNutrition} />
+      )}
+
+      <div className="grid min-w-0 gap-3 border-t border-slate-100 pt-3 dark:border-slate-700">
         <div>
           <label htmlFor="meal-log-note" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">メモ</label>
           <div className="relative">
@@ -674,30 +777,6 @@ export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showH
           )}
         </div>
       </div>
-
-      {logReady && canAppend && !clearingNutrition && (
-        <div role="group" aria-label="食事の保存方法" className="flex rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
-          {(["append", "replace"] as const).map(value => (
-            <button key={value} type="button" disabled={mealLocked} aria-pressed={mode === value}
-              className={`min-h-11 flex-1 rounded-lg px-1 text-xs font-semibold ${mode === value
-                ? "bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-blue-200"
-                : "text-slate-600 dark:text-slate-300"}`}
-              onClick={() => { markEdited(); setMealMode(value); }}>
-              {value === "append" ? "この日に追記" : "一日分を置換"}
-            </button>
-          ))}
-        </div>
-      )}
-      {logReady && recordedNutrition && !hasCart && (
-        <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-400">
-          <span className="font-semibold">記録済みマクロ:</span>
-          <p>{recordedNutrition}</p>
-          <p>{clearingNutrition ? "消去予定です。保存するまでは元に戻せます。" : mode === "append" ? "今回の食事をこの合計に加えます。" : "食品をカートに入れて保存すると、この日の食事合計が置き換わります。"}</p>
-          <button type="button" className="mt-1 py-2 font-medium underline" disabled={mealLocked} onClick={() => planNutritionClear(!clearingNutrition)}>
-            {clearingNutrition ? "食事合計を元に戻す" : "食事合計を消去する"}
-          </button>
-        </div>
-      )}
 
       {/* 特殊日タグ (is_cheat_day / is_refeed_day / is_eating_out / is_travel_day) */}
       <div className="min-w-0">
@@ -794,72 +873,21 @@ export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showH
         </div>
       </div>
 
-      {/* 食品を追加（開閉式） */}
-      <fieldset disabled={mealLocked} className="flex min-w-0 flex-col gap-2">
-        <button
-          type="button"
-          onClick={() => setFoodPickerOpen((v) => !v)}
-          className="flex w-full items-center justify-between rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-700/60"
-        >
-          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <Plus size={13} />
-            食品を追加
-            {cartItems.length > 0 && !foodPickerOpen && (
-              <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-900/40 dark:text-blue-400">
-                {cartItems.length}品
-              </span>
-            )}
-          </span>
-          <ChevronDown
-            size={15}
-            className={`text-slate-400 transition-transform duration-200 dark:text-slate-500 ${foodPickerOpen ? "rotate-180" : ""}`}
-          />
+    </div>
+  );
+
+  const saveDetails = (
+    <div className="min-h-0 space-y-1 overflow-y-auto overscroll-contain">
+      {logReady && hasCart && !retry && (
+        invalidCart ? <p className="text-xs text-rose-600 dark:text-rose-300">数量・合計を確認してください。</p> :
+        <button type="button" className="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-2 rounded-lg bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+          onClick={() => document.getElementById("meal-preview")?.scrollIntoView({ block: "center" })}>
+          <span>{mode === "append" ? "追記後" : saved ? "置換後" : "保存後"} {after.calories?.toLocaleString("ja-JP")} kcal</span>
+          {projected && projected.remaining !== null && <span>{projected.text}</span>}
+          <span className="underline">内訳</span>
         </button>
-
-        {foodPickerOpen && (
-          <div className="flex flex-col gap-3">
-            <FoodPicker onAdd={addFood} onAddSet={addFromMenu} onAddTemp={addTempFood} onAddRecipe={addRecipe} />
-            {cartItems.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">カート</p>
-                <Cart items={cartItems} onChange={changeCart} />
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* カート（閉じているときも品数があれば表示） */}
-        {!foodPickerOpen && cartItems.length > 0 && (
-          <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">カート</p>
-            <Cart items={cartItems} onChange={changeCart} />
-          </div>
-        )}
-      </fieldset>
-
-      {invalidCart && !hasInvalidRecipeAmount && (
-        <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
-          {invalidTotal ? "合計が0 kcalです。" : invalidGrams ? "食品は0gより多く9,999g以下で入力してください。" : "合計が上限を超えます。"}数量を修正するか、品目をカートから外してください。
-        </p>
       )}
-
-      {logReady && !retry && hasCart && !invalidCart && (canAppend || !saved) && (
-        <MealPreview saved={saved} current={totals} after={after} mode={mode} />
-      )}
-
-      {logReady && changingNutrition && (clearingNutrition || !canAppend) && (
-        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300">
-          <p className="font-semibold">{clearingNutrition ? "この日の食事合計を消去します。" : "この日の食事合計をカートの合計で置き換えます。"}</p>
-          <p>保存済み　{recordedNutrition}</p>
-          <p>保存後　{invalidCart ? "数量を確認してください" : clearingNutrition ? "未記録" : nutritionSummary(totals)}</p>
-        </div>
-      )}
-
-      {goals !== undefined && logReady && !invalidCart && !retry && (
-        <MealBalancePanel goals={goals} date={date} preview={hasCart || clearingNutrition}
-          meal={clearingNutrition ? null : hasCart ? after : saved} clearing={clearingNutrition} />
-      )}
-
+      {clearingNutrition && <p className="text-xs text-amber-700 dark:text-amber-300">保存時に食事合計を消去します。</p>}
       {logReady && supportsStatus && !clearingNutrition && (hasCart || recordedNutrition) && (
         future ? (
           <p className="text-xs text-slate-600 dark:text-slate-300">予定として保存します。当日以降に内容を確認して確定してください。</p>
@@ -874,7 +902,7 @@ export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showH
               {savedState === "legacy" && !hasCart ? "旧記録は週集計の対象です。"
                 : confirmed ? "確定した一日分の合計を週平均に含めます。"
                 : wasConfirmed ? "入力中に戻し、再び確定するまで週平均から外します。"
-                : "入力中は週平均に含みません。一日分が揃ったら確定してください。"}
+                : "一日分を確定すると週平均に反映されます。"}
             </p>
           </div>
         )
@@ -898,21 +926,32 @@ export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showH
           <button type="button" className="min-h-11 font-medium underline" onClick={focusWeight}>体重欄へ移動</button>
         </div>
       )}
-      {/* 保存ボタン */}
-      <div className="flex items-center justify-end">
-        <button
-          onClick={handleSave}
-          disabled={saveDisabled}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md disabled:opacity-40"
-        >
-          {saving
-            ? <><Loader2 size={14} className="animate-spin" /> 保存中...</>
-            : retry ? "同じ内容で保存結果を確認"
-            : logReady && mode === "append" && hasCart ? "追記して保存"
-            : logReady && changingNutrition
-              ? (clearingNutrition ? "食事を消去して保存" : "食事を置き換えて保存")
-              : statusChanged ? (confirmed ? "確定して保存" : "入力中に戻して保存") : "保存"}
-        </button>
+    </div>
+  );
+
+  const content = (
+    <div className={sidebar ? "flex min-h-0 min-w-0 flex-1 flex-col" : "border-t border-slate-100"}>
+      <div data-meal-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-py-4">
+        {fields}
+      </div>
+      <div className="flex max-h-[60%] shrink-0 flex-col gap-1 border-t border-slate-200 bg-white px-4 py-2 shadow-[0_-4px_16px_rgba(15,23,42,.04)] sm:px-5 dark:border-slate-700 dark:bg-slate-900">
+        {saveDetails}
+        {/* 保存ボタン */}
+        <div className="flex shrink-0 items-center justify-end">
+          <button
+            onClick={handleSave}
+            disabled={saveDisabled}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md disabled:opacity-40"
+          >
+            {saving
+              ? <><Loader2 size={14} className="animate-spin" /> 保存中...</>
+              : retry ? "同じ内容で保存結果を確認"
+              : logReady && mode === "append" && hasCart ? "追記して保存"
+              : logReady && changingNutrition
+                ? (clearingNutrition ? "食事を消去して保存" : "食事を置き換えて保存")
+                : statusChanged ? (confirmed ? "確定して保存" : "入力中に戻して保存") : "保存"}
+          </button>
+        </div>
       </div>
 
       {pendingDate !== null && createPortal(
@@ -937,7 +976,7 @@ export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showH
   // サイドバーモード: 折りたたみなし
   if (sidebar) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex min-h-0 flex-1 flex-col">
         {showHeader && (
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50">
