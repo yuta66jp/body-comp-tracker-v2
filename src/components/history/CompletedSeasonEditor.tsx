@@ -19,6 +19,7 @@ interface CompletedSeasonEditorProps {
   careerWeights: SeasonHistoryDailyLog[];
   nextSeasonStartDate: string | null;
   today: string;
+  logsUnavailable: boolean;
 }
 
 function formatWeight(value: number | null): string {
@@ -38,6 +39,7 @@ export function CompletedSeasonEditor({
   careerWeights,
   nextSeasonStartDate,
   today,
+  logsUnavailable,
 }: CompletedSeasonEditorProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -53,7 +55,10 @@ export function CompletedSeasonEditor({
     ? today
     : [today, previousDate(nextSeasonStartDate)].sort()[0]!;
   const trimmedName = name.trim();
-  const validationMessage = trimmedName.length === 0 || trimmedName.length > 100
+  const impactUnavailable = logsUnavailable && endDate !== season.endDate;
+  const validationMessage = impactUnavailable
+    ? "記録を取得できず、終了日の変更による影響を確認できません。再読み込みしてから変更してください。"
+    : trimmedName.length === 0 || trimmedName.length > 100
     ? "シーズン名は1〜100文字で入力してください。"
     : endDate < season.startDate || endDate > maxEndDate
       ? `終了日は ${season.startDate} 〜 ${maxEndDate} の範囲で入力してください。`
@@ -108,7 +113,7 @@ export function CompletedSeasonEditor({
   }
 
   function submit() {
-    if (isPending) return;
+    if (isPending || validationMessage !== null) return;
     setMessage(null);
     startTransition(async () => {
       try {
@@ -161,7 +166,7 @@ export function CompletedSeasonEditor({
   return (
     <div className="border-t border-slate-100 px-5 py-5 dark:border-slate-700">
       <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">シーズン情報を編集</h3>
-      {!isConfirming ? (
+      {!isConfirming || impactUnavailable ? (
         <div className="mt-4 space-y-4">
           <label className="block text-sm text-slate-600 dark:text-slate-300">
             <span className="mb-1 block text-xs font-semibold text-slate-500">シーズン名</span>
@@ -205,7 +210,7 @@ export function CompletedSeasonEditor({
             </label>
           </div>
           <div className="rounded-lg bg-slate-50 px-3 py-3 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-            変更後の終了時体重: <strong className="text-slate-700 dark:text-slate-200">{formatWeight(preview.newEndWeight)}</strong>
+            変更後の終了時体重: <strong className="text-slate-700 dark:text-slate-200">{impactUnavailable ? "確認できません" : formatWeight(preview.newEndWeight)}</strong>
           </div>
           {validationMessage && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{validationMessage}</p>}
           {message && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{message}</p>}
@@ -234,7 +239,7 @@ export function CompletedSeasonEditor({
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-700 dark:border-amber-700/50 dark:bg-amber-900/30 dark:text-amber-300">
             {endDate === season.endDate
               ? "終了日が変わらないため、終了時体重と月次実績を維持します。"
-              : <>終了時体重には期間内の最新の日次体重を使い、なければ同じシーズンの履歴を使います。どちらもなければ未記録になります。月次計画の目標値・前月比・設定元は維持し、実績を再計算します（変更対象 {preview.changedActualMonths} か月）。</>}
+              : <>終了時体重には期間内の最新の日次体重を使い、なければ同じシーズンの履歴を使います。どちらもなければ未記録になります。月次計画の目標値・計画上の増減・設定元は維持し、実績を再計算します（変更対象 {preview.changedActualMonths} か月）。</>}
             {phase !== season.phase && " フェーズ変更により、比較グループと目標達成判定も変わります。"}
           </div>
           <div className="flex flex-wrap gap-2">
