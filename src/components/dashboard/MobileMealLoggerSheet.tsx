@@ -20,7 +20,7 @@ import { PenLine, X, ChevronRight } from "lucide-react";
 import { MealLogger, type MealLoggerHandle } from "@/components/meal/MealLogger";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
-export function MobileMealLoggerSheet() {
+export function MobileMealLoggerSheet({ legacyNutrition }: { legacyNutrition?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const formRef = useRef<MealLoggerHandle>(null);
@@ -192,7 +192,7 @@ export function MobileMealLoggerSheet() {
                 if (event.currentTarget.contains(event.target)) lastFormFocus.current = event.target;
               }}
             >
-              <MealLogger ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
+              <MealLogger legacyNutrition={legacyNutrition} ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
             </div>
           </div>
         </div>

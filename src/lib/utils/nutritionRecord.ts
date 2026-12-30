@@ -92,3 +92,6 @@ export function mealDaysLabel(total: number, days?: MealDays) {
   const draft = days.draft ? `　入力中${days.draft}日は集計外` : "";
   return `集計${total}日（確定${days.confirmed}日${legacy}）${draft}`;
 }
+export const nutritionStateLabels: Record<NutritionState, string> = {
+  planned: "予定", missing: "未記録", legacy: "旧記録", draft: "入力中", confirmed: "確定済み",
+};
