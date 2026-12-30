@@ -33,7 +33,7 @@ export function SeasonComparisonTable(props: MilestoneProps) {
   const base = seasons.indexOf(currentSeason);
   return (
     <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-      <h3 className="font-semibold">{deadlineLabel}までの各時点と期間の実測</h3>
+      <h3 className="font-semibold">{props.isCut ? `${deadlineLabel}を基準にした比較` : "開始からの週別比較"}</h3>
       <p className="my-2 text-xs text-slate-600 dark:text-slate-300">各時点までの7日平均・差は基準 − 各シーズン</p>
       <table className="w-full text-right text-sm tabular-nums">
         <thead><tr>

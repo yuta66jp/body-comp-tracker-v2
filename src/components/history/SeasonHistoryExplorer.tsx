@@ -14,11 +14,9 @@ import type {
   LegacySeasonHistoryRecord,
   SeasonHistoryRecord,
 } from "@/lib/utils/seasonHistory";
-import { calcSeasonMeta, calcTodayDaysOut } from "@/lib/utils/calcSeason";
-import { buildSeasonCalendar, seasonWindow } from "@/lib/utils/seasonComparison";
-import { addDaysStr } from "@/lib/utils/date";
-
-const MILESTONES = [-180, -120, -90, -60, -30, -14];
+import { calcSeasonMeta } from "@/lib/utils/calcSeason";
+import { buildSeasonCalendar } from "@/lib/utils/seasonComparison";
+import { buildSeasonTimeline, CUT_MILESTONES } from "@/lib/utils/seasonTimeline";
 
 interface SeasonHistoryExplorerProps {
   records: SeasonHistoryRecord[];
@@ -85,38 +83,32 @@ export function SeasonHistoryExplorer({
     (record) => record.season.id === selected?.season.id
   ) ?? null;
 
+  const [cursor, setCursor] = useState<{ phase: SeasonHistoryRecord["season"]["phase"]; position: number }>();
   const comparison = useMemo(() => {
     if (!selected) return null;
-    const samePhase = records.filter(
-      (record) => selection.visibleIds.includes(record.season.id)
-    );
+    const samePhase = selection.visibleIds.map((id) => records.find((r) => r.season.id === id)!);
     const calendars = samePhase.map((record) => buildSeasonCalendar(record, today));
-    const atDay = (day: number) => calendars.map((calendar) =>
-      seasonWindow(calendar, addDaysStr(calendar.season.targetDate, day) ?? "")
-    );
+    const timeline = buildSeasonTimeline(calendars);
+    const isCut = selected.season.phase === "Cut";
     const seasonLabels = samePhase.map((record) => record.seriesLabel);
-    const selectedDaysOut = selected.season.status === "active"
-      ? calcTodayDaysOut(today, selected.season.targetDate)
-      : null;
-
+    const series = samePhase.map(({ season, seriesLabel }) => ({ id: season.id, name: seriesLabel }));
+    const chartData = timeline.points.map(({ position, label, windows }) => ({
+      position, label, values: windows.map((w) => w.avgWeight),
+    }));
     return {
-      samePhase,
-      seasonLabels,
-      selectedDaysOut,
-      chartData: Array.from({ length: 301 }, (_, i) => {
-        const daysOut = i - 300;
-        const row: Record<string, number | null> = { daysOut };
-        atDay(daysOut).forEach((entry, index) => { row[seasonLabels[index]!] = entry.avgWeight; });
-        return row;
-      }),
-      milestoneRows: MILESTONES.map((day) => ({ label: `${-day}日前`, windows: atDay(day) })),
-      todayEntries: selectedDaysOut === null ? [] : atDay(selectedDaysOut),
-      seasonMeta: calcSeasonMeta(
-        samePhase.flatMap((record) => record.logs),
-        selected.season.phase
-      ),
+      samePhase, series, seasonLabels, timeline, chartData,
+      milestoneRows: timeline.points.filter(({ position }) => !isCut ||
+        CUT_MILESTONES.some((day) => position === day)),
+      seasonMeta: calcSeasonMeta(samePhase.flatMap((record) => record.logs), selected.season.phase),
     };
   }, [records, selected, selection, today]);
+
+  const timeline = comparison?.timeline;
+  const requested = cursor && cursor.phase === selection.phase ? cursor.position : null;
+  const point = timeline?.points.find((p) => p.position === requested)
+    ?? timeline?.points.find((p) => p.position === timeline.initialPosition)
+    ?? timeline?.points.findLast((p) => p.windows.some((w) => w.count))
+    ?? timeline?.points.at(-1);
 
   const deadlineLabel = selected?.season.phase === "Bulk" ? "目標日" : "大会日";
   const nextSeasonStartDate = selected
@@ -299,11 +291,19 @@ export function SeasonHistoryExplorer({
               </div>
             ) : (
               <div className="space-y-6">
-                {selected.season.status === "active" && comparison.selectedDaysOut !== null && comparison.selectedDaysOut <= 0 && (
-                  <TodayWindowComparison entries={comparison.todayEntries} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} label={`今日（${deadlineLabel}${-comparison.selectedDaysOut}日前）`} />
-                )}
-                {comparison.chartData.length > 0 && (
-                  <DaysOutChart data={comparison.chartData} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} todayDaysOut={comparison.selectedDaysOut} deadlineLabel={deadlineLabel} />
+                {point && (
+                  <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                    <h3 className="mb-4 font-semibold">体重の推移・7日平均（kg）</h3>
+                    <DaysOutChart
+                      series={comparison.series}
+                      phase={selected.season.phase}
+                      points={comparison.chartData}
+                      position={point.position}
+                      todayPosition={comparison.timeline.todayPosition}
+                      onPosition={(position) => setCursor({ phase: selected.season.phase, position })}
+                    />
+                    <TodayWindowComparison entries={point.windows} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} label={point.label} />
+                  </section>
                 )}
                 <div className="md:hidden"><SeasonComparisonAccordion milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} deadlineLabel={deadlineLabel} /></div>
                 <div className="hidden md:block"><SeasonComparisonTable milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} deadlineLabel={deadlineLabel} /></div>
