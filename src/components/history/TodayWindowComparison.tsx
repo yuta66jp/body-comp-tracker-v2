@@ -10,8 +10,8 @@ export function windowLabel(entry: SeasonWindow): string {
 
 export function WindowDetails({ entries, seasons }: { entries: SeasonWindow[]; seasons: string[] }) {
   return (
-    <details className="mt-3 border-t border-slate-200 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
-      <summary className="cursor-pointer py-3 font-medium">集計期間・測定日数</summary>
+    <details className="mt-2 border-t border-slate-200 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
+      <summary className="cursor-pointer py-3.5 font-medium">集計期間・測定日数</summary>
       <ul className="grid gap-2 pb-2 sm:grid-cols-2">
         {entries.map((entry, index) => (
           <li key={entry.seasonId} className="min-w-0 break-words">
@@ -49,7 +49,7 @@ export function TodayWindowComparison({ metric, seasons, entries, series, legend
   const title = { weight: "平均体重", change: "開始比", left: "目標まで" }[metric];
   const peer = entries.length === 2 ? entries[1] : null;
   return (
-    <div className="min-w-0 text-sm text-slate-800 dark:text-slate-100">
+    <div className="min-w-0 border-t border-slate-100 pt-3 text-sm text-slate-800 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 dark:border-slate-800 dark:text-slate-100">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
         <h3 className="font-bold" aria-live="polite">{label}</h3>
         <span className="text-xs text-slate-600 dark:text-slate-300">{entries.length}シーズン・kg</span>
@@ -74,7 +74,7 @@ export function TodayWindowComparison({ metric, seasons, entries, series, legend
                 <th scope="row" className="rounded-l-lg px-1">
                   <SeasonLegend series={row} base={first} checked={!!entry} locked={first || (!!entry && entries.length <= 2)} onToggle={onToggle} />
                 </th>
-                <td className="px-1 font-semibold">
+                <td className="px-1 py-1 text-base font-semibold">
                   {!entry ? "—" : entry.avgWeight === null
                     ? <span className="text-xs font-medium">{windowLabel(entry)}</span>
                     : value?.[metric] == null ? <span className="text-xs">未設定</span>
@@ -89,7 +89,7 @@ export function TodayWindowComparison({ metric, seasons, entries, series, legend
                     </span>
                   )}
                 </td>
-                <td className={`rounded-r-lg px-1 text-xs ${first ? "font-semibold text-blue-700 dark:text-blue-300" : "text-slate-600 dark:text-slate-300"}`}>
+                <td className={`rounded-r-lg px-1 text-sm ${first ? "font-semibold text-blue-700 dark:text-blue-300" : "text-slate-600 dark:text-slate-300"}`}>
                   {first ? "基準" : entry ? formatMetric(diff(i), true) : "非表示"}
                 </td>
               </tr>

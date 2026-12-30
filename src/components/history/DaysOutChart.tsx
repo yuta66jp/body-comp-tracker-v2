@@ -100,7 +100,7 @@ export function DaysOutChart({
 
   return (
     <div className="min-w-0">
-      <div className="relative ml-11 mr-2 rounded focus-within:ring-2 focus-within:ring-blue-500">
+      <div className="relative ml-11 mr-2 rounded md:ml-12 md:mr-3 focus-within:ring-2 focus-within:ring-blue-500">
         <span
           className="absolute top-0 max-w-full whitespace-nowrap rounded-lg bg-slate-800 px-2 py-1 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
           style={{ left: `${selectedX}%`, transform: `translateX(-${selectedX}%)` }}
@@ -115,9 +115,9 @@ export function DaysOutChart({
             {phase === "Cut" ? "今日" : "今週"}
           </span>
         )}
-        <div className={todayX === null ? "h-10" : "h-14"} />
+        <div className={todayX === null ? "h-9" : "h-14"} />
         <div
-          className="relative h-44 touch-pan-y touch-pinch-zoom select-none cursor-crosshair md:h-60"
+          className="relative h-40 touch-pan-y touch-pinch-zoom select-none cursor-crosshair md:h-60 lg:h-64"
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0) return;
             gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
@@ -195,8 +195,9 @@ export function DaysOutChart({
           {ticks.map((tick, i) => {
             const offset = x(tick);
             const hide = (divisions === 4 && i % 2 !== 0) || (divisions === 3 && i !== 0 && i !== 3);
+            const middle = i !== 0 && i !== divisions;
             return (
-              <span key={tick} className={`absolute whitespace-nowrap ${hide ? "hidden @[22rem]:inline" : ""}`}
+              <span key={tick} className={`absolute whitespace-nowrap ${hide ? "hidden @[22rem]:inline" : middle ? "hidden @[11rem]:inline" : ""}`}
                 style={{ left: `${offset}%`, transform: `translateX(-${offset}%)` }}>
                 {tickLabel(phase, tick)}
               </span>
@@ -205,10 +206,10 @@ export function DaysOutChart({
         </div>
       </div>
       {shortcuts.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="比較時点の選択">
+        <div className="mt-2 flex flex-wrap gap-1 sm:gap-2" role="group" aria-label="比較時点の選択">
           {shortcuts.map((pos) => (
             <button key={pos} type="button" aria-pressed={pos === position} onClick={() => onPosition(pos)}
-              className="min-h-11 min-w-11 flex-1 whitespace-nowrap rounded-lg border border-slate-200 px-1 text-xs font-semibold text-slate-600 aria-pressed:border-blue-400 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:border-slate-700 dark:text-slate-300 dark:aria-pressed:border-blue-400 dark:aria-pressed:bg-blue-950 dark:aria-pressed:text-blue-300">
+              className="min-h-11 min-w-11 flex-auto whitespace-nowrap rounded-lg border border-slate-200 px-1 text-xs font-semibold text-slate-600 aria-pressed:border-blue-400 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:border-slate-700 dark:text-slate-300 dark:aria-pressed:border-blue-400 dark:aria-pressed:bg-blue-950 dark:aria-pressed:text-blue-300">
               {phase === "Bulk" ? `${pos}週目` : tickLabel(phase, pos)}
             </button>
           ))}

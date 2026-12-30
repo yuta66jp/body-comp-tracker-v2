@@ -194,7 +194,7 @@ export function SeasonHistoryExplorer({
   }
 
   return (
-    <div className="space-y-4 [overflow-wrap:anywhere]">
+    <div className="min-w-0 space-y-3 [overflow-wrap:anywhere] md:space-y-5">
       <SeasonComparisonPicker records={records} selection={selection} onChange={handleSelection} />
       {unassignedLogCount > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:border-amber-700/50 dark:bg-amber-900/30 dark:text-amber-300">
@@ -203,13 +203,13 @@ export function SeasonHistoryExplorer({
       )}
 
       {selected && comparison && point && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold text-slate-800 dark:text-slate-100">
+        <section className="rounded-2xl border min-w-0 border-slate-200 bg-white p-3 shadow-sm md:p-5 dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex flex-wrap items-baseline gap-y-1 font-semibold text-slate-800 dark:text-slate-100">
               {{ weight: "体重の推移", change: "開始時からの増減", left: "最終目標までの残り" }[metric]}
               <span className="ml-2 text-xs font-normal text-slate-600 dark:text-slate-300">7日平均・kg</span>
-            </h3>
-            <div role="group" aria-label="グラフの指標" className="grid w-full grid-cols-3 rounded-xl bg-slate-100 p-1 sm:w-auto dark:bg-slate-800">
+            </h2>
+            <div role="group" aria-label="グラフの指標" className="grid w-full grid-cols-[1fr_1fr_1.25fr] rounded-xl bg-slate-100 p-1 sm:w-auto sm:grid-cols-3 dark:bg-slate-800">
               {(["weight", "change", "left"] as const).map((key) => (
                 <button key={key} type="button" aria-pressed={metric === key} onClick={() => setMetric(key)}
                   className="min-h-11 rounded-lg px-1 text-sm text-slate-600 aria-pressed:bg-white aria-pressed:font-bold aria-pressed:text-blue-700 aria-pressed:shadow-sm sm:px-4 dark:text-slate-300 dark:aria-pressed:bg-slate-700 dark:aria-pressed:text-blue-200">
@@ -218,23 +218,25 @@ export function SeasonHistoryExplorer({
               ))}
             </div>
           </div>
-          <DaysOutChart
-            series={comparison.series}
-            phase={selected.season.phase}
-            points={chartData}
-            emptyMessage={metric === "left" && comparison.samePhase.every((s) => s.season.targetWeight === null)
-              ? "最終目標が未設定です。" : undefined}
-            position={point.position}
-            todayPosition={comparison.timeline.todayPosition}
-            onPosition={(position) => setCursor({ phase: selected.season.phase, position })}
-          />
-          {comparison.samePhase.length === 1 ? (
-            <SoloSeasonProgress record={selected} point={point} metric={metric} today={today} logsUnavailable={logsUnavailable || (archiveUnavailable && selected.season.status === "completed")} />
-          ) : (
-            <TodayWindowComparison metric={metric} seasons={comparison.samePhase.map((r) => r.season)}
-              entries={point.windows} series={comparison.series}
-              legend={comparison.legend} label={point.label} hasCommonData={comparison.timeline.hasCommonData} onToggle={toggleSeries} />
-          )}
+          <div className="grid min-w-0 items-start gap-3 border-t border-slate-100 pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(21rem,36%)] lg:gap-6 lg:pt-5 dark:border-slate-800">
+            <DaysOutChart
+              series={comparison.series}
+              phase={selected.season.phase}
+              points={chartData}
+              emptyMessage={metric === "left" && comparison.samePhase.every((s) => s.season.targetWeight === null)
+                ? "最終目標が未設定です。" : undefined}
+              position={point.position}
+              todayPosition={comparison.timeline.todayPosition}
+              onPosition={(position) => setCursor({ phase: selected.season.phase, position })}
+            />
+            {comparison.samePhase.length === 1 ? (
+              <SoloSeasonProgress record={selected} point={point} metric={metric} today={today} logsUnavailable={logsUnavailable || (archiveUnavailable && selected.season.status === "completed")} />
+            ) : (
+              <TodayWindowComparison metric={metric} seasons={comparison.samePhase.map((r) => r.season)}
+                entries={point.windows} series={comparison.series}
+                legend={comparison.legend} label={point.label} hasCommonData={comparison.timeline.hasCommonData} onToggle={toggleSeries} />
+            )}
+          </div>
         </section>
       )}
 
