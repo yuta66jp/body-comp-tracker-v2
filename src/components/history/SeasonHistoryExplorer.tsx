@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { SeasonComparisonPicker } from "./SeasonComparisonPicker";
 import { type SeasonSelection, updateSeasonSelection } from "@/lib/utils/seasonSelection";
+import { SeasonLegend } from "./SeasonLegend";
 import { DaysOutChart } from "@/components/history/DaysOutChart";
 import { SeasonComparisonAccordion } from "@/components/history/SeasonComparisonAccordion";
 import { SeasonComparisonTable } from "@/components/history/SeasonComparisonTable";
@@ -68,6 +69,7 @@ export function SeasonHistoryExplorer({
 }: SeasonHistoryExplorerProps) {
   const [showOlderSeasons, setShowOlderSeasons] = useState(false);
   const editorRef = useRef<CompletedSeasonEditorHandle>(null);
+  const [keepLegend, setKeepLegend] = useState(false);
   const [choice, setChoice] = useState<SeasonSelection>();
   const selection = useMemo(() => updateSeasonSelection(records, choice), [records, choice]);
   const selected = records.find((record) => record.season.id === selection.baseId);
@@ -91,17 +93,22 @@ export function SeasonHistoryExplorer({
     const timeline = buildSeasonTimeline(calendars);
     const isCut = selected.season.phase === "Cut";
     const seasonLabels = samePhase.map((record) => record.seriesLabel);
-    const series = samePhase.map(({ season, seriesLabel }) => ({ id: season.id, name: seriesLabel }));
+    const candidates = sortedRecords.filter((r) => r.season.phase === selected.season.phase)
+      .map((r, index) => ({ id: r.season.id, name: r.seriesLabel, index }));
+    const series = selection.visibleIds.map((id) => candidates.find((c) => c.id === id)!);
+    const legend = selection.mode === "pair" && !keepLegend
+      ? series
+      : [series[0]!, ...candidates.filter((c) => c.id !== selected.season.id)];
     const chartData = timeline.points.map(({ position, label, windows }) => ({
       position, label, values: windows.map((w) => w.avgWeight),
     }));
     return {
-      samePhase, series, seasonLabels, timeline, chartData,
+      samePhase, series, legend, seasonLabels, timeline, chartData,
       milestoneRows: timeline.points.filter(({ position }) => !isCut ||
         CUT_MILESTONES.some((day) => position === day)),
       seasonMeta: calcSeasonMeta(samePhase.flatMap((record) => record.logs), selected.season.phase),
     };
-  }, [records, selected, selection, today]);
+  }, [records, selected, selection, today, sortedRecords, keepLegend]);
 
   const timeline = comparison?.timeline;
   const requested = cursor && cursor.phase === selection.phase ? cursor.position : null;
@@ -127,7 +134,15 @@ export function SeasonHistoryExplorer({
   }
 
   function handleSelection(next: SeasonSelection) {
-    if (next.baseId !== null) requestSelection(next.baseId, () => setChoice(next));
+    if (next.baseId !== null) requestSelection(next.baseId, () => {
+      setKeepLegend(false);
+      setChoice(next);
+    });
+  }
+
+  function toggleSeries(id: number) {
+    setKeepLegend(true);
+    setChoice(updateSeasonSelection(records, selection, { type: "toggle", id }));
   }
 
   function renderSeasonCard(record: SeasonHistoryRecord) {
@@ -302,6 +317,14 @@ export function SeasonHistoryExplorer({
                       todayPosition={comparison.timeline.todayPosition}
                       onPosition={(position) => setCursor({ phase: selected.season.phase, position })}
                     />
+                    <div role="group" aria-label="グラフの凡例" className="grid grid-cols-2 gap-x-3 sm:grid-cols-3">
+                      {comparison.legend.map((series) => {
+                        const checked = selection.visibleIds.includes(series.id);
+                        const base = selected.season.id === series.id;
+                        return <SeasonLegend key={series.id} series={series} base={base} checked={checked}
+                          locked={base || (checked && selection.visibleIds.length <= 2)} onToggle={toggleSeries} />;
+                      })}
+                    </div>
                     <TodayWindowComparison entries={point.windows} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} label={point.label} />
                   </section>
                 )}

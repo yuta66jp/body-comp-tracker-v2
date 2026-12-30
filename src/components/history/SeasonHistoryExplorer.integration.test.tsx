@@ -134,10 +134,17 @@ describe("SeasonHistoryExplorer", () => {
     expect(table).toHaveTextContent(/^2027_Cut,2026_Cut$/);
     fireEvent.click(screen.getByRole("button", { name: "全7件" }));
     expect(table).toHaveTextContent("2021_Cut");
+    fireEvent.click(screen.getByRole("button", { name: "2021_Cutを非表示" }));
+    expect(table).not.toHaveTextContent("2021_Cut");
+    expect(chart).not.toHaveTextContent("2021_Cut");
+    fireEvent.click(screen.getByRole("button", { name: "2021_Cutを表示" }));
+    expect(screen.getByRole("button", { name: "2027_Cut（基準）" })).toBeDisabled();
+    // 任意の6件は2件比較を経由しても保持される。
+    fireEvent.click(screen.getByRole("button", { name: "2件比較" }));
     expect(chart).toHaveTextContent(table.textContent!);
     fireEvent.click(screen.getByRole("button", { name: "複数選択" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "2025_Cut" }));
-    expect(table).toHaveTextContent(/^2027_Cut,2026_Cut,2024_Cut$/);
+    expect(table).toHaveTextContent(/^2027_Cut,2026_Cut,2024_Cut,2023_Cut,2022_Cut$/);
     expect(chart).toHaveTextContent(table.textContent!);
   });
 
