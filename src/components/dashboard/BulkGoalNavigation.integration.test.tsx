@@ -58,7 +58,7 @@ function renderPanels({
   const metrics = calcReadiness(logs, { contest_date: deadline, goal_weight: goal }, today);
   const weekly = calcWeeklyReview(logs, metrics, calcDataQuality(logs, today), { phase, bulkPlanPace: pace });
   render(<>
-    <section data-testid="kpi"><KpiCards logs={logs} settings={settings} currentWeight={metrics.current_weight} avgTdee={null}
+    <section data-testid="kpi"><KpiCards logs={logs} settings={settings} currentWeight={metrics.current_weight} average={weekly.weight.avg} change={weekly.weight.change}
       goalReachResult={{ status: "projected", date: "2026-04-20", label: "2026-04-20" }} bufferDays={146} bulkPlanPace={pace} /></section>
     <section data-testid="navigator"><GoalNavigator metrics={metrics} phase={phase} goalWeight={goal} contestDate={deadline}
       avgCalories={2300} monthlyGoalProgress={monthly} bulkPlanPace={pace} /></section>
@@ -235,9 +235,26 @@ describe("BulkのKPI・目標達成ナビ・週次サマリーの共通判定", 
     expect(nav.queryByText("調整後の試算")).not.toBeInTheDocument();
   });
 
+  it("14暦日で欠測や未来の予定は描かず、平均と前週比を数値で示す", () => {
+    const logs = makeLogs(0).filter((_, i) => i % 2 === 0);
+    const { kpi } = renderPanels({ logs: [...logs, { ...logs[0]!, log_date: "2026-04-15", weight: 90 }] });
+    const chart = kpi.getByRole("img", { name: /直近14日の実測体重、7件/ });
+    expect(chart.querySelectorAll("circle")).toHaveLength(7);
+    expect(chart.querySelector("g line")).toBeNull();
+    expect(chart).not.toHaveAccessibleName(/90.0kg/);
+    expect(kpi.getByText("±0.0 kg")).toBeInTheDocument();
+    expect(kpi.getByText("75.0 kg")).toBeInTheDocument();
+  });
+
+  it("直近の1件は点で表示し、前週不足は横ばいにしない", () => {
+    const { kpi } = renderPanels({ logs: makeLogs(0).slice(-1) });
+    expect(kpi.getByRole("img", { name: /直近14日の実測体重/ }).querySelectorAll("circle")).toHaveLength(1);
+    expect(kpi.getByText("比較待ち")).toBeInTheDocument();
+  });
+
   it("Bulk現在体重の増加を緑にしない", () => {
     const { kpi } = renderPanels();
-    expect(kpi.getByText("直近14日 +0.5 kg/週").parentElement).toHaveClass("text-slate-400");
+    expect(kpi.getByText("直近14日 +0.5 kg/週").parentElement).toHaveClass("text-slate-600");
   });
 
   it("開始直後は旧シーズンの記録があっても判定待ち・実際の記録日数を表示する", () => {

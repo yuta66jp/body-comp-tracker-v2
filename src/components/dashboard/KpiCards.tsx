@@ -1,18 +1,18 @@
-"use client";
-
-import { TrendingDown, TrendingUp, Minus, Weight, CalendarClock, Target } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { WeightHistory, weightHistory } from "./WeightHistory";
 import type { DashboardDailyLog } from "@/lib/supabase/types";
 import type { AppSettings } from "@/lib/domain/settings";
 import type { GoalReachResult } from "@/lib/utils/calcReadiness";
 import type { BulkWeeklyPlanPace } from "@/lib/utils/bulkWeeklyPlanPace";
 import { bulkPaceRecordNote, formatBulkChange, getBulkPacePresentation } from "./bulkPacePresentation";
 import { calcWeightTrend } from "@/lib/utils/calcTrend";
-import { toJstDateStr, calcDaysLeft, calcMonthsLeft, addDaysStr, dateRangeStr } from "@/lib/utils/date";
+import { toJstDateStr, calcDaysLeft, calcMonthsLeft } from "@/lib/utils/date";
 
 interface KpiCardsProps {
   logs: DashboardDailyLog[];
   settings: AppSettings;
-  avgTdee: number | null;
+  average: number | null;
+  change: number | null;
   currentWeight: number | null;
   measuredOn?: string | null;
   today?: string;
@@ -27,51 +27,7 @@ interface KpiCardsProps {
   bulkPlanPace?: BulkWeeklyPlanPace | null;
 }
 
-interface KpiCardProps {
-  label: string;
-  value: string;
-  unit?: string;
-  sub?: React.ReactNode;
-  icon: React.ReactNode;
-  accent: string;
-  iconColor: string;
-  trendDir?: "up" | "down" | "flat";
-  trendPositive?: "up" | "down";
-  tag?: React.ReactNode;
-}
-
-function KpiCard({ label, value, unit, sub, icon, accent, iconColor, trendDir, trendPositive, tag }: KpiCardProps) {
-  const TrendIcon = trendDir === "up" ? TrendingUp : trendDir === "down" ? TrendingDown : Minus;
-  const isGood = trendPositive === undefined || trendDir === undefined || trendDir === "flat"
-    ? null
-    : trendDir === trendPositive;
-  const trendColor = isGood === null ? "text-slate-400" : isGood ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400";
-
-  return (
-    <div className="relative overflow-hidden rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition-shadow hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      {tag && <div className="mb-2">{tag}</div>}
-      <div className="flex items-start justify-between">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">{label}</p>
-        <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${accent}`}>
-          <span className={iconColor}>{icon}</span>
-        </div>
-      </div>
-      <div className="mt-3 flex items-baseline gap-1">
-        <span className="text-[2rem] font-bold leading-none tracking-tight text-slate-900 dark:text-slate-300">{value}</span>
-        {unit && <span className="text-sm font-medium text-slate-400 dark:text-slate-500">{unit}</span>}
-      </div>
-      {sub && (
-        <div className={`mt-2 flex items-center gap-1 text-xs font-medium ${trendDir ? trendColor : "text-slate-400"}`}>
-          {trendDir && <TrendIcon size={13} />}
-          <span>{sub}</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function KpiCards({ logs, measuredOn, today, settings, currentWeight, currentSeason, goalReachResult, bufferDays, bulkPlanPace }: KpiCardsProps) {
-  const sorted = [...logs].sort((a, b) => a.log_date.localeCompare(b.log_date));
+export function KpiCards({ logs, average, change, measuredOn, today, settings, currentWeight, currentSeason, goalReachResult, bufferDays, bulkPlanPace }: KpiCardsProps) {
   const isCut = settings.currentPhase !== "Bulk";
   const deadlineLabel = isCut ? "大会日" : "目標日";
 
@@ -99,19 +55,12 @@ export function KpiCards({ logs, measuredOn, today, settings, currentWeight, cur
   // 目標到達予定日の計算 (7日平均 + 30日回帰) は page.tsx で一元計算した goalReachResult を使う
   const goalWeight = settings.targetWeight;
 
-  const d14Start = addDaysStr(todayStr, -13) ?? todayStr;
-  const logByDate = new Map(sorted.map((l) => [l.log_date, l]));
-
-  // 14暦日回帰 slope (kg/day) — 現在体重カードの週次トレンド表示用（敏感さを残す）
-  const trend14Data = dateRangeStr(d14Start, todayStr)
-    .map((d) => ({ date: d, weight: logByDate.get(d)?.weight ?? null }))
-    .filter((p): p is { date: string; weight: number } => p.weight !== null);
+  const days = weightHistory(logs, todayStr);
+  const trend14Data = days.filter((p): p is { date: string; weight: number } => p.weight !== null);
   const slopePerDay14 = trend14Data.length >= 2 ? calcWeightTrend(trend14Data).slope : null;
 
   // 週あたり変化率: 14暦日回帰 slope × 7 — 現在体重カードの直近変化表示（感度優先）
   const slopePerWeek = slopePerDay14 !== null ? slopePerDay14 * 7 : null;
-  const trendDir: "up" | "down" | "flat" =
-    slopePerWeek === null || Math.abs(slopePerWeek) < 0.05 ? "flat" : slopePerWeek > 0 ? "up" : "down";
   const trendLabel = slopePerWeek === null || Math.abs(slopePerWeek) < 0.05
     ? "横ばい"
     : `${slopePerWeek > 0 ? "+" : ""}${slopePerWeek.toFixed(1)} kg/週`;
@@ -122,109 +71,67 @@ export function KpiCards({ logs, measuredOn, today, settings, currentWeight, cur
   const bulkStatus = getBulkPacePresentation(bulkPlanPace);
   const bulkRecordNote = bulkPaceRecordNote(bulkPlanPace);
 
+  const deadline = daysLeft === null ? `${deadlineLabel}未設定`
+    : daysLeft === 0 ? `本日が${deadlineLabel}`
+    : daysLeft < 0 ? `${deadlineLabel}を経過` : `${isCut ? "大会" : "目標日"}まで ${daysLeft}日`;
+  const difference = change === null ? "比較待ち" : Math.abs(change) < 0.05 ? "±0.0 kg"
+    : `${change > 0 ? "+" : ""}${change.toFixed(1)} kg`;
+
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      {/* 現在体重 */}
-      <KpiCard
-        label={weightLabel}
-        value={currentWeight !== null ? currentWeight.toFixed(1) : "未測定"}
-        unit={currentWeight === null ? undefined : "kg"}
-        sub={slopePerWeek !== null ? `直近14日 ${trendLabel}` : undefined}
-        icon={<Weight size={18} />}
-        accent="bg-blue-50 dark:bg-blue-900/30"
-        iconColor="text-blue-600 dark:text-blue-400"
-        trendDir={slopePerWeek !== null ? trendDir : undefined}
-        trendPositive={isCut ? "down" : undefined}
-      />
-
-      {settings.currentPhase && <>
-      {/* 残り日数 + 残り週数 */}
-      <KpiCard
-        label="残り日数"
-        value={
-          daysLeft === null ? "—"
-          : daysLeft < 0 ? "終了済"
-          : daysLeft.toLocaleString()
-        }
-        unit={daysLeft !== null && daysLeft >= 0 ? "日" : undefined}
-        sub={
-          daysLeft === null ? `${deadlineLabel}未設定`
-          : daysLeft < 0 ? `${contestDate} 終了`
-          : daysLeft === 0 ? `本日が${deadlineLabel}`
-          : monthsLeft !== null && weeksLeft !== null ? `${monthsLeft} 月 / ${weeksLeft} 週 / ${contestDate}`
-          : weeksLeft !== null ? `${weeksLeft} 週 / ${contestDate}`
-          : contestDate
-        }
-        icon={<CalendarClock size={18} />}
-        accent="bg-violet-50 dark:bg-violet-900/30"
-        iconColor="text-violet-600 dark:text-violet-400"
-        tag={
-          currentSeason ? (
-            <span className="inline-flex items-center rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-900/40 dark:text-violet-400">
-              大会: {currentSeason.replace(/_/g, " ")}
-            </span>
-          ) : undefined
-        }
-      />
-
-      {/* Bulkは早期到達ではなく月次計画とのペース比較を表示する。 */}
-      {!isCut ? (
-        <div className="relative overflow-hidden rounded-2xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <p className="text-xs font-semibold text-slate-400 dark:text-slate-500">増量ペース</p>
-          <p className={`mt-3 text-2xl font-bold sm:text-lg lg:text-2xl ${bulkStatus.color}`}>{bulkStatus.label}</p>
-          <p className="mt-2 text-xs text-slate-700 dark:text-slate-300">
-            計画 {formatBulkChange(bulkPlanPace?.plannedChangeKg)}
-          </p>
-          <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
-            実績 {formatBulkChange(bulkPlanPace?.actualChangeKg)}
-          </p>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            {bulkRecordNote ?? (bulkPlanPace && bulkPlanPace.state !== "plan_check"
-              ? "今シーズンの実績と同じ記録日の月次計画を比較"
-              : bulkStatus.guidance)}
-          </p>
+    <section aria-label="体重と目標" className="min-w-0 rounded-2xl border border-slate-200 bg-white px-4 pt-3 shadow-sm sm:px-5 sm:pt-4 dark:border-slate-700 dark:bg-slate-900">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <div>
+          <h2 className="text-xs font-medium text-slate-600 dark:text-slate-300">{weightLabel}</h2>
+          {currentWeight === null ? <p className="font-semibold">未測定</p> : (
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              <strong className="text-3xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{currentWeight.toFixed(1)}</strong> kg
+            </p>
+          )}
         </div>
-      ) : (
-      <div className="relative overflow-hidden rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition-shadow hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-        <div className="flex items-start justify-between">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">目標到達予定</p>
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-900/30">
-            <Target size={18} className="text-teal-600 dark:text-teal-400" />
+        {settings.currentPhase && (
+          <div className="text-right text-xs text-slate-600 dark:text-slate-300">
+            <p className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">{deadline}</p>
+            {goalWeight !== null ? `目標 ${goalWeight.toFixed(1)} kg` : "目標体重未設定"}
           </div>
-        </div>
-        <div className="mt-3">
-          <span className={`text-2xl font-bold leading-none tracking-tight ${
-            goalReachDate
-              ? "text-teal-600 dark:text-teal-400"
-              : goalReachLabel === "達成済み ✓"
-              ? "text-emerald-600 dark:text-emerald-400"
-              : "text-slate-400"
-          }`}>
-            {goalReachLabel}
-          </span>
-        </div>
-        {goalReachDate && goalWeight !== null && (
-          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-            {goalWeight.toFixed(1)} kg 到達の推定日（7日平均 + 30日トレンド）
-          </p>
-        )}
-        {goalReachDate && bufferDays !== null && (
-          <p className={`mt-1 text-xs font-medium ${
-            bufferDays >= 14
-              ? "text-emerald-600 dark:text-emerald-400"
-              : bufferDays >= 0
-              ? "text-amber-600 dark:text-amber-400"
-              : "text-rose-600 dark:text-rose-400"
-          }`}>
-            バッファ {bufferDays >= 0 ? `+${bufferDays} 日` : `▲${Math.abs(bufferDays)} 日不足`}
-          </p>
-        )}
-        {!goalWeight && (
-          <p className="mt-2 text-xs text-slate-300 dark:text-slate-600">目標体重未設定</p>
         )}
       </div>
-      )}
-      </>}
-    </div>
+      <WeightHistory days={days} />
+      <details className="group/weight mt-1 border-t border-slate-100 dark:border-slate-700">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-1 rounded-lg text-xs text-slate-600 focus-visible:outline-2 focus-visible:outline-blue-500 [&::-webkit-details-marker]:hidden dark:text-slate-300">
+          <span>7日平均 <b className="text-slate-900 dark:text-white">{average === null ? "未測定" : average.toFixed(1) + " kg"}</b></span>
+          <span>前週比 <b className="text-slate-900 dark:text-white">{difference}</b></span>
+          <span className="sr-only">体重の詳細</span>
+          <ChevronDown aria-hidden size={16} className="group-open/weight:rotate-180" />
+        </summary>
+        <div className="space-y-1 pb-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+          <p>直近14日 {slopePerWeek === null ? "傾きは未算出" : trendLabel}</p>
+          <p>前週比は直近7日とその前の7日の平均値の差です。未測定日は集計に含めません。</p>
+          {currentSeason && <p className="break-all">{currentSeason.replaceAll("_", " ")}</p>}
+          {contestDate && <p>{deadlineLabel} {contestDate}{weeksLeft && monthsLeft && `（残り${monthsLeft}か月 / ${weeksLeft}週）`}</p>}
+          {settings.currentPhase && (!isCut ? (
+            <>
+              <p>増量ペース</p>
+              <p className={bulkStatus.color}>{bulkStatus.label}</p>
+              <p>計画 {formatBulkChange(bulkPlanPace?.plannedChangeKg)}</p>
+              <p>実績 {formatBulkChange(bulkPlanPace?.actualChangeKg)}</p>
+              <p>{bulkRecordNote ?? (bulkPlanPace && bulkPlanPace.state !== "plan_check"
+                ? "今シーズンの実績と同じ記録日の月次計画を比較" : bulkStatus.guidance)}</p>
+            </>
+          ) : (
+            <>
+              <p>目標到達予定</p>
+              <p>{goalReachLabel}</p>
+              {goalReachDate && goalWeight !== null && <p>{goalWeight.toFixed(1)} kg 到達の推定日（7日平均 + 30日トレンド）</p>}
+              {goalReachDate && bufferDays !== null && (
+                <p className={bufferDays >= 14 ? "text-emerald-600 dark:text-emerald-400" : bufferDays >= 0
+                  ? "text-amber-700 dark:text-amber-300" : "text-rose-700 dark:text-rose-300"}>
+                  バッファ {bufferDays >= 0 ? `+${bufferDays} 日` : `▲${Math.abs(bufferDays)} 日不足`}
+                </p>
+              )}
+            </>
+          ))}
+        </div>
+      </details>
+    </section>
   );
 }
