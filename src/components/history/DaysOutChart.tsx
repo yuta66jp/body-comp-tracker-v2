@@ -140,7 +140,7 @@ export function DaysOutChart({ data, seasons, currentSeason, todayDaysOut, deadl
                     />
                   );
                 }}
-                connectNulls
+                connectNulls={false}
               />
             );
           })}
@@ -169,7 +169,7 @@ export function DaysOutChart({ data, seasons, currentSeason, todayDaysOut, deadl
                     />
                   );
                 }}
-                connectNulls
+                connectNulls={false}
               />
             );
           })()}

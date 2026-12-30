@@ -12,14 +12,9 @@ import type {
   LegacySeasonHistoryRecord,
   SeasonHistoryRecord,
 } from "@/lib/utils/seasonHistory";
-import {
-  buildDaysOutChartData,
-  buildDaysOutSeries,
-  buildMilestoneRows,
-  buildTodayWindowEntries,
-  calcSeasonMeta,
-  calcTodayDaysOut,
-} from "@/lib/utils/calcSeason";
+import { calcSeasonMeta, calcTodayDaysOut } from "@/lib/utils/calcSeason";
+import { buildSeasonCalendar, seasonWindow } from "@/lib/utils/seasonComparison";
+import { addDaysStr } from "@/lib/utils/date";
 
 const MILESTONES = [-180, -120, -90, -60, -30, -14];
 
@@ -93,12 +88,9 @@ export function SeasonHistoryExplorer({
     const samePhase = records.filter(
       (record) => record.season.phase === selected.season.phase
     );
-    const rawMap = buildDaysOutSeries(samePhase.flatMap((record) => record.logs));
-    const seriesMap = new Map(
-      samePhase.map((record) => [
-        record.seriesLabel,
-        rawMap.get(record.seriesLabel) ?? [],
-      ])
+    const calendars = samePhase.map((record) => buildSeasonCalendar(record, today));
+    const atDay = (day: number) => calendars.map((calendar) =>
+      seasonWindow(calendar, addDaysStr(calendar.season.targetDate, day) ?? "")
     );
     const seasonLabels = samePhase.map((record) => record.seriesLabel);
     const selectedDaysOut = selected.season.status === "active"
@@ -107,14 +99,16 @@ export function SeasonHistoryExplorer({
 
     return {
       samePhase,
-      seriesMap,
       seasonLabels,
       selectedDaysOut,
-      chartData: buildDaysOutChartData(seriesMap, -300, 0),
-      milestoneRows: buildMilestoneRows(seriesMap, MILESTONES),
-      todayEntries: selectedDaysOut === null
-        ? []
-        : buildTodayWindowEntries(seriesMap, selectedDaysOut, 7),
+      chartData: Array.from({ length: 301 }, (_, i) => {
+        const daysOut = i - 300;
+        const row: Record<string, number | null> = { daysOut };
+        atDay(daysOut).forEach((entry, index) => { row[seasonLabels[index]!] = entry.avgWeight; });
+        return row;
+      }),
+      milestoneRows: MILESTONES.map((day) => ({ label: `${-day}日前`, windows: atDay(day) })),
+      todayEntries: selectedDaysOut === null ? [] : atDay(selectedDaysOut),
       seasonMeta: calcSeasonMeta(
         samePhase.flatMap((record) => record.logs),
         selected.season.phase
@@ -290,13 +284,13 @@ export function SeasonHistoryExplorer({
             ) : (
               <div className="space-y-6">
                 {selected.season.status === "active" && comparison.selectedDaysOut !== null && comparison.selectedDaysOut <= 0 && (
-                  <TodayWindowComparison entries={comparison.todayEntries} currentSeason={selected.seriesLabel} todayDaysOut={comparison.selectedDaysOut} windowDays={7} isCut={selected.season.phase === "Cut"} deadlineLabel={deadlineLabel} />
+                  <TodayWindowComparison entries={comparison.todayEntries} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} label={`今日（${deadlineLabel}${-comparison.selectedDaysOut}日前）`} />
                 )}
                 {comparison.chartData.length > 0 && (
                   <DaysOutChart data={comparison.chartData} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} todayDaysOut={comparison.selectedDaysOut} deadlineLabel={deadlineLabel} />
                 )}
-                <div className="md:hidden"><SeasonComparisonAccordion milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} showCurrentSeason deadlineLabel={deadlineLabel} /></div>
-                <div className="hidden md:block"><SeasonComparisonTable milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} showCurrentSeason deadlineLabel={deadlineLabel} /></div>
+                <div className="md:hidden"><SeasonComparisonAccordion milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} deadlineLabel={deadlineLabel} /></div>
+                <div className="hidden md:block"><SeasonComparisonTable milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} deadlineLabel={deadlineLabel} /></div>
                 {comparison.seasonMeta.length > 0 && <SeasonLowChart seasons={comparison.seasonMeta} currentSeason={selected.seriesLabel} phase={selected.season.phase} />}
               </div>
             )}
