@@ -49,6 +49,7 @@ interface Props {
   phase: string;
   /** enriched_logs の新鮮さ（エネルギーバランス欄に補助注記を表示） */
   enrichedAvailability?: AnalyticsAvailability;
+  qualityMode?: "all" | "season" | "shared";
 }
 
 // ─── %BW/週 ペースステータス (UI 表示用) ──────────────────────────────────────
@@ -187,7 +188,7 @@ function StatRow({
 
 // ─── メインコンポーネント ────────────────────────────────────────────────────
 
-export function WeeklyReviewCard({ data, phase, enrichedAvailability }: Props) {
+export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMode = "all" }: Props) {
   const isCut = phase !== "Bulk";
   const bulkPlanPace = isCut ? null : data.bulkPlanPace ?? null;
   const stCfg = getBulkPacePresentation(bulkPlanPace);
@@ -203,7 +204,7 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability }: Props) {
   const showCardio = cardio.hrv.avg7d !== null || cardio.rhr.avg7d !== null;
 
   // 所見カード用データを導出 (既存 findings string[] とは別に生成)
-  const insightItems = deriveWeeklyInsightItems(data, phase);
+  const insightItems = deriveWeeklyInsightItems(data, phase, qualityMode);
 
   // 体重トレンドアイコン
   const TrendIcon =
@@ -530,9 +531,9 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability }: Props) {
             ? "%BW/週 = 14日線形回帰÷7日平均体重 / 大会までの必要ペースは絶対量（kg/2週）/ 直近7暦日ローリング集計 / あくまで推定値"
             : "Bulkの判定は月次計画上の前週比と実績前週比を比較 / 開始日を含めて14日目以降・各期間5日以上の体重記録が必要 / 今週＝今日を含む直近7日・前週＝その前7日（今シーズン内）/ あくまで推定値"}
         </span>
-        <span className={`font-semibold ${qualityNotEvaluated ? "text-slate-400 dark:text-slate-500" : qualityScoreColor(quality.score)}`}>
+        {qualityMode !== "shared" && <span className={`font-semibold ${qualityNotEvaluated ? "text-slate-400 dark:text-slate-500" : qualityScoreColor(quality.score)}`}>
           {qualityLabel}
-        </span>
+        </span>}
       </div>
     </div>
   );

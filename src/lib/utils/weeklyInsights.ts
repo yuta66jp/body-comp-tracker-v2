@@ -86,6 +86,7 @@ function hrvDeviationInsight(deviationPct: number): {
 export function deriveWeeklyInsightItems(
   data: WeeklyReviewData,
   phase: string,
+  qualityMode: "all" | "season" | "shared" = "all",
 ): InsightItem[] {
   const items: InsightItem[] = [];
   const isCut = phase !== "Bulk";
@@ -325,8 +326,8 @@ export function deriveWeeklyInsightItems(
   }
 
   // ── 7. データ品質警告 ────────────────────────────────────────────────────
-  {
-    if (quality.pendingNutrition) items.push({ status: "neutral", ...quality.pendingNutrition });
+  if (qualityMode !== "shared") {
+    if (qualityMode === "all" && quality.pendingNutrition) items.push({ status: "neutral", ...quality.pendingNutrition });
     for (const warning of quality.warnings ?? []) {
       items.push({ status: "caution", ...warning });
     }

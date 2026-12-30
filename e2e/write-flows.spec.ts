@@ -127,7 +127,7 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
   await page.goto("/");
   const trigger = card.getByRole("button", { name: "食事を追記" });
   const dialog = page.getByRole("dialog", { name: "食事・体重ログ入力" });
-  const week = page.locator("summary").filter({ hasText: "直近7日" });
+  const week = page.locator("summary").filter({ hasText: "平均摂取量" });
   const openWeek = async () => {
     if (!(await page.getByText("調整後の試算").isVisible())) await week.click();
   };
