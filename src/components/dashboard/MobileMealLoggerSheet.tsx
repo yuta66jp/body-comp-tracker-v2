@@ -1,5 +1,7 @@
 "use client";
 
+import type { MealGoals } from "@/lib/utils/mealBalance";
+
 /**
  * MobileMealLoggerSheet — 食事ログ入力シート / モーダル
  *
@@ -20,7 +22,7 @@ import { PenLine, X, ChevronRight } from "lucide-react";
 import { MealLogger, type MealLoggerHandle } from "@/components/meal/MealLogger";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
-export function MobileMealLoggerSheet({ legacyNutrition }: { legacyNutrition?: boolean } = {}) {
+export function MobileMealLoggerSheet({ legacyNutrition, goals }: { legacyNutrition?: boolean; goals?: MealGoals | null } = {}) {
   const [open, setOpen] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const formRef = useRef<MealLoggerHandle>(null);
@@ -192,7 +194,7 @@ export function MobileMealLoggerSheet({ legacyNutrition }: { legacyNutrition?: b
                 if (event.currentTarget.contains(event.target)) lastFormFocus.current = event.target;
               }}
             >
-              <MealLogger legacyNutrition={legacyNutrition} ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
+              <MealLogger goals={goals} legacyNutrition={legacyNutrition} ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
             </div>
           </div>
         </div>
