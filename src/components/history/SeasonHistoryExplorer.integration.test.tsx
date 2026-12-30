@@ -429,7 +429,8 @@ it("単独の第8週は開始比と月別・最終目標を区別し、今週の
   expect(screen.getByText("あと2.2 kg")).toBeInTheDocument();
   expect(screen.getByText("今月（2024-02）の目標 72.0 kg")).toBeInTheDocument();
   expect(screen.getByTestId("days-chart")).toHaveTextContent("Bulk:単独");
-  expect(screen.queryByTestId("comparison-table")).not.toBeInTheDocument();
+  expect(screen.getByTestId("comparison-table")).not.toBeVisible();
+  expect(screen.queryByRole("columnheader", { name: "差" })).not.toBeInTheDocument();
   rerender(page("2024-03-01"));
   expect(screen.getByText("記録なし", { selector: "dd" })).toBeInTheDocument();
   expect(screen.queryByText("+1.8 kg")).not.toBeInTheDocument();
