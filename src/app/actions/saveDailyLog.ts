@@ -6,7 +6,7 @@ import { revalidateAfterDailyLogMutation } from "@/lib/cache/revalidate";
 import { isValidTrainingType, isValidWorkMode } from "@/lib/utils/trainingType";
 import { dailyLogNumberError } from "@/lib/schemas/dailyLogNumbers";
 import { buildUpdatePayload } from "./buildUpdatePayload";
-import { parseLocalDateStr } from "@/lib/utils/date";
+import { parseLocalDateStr, toJstDateStr } from "@/lib/utils/date";
 
 /**
  * フィールドの意味:
@@ -19,6 +19,7 @@ import { parseLocalDateStr } from "@/lib/utils/date";
 export type SaveDailyLogInput = {
   log_date: string;
   weight?: number | null;
+  nutrition_status?: "draft" | "confirmed";
   calories?: number | null;
   protein?: number | null;
   fat?: number | null;
@@ -72,6 +73,18 @@ export async function saveDailyLog(
     return { ok: false, message: "日付の形式が正しくありません" };
   }
 
+  if (input.nutrition_status !== undefined) {
+    if (input.nutrition_status !== "draft" && input.nutrition_status !== "confirmed") {
+      return { ok: false, message: "食事の状態が不正です" };
+    }
+    if (input.calories === null || input.calories === 0) {
+      return { ok: false, message: "食事を記録してから確定してください" };
+    }
+    if (input.nutrition_status === "confirmed" && input.log_date > toJstDateStr()) {
+      return { ok: false, message: "未来日の食事は確定できません" };
+    }
+  }
+
   const numberError = dailyLogNumberError(input);
   if (numberError) return { ok: false, message: numberError };
 
@@ -112,7 +125,8 @@ export async function saveDailyLog(
     console.log("[saveDailyLog]", input.log_date, "fields:", Object.keys(payload).join(", "));
   }
 
-  const { error: saveError, status } = await supabase.rpc("save_daily_log_partial", {
+  const rpc = input.nutrition_status ? "save_daily_log_with_status" : "save_daily_log_partial";
+  const { error: saveError, status } = await supabase.rpc(rpc, {
     p_log_date: input.log_date,
     p_fields: payload,
   });
@@ -123,6 +137,9 @@ export async function saveDailyLog(
     }
     if (status === 0 || status >= 500) {
       return { ok: false, reason: "unknown", message: "保存結果を確認できませんでした。" };
+    }
+    if (saveError.message === "nutrition_required") {
+      return { ok: false, message: "食事が未記録です。合計を確認してください。" };
     }
     if (saveError.message === "season_plan_start_log_required") {
       return { ok: false, message: "増量計画開始日の体重は空にできません。先に設定で開始日を変更してください。" };

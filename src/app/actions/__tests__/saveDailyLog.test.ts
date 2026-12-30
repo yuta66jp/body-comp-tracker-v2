@@ -62,6 +62,25 @@ function makeRpcMock(rpcError?: { message: string }, status = 200): RpcCapture {
   return capture;
 }
 
+describe("食事の状態", () => {
+  it("合計の再送なしに確定できる", async () => {
+    const rpc = makeRpcMock();
+    expect(await saveDailyLog({ log_date: "2025-01-02", nutrition_status: "confirmed" })).toEqual({ ok: true });
+    expect(rpc.calls).toEqual([{ name: "save_daily_log_with_status", p_log_date: "2025-01-02", p_fields: { nutrition_status: "confirmed" } }]);
+  });
+  it("入力中は合計と一緒に保存できる", async () => {
+    const rpc = makeRpcMock();
+    await saveDailyLog({ log_date: "2025-01-02", nutrition_status: "draft", calories: 420, fat: 0 });
+    expect(rpc.p_fields).toEqual({ nutrition_status: "draft", calories: 420, fat: 0 });
+  });
+  it("未来日の確定・不正な状態・食事なしを拒否する", async () => {
+    for (const entry of [{ log_date: "2999-01-01" }, { nutrition_status: "other" }, { calories: null }, { calories: 0 }]) {
+      const input = { log_date: "2025-01-02", nutrition_status: "confirmed", ...entry };
+      expect(await saveDailyLog(input as Parameters<typeof saveDailyLog>[0])).toMatchObject({ ok: false });
+    }
+  });
+});
+
 // ════════════════════════════════════════════════════════════════════════════
 // 1. buildUpdatePayload — 純粋関数のユニットテスト
 // ════════════════════════════════════════════════════════════════════════════
