@@ -127,6 +127,20 @@ describe("SeasonHistoryExplorer", () => {
     expect(screen.getByRole("button", { name: "シーズン情報を編集" })).toBeInTheDocument();
   });
 
+  it("2件・全件・任意の組み合わせをグラフと表へ同時に反映する", () => {
+    render(<SeasonHistoryExplorer records={manyRecords} legacyRecords={[]} unassignedLogCount={0} today="2027-03-01" dailyLogs={[]} />);
+    const chart = screen.getByTestId("days-chart");
+    const table = screen.getByTestId("comparison-table");
+    expect(table).toHaveTextContent(/^2026_Cut,2027_Cut$/);
+    fireEvent.click(screen.getByRole("button", { name: "全7件" }));
+    expect(table).toHaveTextContent("2021_Cut");
+    expect(chart).toHaveTextContent(table.textContent!);
+    fireEvent.click(screen.getByRole("button", { name: "複数選択" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "2025_Cut" }));
+    expect(table).toHaveTextContent(/^2024_Cut,2026_Cut,2027_Cut$/);
+    expect(chart).toHaveTextContent(table.textContent!);
+  });
+
   it("未所属ログ件数とphase不明legacyの扱いを案内する", () => {
     render(
       <SeasonHistoryExplorer
@@ -299,6 +313,15 @@ describe("終了済みシーズンの編集保護", () => {
     fireEvent.click(button("変更を破棄して移動"));
     expect(other).toHaveAttribute("aria-pressed", "true");
     expect(updateCompletedSeason).not.toHaveBeenCalled();
+  });
+
+  it("フェーズ切替の取消で基準・編集入力が変わらない", () => {
+    openEditor();
+    fireEvent.change(screen.getByLabelText("シーズン名"), { target: { value: "下書き" } });
+    fireEvent.click(screen.getByRole("button", { name: "増量期 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "編集を続ける" }));
+    expect(screen.getByLabelText("基準シーズン")).toHaveValue("2");
+    expect(screen.getByLabelText("シーズン名")).toHaveValue("下書き");
   });
 
   it("閉じるときも変更を保護し、元の値に戻すと確認を挟まない", () => {
