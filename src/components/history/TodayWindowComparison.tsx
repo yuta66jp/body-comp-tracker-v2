@@ -1,4 +1,4 @@
-import { formatMetric, metricDifference } from "@/lib/utils/seasonMetrics";
+import { formatMetric, metricDifference, seasonMetrics, type SeasonMetric, type SeasonMetrics } from "@/lib/utils/seasonMetrics";
 import { SeasonLegend, type SeasonSeries } from "./SeasonLegend";
 import type { SeasonWindow } from "@/lib/utils/seasonComparison";
 
@@ -25,7 +25,16 @@ export function WindowDetails({ entries, seasons }: { entries: SeasonWindow[]; s
   );
 }
 
-export function TodayWindowComparison({ entries, series, legend, label, hasCommonData = true, onToggle }: {
+export function goalDistance({ left, goalStatus }: SeasonMetrics): string {
+  if (left === null) return "—";
+  if (goalStatus === "reached") return "到達";
+  if (goalStatus === "exceeded") return `到達（${formatMetric(Math.abs(left))} kg超過）`;
+  return `あと${formatMetric(left)} kg`;
+}
+
+export function TodayWindowComparison({ metric, seasons, entries, series, legend, label, hasCommonData = true, onToggle }: {
+  metric: SeasonMetric;
+  seasons: Parameters<typeof seasonMetrics>[0][];
   entries: SeasonWindow[];
   series: SeasonSeries[];
   legend: SeasonSeries[];
@@ -35,7 +44,9 @@ export function TodayWindowComparison({ entries, series, legend, label, hasCommo
 }) {
   const base = entries[0];
   if (!base || !series[0]) return null;
-  const diff = (entry: SeasonWindow) => metricDifference(base.avgWeight, entry.avgWeight);
+  const values = entries.map((entry, i) => seasonMetrics(seasons[i]!, entry.avgWeight));
+  const diff = (index: number) => metricDifference(values[0]![metric], values[index]![metric]);
+  const title = { weight: "平均体重", change: "開始比", left: "目標まで" }[metric];
   const peer = entries.length === 2 ? entries[1] : null;
   return (
     <div className="min-w-0 text-sm text-slate-800 dark:text-slate-100">
@@ -47,13 +58,16 @@ export function TodayWindowComparison({ entries, series, legend, label, hasCommo
         <thead className="text-xs text-slate-600 dark:text-slate-300">
           <tr>
             <th scope="col" className="w-[48%] px-1 py-2 text-left font-medium">シーズン</th>
-            <th scope="col" className="w-[29%] px-1 font-medium">平均体重</th>
+            <th scope="col" className="w-[29%] px-1 font-medium">{title}</th>
             <th scope="col" className="px-1 font-medium">差</th>
           </tr>
         </thead>
         <tbody>
           {legend.map((row) => {
-            const entry = entries.find((item) => item.seasonId === row.id);
+            const i = entries.findIndex((item) => item.seasonId === row.id);
+            const entry = entries[i];
+            const value = values[i];
+            const season = seasons[i];
             const first = row.id === base.seasonId;
             return (
               <tr key={row.id} className={first ? "bg-blue-50 dark:bg-blue-950/60" : "[&>*]:border-b [&>*]:border-slate-100 dark:[&>*]:border-slate-800"}>
@@ -63,10 +77,20 @@ export function TodayWindowComparison({ entries, series, legend, label, hasCommo
                 <td className="px-1 font-semibold">
                   {!entry ? "—" : entry.avgWeight === null
                     ? <span className="text-xs font-medium">{windowLabel(entry)}</span>
-                    : formatMetric(entry.avgWeight)}
+                    : value?.[metric] == null ? <span className="text-xs">未設定</span>
+                    : formatMetric(value[metric], metric === "change")}
+                  {season && metric !== "weight" && (
+                    <span className="block text-xs font-normal text-slate-600 dark:text-slate-300">
+                      {metric === "change" ? `開始 ${formatMetric(season.startWeight)}`
+                        : season.targetWeight === null ? (entry?.avgWeight === null ? "目標未設定" : null)
+                        : `目標 ${formatMetric(season.targetWeight)}`}
+                      {metric === "left" && value && (value.goalStatus === "reached" || value.goalStatus === "exceeded")
+                        && <span className="block">{goalDistance(value)}</span>}
+                    </span>
+                  )}
                 </td>
                 <td className={`rounded-r-lg px-1 text-xs ${first ? "font-semibold text-blue-700 dark:text-blue-300" : "text-slate-600 dark:text-slate-300"}`}>
-                  {first ? "基準" : entry ? formatMetric(diff(entry), true) : "非表示"}
+                  {first ? "基準" : entry ? formatMetric(diff(i), true) : "非表示"}
                 </td>
               </tr>
             );
@@ -76,10 +100,18 @@ export function TodayWindowComparison({ entries, series, legend, label, hasCommo
       <p className="mt-2 text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere] dark:text-slate-300">
         差 ＝ 基準（{series[0].name}）− {peer ? series[1]?.name : "各シーズン"}
       </p>
-      {peer && diff(peer) !== null && (
+      {peer && diff(1) !== null && (
         <p className="mt-2 rounded-xl bg-blue-50 p-3 dark:bg-blue-950/60">
-          7日平均の差 <strong className="whitespace-nowrap">{formatMetric(diff(peer), true)} kg</strong>
+          {metric === "weight" ? "7日平均" : title}の差 <strong className="whitespace-nowrap">{formatMetric(diff(1), true)} kg</strong>
+          {metric === "left" && (
+            <span className="mt-1 block text-xs leading-relaxed [overflow-wrap:anywhere]">
+              {series[0].name}は{goalDistance(values[0]!)}、{series[1]!.name}は{goalDistance(values[1]!)}
+            </span>
+          )}
         </p>
+      )}
+      {metric === "left" && (
+        <p className="mt-2 text-xs">負の値は最終目標を超えた量です。目標未設定のシーズンは差を計算しません。</p>
       )}
       {entries.some((e) => e.avgWeight === null) && (
         <p className="mt-2 text-xs">

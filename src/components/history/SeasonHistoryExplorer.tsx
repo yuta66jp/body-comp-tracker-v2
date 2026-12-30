@@ -15,6 +15,7 @@ import type {
   SeasonHistoryRecord,
 } from "@/lib/utils/seasonHistory";
 import { calcSeasonMeta } from "@/lib/utils/calcSeason";
+import { seasonMetrics, type SeasonMetric } from "@/lib/utils/seasonMetrics";
 import { buildSeasonCalendar } from "@/lib/utils/seasonComparison";
 import { buildSeasonTimeline, CUT_MILESTONES } from "@/lib/utils/seasonTimeline";
 
@@ -84,6 +85,7 @@ export function SeasonHistoryExplorer({
     (record) => record.season.id === selected?.season.id
   ) ?? null;
 
+  const [metric, setMetric] = useState<SeasonMetric>("weight");
   const [cursor, setCursor] = useState<{ phase: SeasonHistoryRecord["season"]["phase"]; position: number }>();
   const comparison = useMemo(() => {
     if (!selected) return null;
@@ -98,11 +100,8 @@ export function SeasonHistoryExplorer({
     const legend = selection.mode === "pair" && !keepLegend
       ? series
       : [series[0]!, ...candidates.filter((c) => c.id !== selected.season.id)];
-    const chartData = timeline.points.map(({ position, label, windows }) => ({
-      position, label, values: windows.map((w) => w.avgWeight),
-    }));
     return {
-      samePhase, series, legend, seasonLabels, timeline, chartData,
+      samePhase, series, legend, seasonLabels, timeline,
       milestoneRows: timeline.points.filter(({ position }) => !isCut ||
         CUT_MILESTONES.some((day) => position === day)),
       seasonMeta: calcSeasonMeta(samePhase.flatMap((record) => record.logs), selected.season.phase),
@@ -110,6 +109,11 @@ export function SeasonHistoryExplorer({
   }, [records, selected, selection, today, sortedRecords, keepLegend]);
 
   const timeline = comparison?.timeline;
+  const chartData = useMemo(() => comparison?.timeline.points.map(({ position, label, windows }) => ({
+    position,
+    label,
+    values: windows.map((w, i) => seasonMetrics(comparison.samePhase[i]!.season, w.avgWeight)[metric]),
+  })) ?? [], [comparison, metric]);
   const requested = cursor && cursor.phase === selection.phase ? cursor.position : null;
   const point = timeline?.points.find((p) => p.position === requested)
     ?? timeline?.points.find((p) => p.position === timeline.initialPosition)
@@ -307,16 +311,32 @@ export function SeasonHistoryExplorer({
               <div className="space-y-6">
                 {point && (
                   <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-                    <h3 className="mb-4 font-semibold">体重の推移・7日平均（kg）</h3>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-semibold text-slate-800 dark:text-slate-100">
+                        {{ weight: "体重の推移", change: "開始時からの増減", left: "最終目標までの残り" }[metric]}
+                        <span className="ml-2 text-xs font-normal text-slate-600 dark:text-slate-300">7日平均・kg</span>
+                      </h3>
+                      <div role="group" aria-label="グラフの指標" className="grid w-full grid-cols-3 rounded-xl bg-slate-100 p-1 sm:w-auto dark:bg-slate-800">
+                        {(["weight", "change", "left"] as const).map((key) => (
+                          <button key={key} type="button" aria-pressed={metric === key} onClick={() => setMetric(key)}
+                            className="min-h-11 rounded-lg px-1 text-sm text-slate-600 aria-pressed:bg-white aria-pressed:font-bold aria-pressed:text-blue-700 aria-pressed:shadow-sm sm:px-4 dark:text-slate-300 dark:aria-pressed:bg-slate-700 dark:aria-pressed:text-blue-200">
+                            {{ weight: "体重", change: "開始比", left: "目標まで" }[key]}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <DaysOutChart
                       series={comparison.series}
                       phase={selected.season.phase}
-                      points={comparison.chartData}
+                      points={chartData}
+                      emptyMessage={metric === "left" && comparison.samePhase.every((s) => s.season.targetWeight === null)
+                        ? "最終目標が未設定です。" : undefined}
                       position={point.position}
                       todayPosition={comparison.timeline.todayPosition}
                       onPosition={(position) => setCursor({ phase: selected.season.phase, position })}
                     />
-                    <TodayWindowComparison entries={point.windows} series={comparison.series}
+                    <TodayWindowComparison metric={metric} seasons={comparison.samePhase.map((r) => r.season)}
+                      entries={point.windows} series={comparison.series}
                       legend={comparison.legend} label={point.label} hasCommonData={comparison.timeline.hasCommonData} onToggle={toggleSeries} />
                   </section>
                 )}
