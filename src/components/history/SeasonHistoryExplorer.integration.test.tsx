@@ -1,7 +1,8 @@
 // @jest-environment jest-environment-jsdom
 
 import React from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { updateCompletedSeason } from "@/app/history/actions";
 import type { Season } from "@/lib/domain/season";
 import type { SeasonHistoryRecord } from "@/lib/utils/seasonHistory";
 
@@ -29,7 +30,8 @@ jest.mock("./TodayWindowComparison", () => ({
 
 import { SeasonHistoryExplorer } from "./SeasonHistoryExplorer";
 
-jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
+const mockRefresh = jest.fn();
+jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
 jest.mock("@/app/history/actions", () => ({
   updateCompletedSeason: jest.fn(async () => ({ ok: true })),
 }));
@@ -245,5 +247,108 @@ describe("SeasonHistoryExplorer", () => {
     fireEvent.click(within(seasonSection).getByRole("button", { name: /2027_Cut/ }));
     expect(within(seasonSection).queryByText("選択中の過去シーズン")).not.toBeInTheDocument();
     expect(within(seasonSection).queryByRole("button", { name: /2021_Cut/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("終了済みシーズンの編集保護", () => {
+  const button = (name: string) => screen.getByRole("button", { name });
+  const card = (name: RegExp) => within(
+    screen.getByRole("heading", { name: "シーズン一覧" }).closest("section")!
+  ).getByRole("button", { name });
+  const props = { records, legacyRecords: [], unassignedLogCount: 0, today: "2024-12-31", dailyLogs: [] };
+
+  function openEditor() {
+    const view = render(<SeasonHistoryExplorer {...props} />);
+    fireEvent.click(card(/2022_Cut/));
+    fireEvent.click(button("シーズン情報を編集"));
+    return view;
+  }
+
+  beforeEach(() => {
+    jest.mocked(updateCompletedSeason).mockClear();
+    mockRefresh.mockClear();
+  });
+
+  it("入力と影響確認を保ち、明示的に破棄した場合だけ別の対象に移動する", () => {
+    openEditor();
+    fireEvent.change(screen.getByLabelText("シーズン名"), { target: { value: "夏の増量" } });
+    fireEvent.change(screen.getByLabelText("フェーズ"), { target: { value: "Bulk" } });
+    fireEvent.change(screen.getByLabelText("終了日"), { target: { value: "2022-07-01" } });
+    fireEvent.click(card(/2022_Cut/));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const other = card(/2023_Bulk/);
+    other.focus();
+    fireEvent.click(other);
+    expect(button("編集を続ける")).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(other).toHaveFocus();
+    expect(card(/2022_Cut/)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("シーズン名")).toHaveValue("夏の増量");
+    expect(screen.getByLabelText("フェーズ")).toHaveValue("Bulk");
+    expect(screen.getByLabelText("終了日")).toHaveValue("2022-07-01");
+
+    fireEvent.click(button("変更内容を確認"));
+    fireEvent.click(other);
+    fireEvent.click(button("編集を続ける"));
+    expect(screen.getByText("2022_Cut → 夏の増量")).toBeVisible();
+    expect(screen.getByText("Cut → Bulk")).toBeVisible();
+    expect(screen.getByText("2022-06-30 → 2022-07-01")).toBeVisible();
+    expect(button("変更を確定")).toBeEnabled();
+    fireEvent.click(other);
+    fireEvent.click(button("変更を破棄して移動"));
+    expect(other).toHaveAttribute("aria-pressed", "true");
+    expect(updateCompletedSeason).not.toHaveBeenCalled();
+  });
+
+  it("閉じるときも変更を保護し、元の値に戻すと確認を挟まない", () => {
+    openEditor();
+    fireEvent.change(screen.getByLabelText("シーズン名"), { target: { value: "変更中" } });
+    fireEvent.click(button("キャンセル"));
+    fireEvent.click(button("編集を続ける"));
+    expect(screen.getByLabelText("シーズン名")).toHaveValue("変更中");
+    fireEvent.change(screen.getByLabelText("シーズン名"), { target: { value: "2022_Cut" } });
+    fireEvent.click(card(/2021_Cut/));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(card(/2021_Cut/)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("保存中の重複送信と切替を止め、再取得後は最新の保存値で編集を開く", async () => {
+    const { rerender } = openEditor();
+    let resolveSave!: (result: { ok: true }) => void;
+    jest.mocked(updateCompletedSeason).mockReturnValueOnce(new Promise((resolve) => { resolveSave = resolve; }));
+    fireEvent.change(screen.getByLabelText("シーズン名"), { target: { value: " 新しい名称 " } });
+    fireEvent.click(button("変更内容を確認"));
+    fireEvent.click(button("変更を確定"));
+    expect(button("保存中…")).toBeDisabled();
+    fireEvent.click(button("保存中…"));
+    fireEvent.click(card(/2024_Bulk/));
+    expect(card(/2022_Cut/)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(updateCompletedSeason).toHaveBeenCalledTimes(1);
+    expect(updateCompletedSeason).toHaveBeenCalledWith(expect.objectContaining({ expectedCompletedSeasonId: 2 }));
+    await act(async () => resolveSave({ ok: true }));
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    const saved = records.map((r) => r.season.id === 2 ? record({ ...r.season, name: "新しい名称" }) : r);
+    rerender(<SeasonHistoryExplorer {...props} records={saved} />);
+    fireEvent.click(button("シーズン情報を編集"));
+    expect(screen.getByLabelText("シーズン名")).toHaveValue("新しい名称");
+    expect(button("変更内容を確認")).toBeDisabled();
+  });
+
+  it.each(["conflict", "network"])("保存失敗時は編集値を保持し再編集できる (%s)", async (reason) => {
+    openEditor();
+    if (reason === "conflict") {
+      jest.mocked(updateCompletedSeason).mockResolvedValueOnce({ ok: false, reason, error: "更新が競合しました。" });
+    } else {
+      jest.mocked(updateCompletedSeason).mockRejectedValueOnce(new Error("offline"));
+    }
+    fireEvent.change(screen.getByLabelText("シーズン名"), { target: { value: "修正中" } });
+    fireEvent.click(button("変更内容を確認"));
+    fireEvent.click(button("変更を確定"));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getByLabelText("シーズン名")).toHaveValue("修正中");
+    expect(button("変更内容を確認")).toBeEnabled();
+    expect(mockRefresh).not.toHaveBeenCalled();
   });
 });
