@@ -28,7 +28,7 @@ import {
 import { useDailyLogByDate, useDailyLogs } from "@/lib/hooks/useDailyLogs";
 import { dailyLogNumberError } from "@/lib/schemas/dailyLogNumbers";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
-import { isAllZeroNutrition } from "@/lib/utils/nutritionRecord";
+import { isRecordedCalories } from "@/lib/utils/nutritionRecord";
 
 type SaveNotice = { type: "success" | "error"; message: string };
 
@@ -41,7 +41,7 @@ export interface HasContentInput {
   weight: string | null;          // null = 明示的クリア予定
   weightTouched: boolean;         // ユーザーが weight を操作したか（hydrate のみでは false）
   cartItems: CartItem[];
-  cartEverHadItems: boolean;      // カートに一度でもアイテムが追加されたか
+  clearingNutrition: boolean;     // 食事合計の消去を明示的に選んだ場合のみ
   note: string | null;            // null = 明示的クリア予定
   noteTouched: boolean;           // ユーザーが note を操作したか
   touchedTags: Set<DayTag>;
@@ -57,7 +57,7 @@ export function computeHasContent(input: HasContentInput): boolean {
     // 保存ボタンが有効にならず、不要な更新も送信されない。
     input.weightTouched ||
     input.cartItems.length > 0 ||
-    input.cartEverHadItems ||       // カートを空にした場合も null 送信のため有効化
+    input.clearingNutrition ||
     input.noteTouched ||
     input.touchedTags.size > 0 ||
     input.hadBowelMovementTouched || // touched なら null 送信も含め有効化
@@ -73,7 +73,7 @@ export function computeHasDailyLogChanges(input: HasContentInput): boolean {
   return (
     input.weightTouched ||
     input.cartItems.length > 0 ||
-    input.cartEverHadItems ||
+    input.clearingNutrition ||
     input.noteTouched ||
     input.touchedTags.size > 0 ||
     input.hadBowelMovementTouched ||
@@ -146,8 +146,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
   const [noteInput, setNote] = useState<string | null>("");
   const [noteTouched, setNoteTouched] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
-  // カートに一度でもアイテムが追加されたか（空カートでも null 送信させるためのフラグ）
-  const [cartEverHadItems, setCartEverHadItems] = useState(false);
+  const [clearingNutrition, setClearingNutrition] = useState(false);
   const [tagInputs, setTags] = useState<ReturnType<typeof emptyTagState>>(emptyTagState);
   // 明示的にトグルされたタグのみ追跡する（未操作タグは undefined として送り既存値を保持）
   const [touchedTags, setTouchedTags] = useState<Set<DayTag>>(new Set());
@@ -228,7 +227,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
     setWorkModeTouched(false);
     setTouchedTags(new Set());
     setCartItems([]);
-    setCartEverHadItems(false);
+    setClearingNutrition(false);
   }
 
   function handleDateChange(newDate: string) {
@@ -257,7 +256,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
   function addFood(food: FoodMaster) {
     markEdited();
-    setCartEverHadItems(true);
+    setClearingNutrition(false);
     setCartItems((prev) => {
       const existing = prev.findIndex(
         (item) => item.kind === "regular" && item.food.name === food.name
@@ -276,7 +275,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
   function addFromMenu(items: CartItem[]) {
     markEdited();
-    setCartEverHadItems(true);
+    setClearingNutrition(false);
     setCartItems((prev) => {
       const next = [...prev];
       for (const item of items) {
@@ -299,13 +298,13 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
   function addTempFood(food: TempFoodItem) {
     markEdited();
-    setCartEverHadItems(true);
+    setClearingNutrition(false);
     setCartItems((prev) => [...prev, { kind: "temp" as const, food }]);
   }
 
   function addRecipe(recipe: Recipe) {
     markEdited();
-    setCartEverHadItems(true);
+    setClearingNutrition(false);
     setCartItems((prev) => addRecipeToCart(prev, recipe));
   }
 
@@ -318,11 +317,18 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
   const totals = calcCartTotals(cartItems);
   const recordedNutrition = hydratedLog ? nutritionSummary(hydratedLog) : "";
-  const changingNutrition = !!recordedNutrition && cartEverHadItems;
-  const clearingNutrition = changingNutrition && isAllZeroNutrition(totals);
+  const replacingNutrition = cartItems.length > 0;
+  const changingNutrition = !!recordedNutrition && (replacingNutrition || clearingNutrition);
+  const invalidTotal = replacingNutrition && !isRecordedCalories(totals.calories);
+  const invalidCart = hasInvalidRecipeAmount || invalidTotal;
+
+  function planNutritionClear(clear: boolean) {
+    markEdited();
+    setClearingNutrition(clear);
+  }
 
   async function handleSave() {
-    if (!logReady || saving || weightError || hasInvalidRecipeAmount) return;
+    if (!logReady || saving || weightError || invalidCart || !hasContent) return;
 
     const version = editVersion.current;
     setSaving(true);
@@ -330,7 +336,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
     try {
       const hasDailyLogChanges = computeHasDailyLogChanges({
-        weight, weightTouched, cartItems, cartEverHadItems,
+        weight, weightTouched, cartItems, clearingNutrition,
         note, noteTouched, touchedTags,
         hadBowelMovementTouched, trainingTypeTouched, workModeTouched,
       });
@@ -347,11 +353,11 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
           // touched=true かつユーザーが操作した場合のみ送信。
           // touched=false (hydrate のみ) は undefined → 既存値を保持。
           weight: weightValue,
-          // カートに一度でも追加後に空にした → null 送信（マクロをクリア）
-          calories: cartItems.length > 0 ? totals.calories : (cartEverHadItems ? null : undefined),
-          protein:  cartItems.length > 0 ? totals.protein  : (cartEverHadItems ? null : undefined),
-          fat:      cartItems.length > 0 ? totals.fat      : (cartEverHadItems ? null : undefined),
-          carbs:    cartItems.length > 0 ? totals.carbs    : (cartEverHadItems ? null : undefined),
+          // 取り消しは既存値を維持し、明示的な消去のときだけ null を送る。
+          calories: replacingNutrition ? totals.calories : (clearingNutrition ? null : undefined),
+          protein:  replacingNutrition ? totals.protein  : (clearingNutrition ? null : undefined),
+          fat:      replacingNutrition ? totals.fat      : (clearingNutrition ? null : undefined),
+          carbs:    replacingNutrition ? totals.carbs    : (clearingNutrition ? null : undefined),
           note:     buildNoteSaveValue(note, noteTouched),
           ...tagPayload,
           // ルール: touched=true → hadBowelMovement の値をそのまま送信
@@ -390,7 +396,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
   }
 
   const hasContent = computeHasContent({
-    weight, weightTouched, cartItems, cartEverHadItems,
+    weight, weightTouched, cartItems, clearingNutrition,
     note, noteTouched, touchedTags,
     hadBowelMovementTouched, trainingTypeTouched, workModeTouched,
   });
@@ -538,11 +544,14 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
         </div>
       </div>
 
-      {logReady && recordedNutrition && !changingNutrition && (
+      {logReady && recordedNutrition && !replacingNutrition && (
         <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-400">
           <span className="font-semibold">記録済みマクロ:</span>
           <p>{recordedNutrition}</p>
-          <p>カートを編集すると、この日の食事合計が置き換わります。</p>
+          <p>{clearingNutrition ? "消去予定です。保存するまでは元に戻せます。" : "食品をカートに入れて保存すると、この日の食事合計が置き換わります。"}</p>
+          <button type="button" className="mt-1 py-2 font-medium underline" onClick={() => planNutritionClear(!clearingNutrition)}>
+            {clearingNutrition ? "食事合計を元に戻す" : "食事合計を消去する"}
+          </button>
         </div>
       )}
 
@@ -684,11 +693,17 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
         )}
       </div>
 
+      {invalidTotal && !hasInvalidRecipeAmount && (
+        <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+          合計が0 kcalです。数量を修正するか、品目をカートから外してください。
+        </p>
+      )}
+
       {logReady && changingNutrition && (
         <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300">
           <p className="font-semibold">{clearingNutrition ? "この日の食事合計を消去します。" : "この日の食事合計をカートの合計で置き換えます。"}</p>
           <p>保存済み　{recordedNutrition}</p>
-          <p>保存後　{hasInvalidRecipeAmount ? "食数を確認してください" : clearingNutrition ? "未記録" : nutritionSummary(totals)}</p>
+          <p>保存後　{invalidCart ? "数量を確認してください" : clearingNutrition ? "未記録" : nutritionSummary(totals)}</p>
         </div>
       )}
 
@@ -696,7 +711,7 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
       <div className="flex items-center justify-end">
         <button
           onClick={handleSave}
-          disabled={saving || !!weightError || !hasContent || !logReady || hasInvalidRecipeAmount}
+          disabled={saving || !!weightError || !hasContent || !logReady || invalidCart}
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md disabled:opacity-40"
         >
           {saving

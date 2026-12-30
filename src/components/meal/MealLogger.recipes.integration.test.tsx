@@ -58,11 +58,14 @@ it("不正食数は保存を防ぎ、開閉や並び替えでも入力を保持�
   expect(screen.getByRole("button", { name: "食事を置き換えて保存" })).toBeEnabled();
 });
 
-it("料理を追加後すべて外したら栄養をNULLにする", async () => {
+it("料理をすべて外しても食事合計は残り、明示的に消去して保存した場合に限りNULLを送る", async () => {
   render(<MealLogger sidebar />);
   openRecipes();
   fireEvent.click(screen.getByRole("button", { name: `${TEST_RECIPE.name}を1食追加` }));
   fireEvent.click(screen.getByRole("button", { name: `${TEST_RECIPE.name}をカートから削除` }));
+  expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+  expect(screen.getByText(/2,000 kcal/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "食事合計を消去する" }));
   expect(screen.getByText(/保存後.*未記録/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "食事を消去して保存" }));
   await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ calories: null, protein: null, fat: null, carbs: null })));

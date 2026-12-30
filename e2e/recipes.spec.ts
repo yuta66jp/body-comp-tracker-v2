@@ -76,5 +76,21 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await page.getByLabel("日付", { exact: true }).fill(date);
     await expect(page.getByText("記録済みマクロ:", { exact: true })).toBeVisible();
     await expect(page.getByLabel(`${copiedName}の食数`, { exact: true })).toHaveCount(0);
+
+    await dialog.getByRole("button", { name: "食品を追加", exact: true }).click();
+    await dialog.getByRole("tab", { name: "料理", exact: true }).click();
+    await dialog.getByLabel("記録する料理を検索").fill(copiedName);
+    await dialog.getByRole("button", { name: `${copiedName}を1食追加` }).click();
+    await expect(dialog.getByRole("button", { name: "食事を置き換えて保存" })).toBeEnabled();
+    await dialog.getByRole("button", { name: `${copiedName}をカートから削除` }).click();
+    await expect(dialog.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
+    await dialog.getByRole("button", { name: "食事合計を消去する" }).click();
+    await expect(dialog.getByText(/保存後.*未記録/)).toBeVisible();
+    await dialog.getByRole("button", { name: "食事合計を元に戻す" }).click();
+    await dialog.getByLabel("メモ", { exact: true }).fill("食事合計を保持");
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    const { data: afterUndo } = await client.from("daily_logs").select("calories,protein,fat,carbs,note").eq("log_date", date).single();
+    expect(afterUndo).toEqual({ ...log, note: "食事合計を保持" });
   });
 }

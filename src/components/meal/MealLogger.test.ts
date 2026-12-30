@@ -9,7 +9,7 @@ const base = {
   weight: "" as string | null,
   weightTouched: false,
   cartItems: [] as Parameters<typeof computeHasContent>[0]["cartItems"],
-  cartEverHadItems: false,
+  clearingNutrition: false,
   note: "" as string | null,
   noteTouched: false,
   touchedTags: new Set<import("@/lib/utils/dayTags").DayTag>(),
@@ -61,8 +61,8 @@ describe("computeHasContent", () => {
     expect(computeHasContent({ ...base, note: null, noteTouched: true })).toBe(true);
   });
 
-  it("cartEverHadItems=true（カートを追加後に空にした）のとき true", () => {
-    expect(computeHasContent({ ...base, cartEverHadItems: true })).toBe(true);
+  it("食事合計の消去予定があるとき true", () => {
+    expect(computeHasContent({ ...base, clearingNutrition: true })).toBe(true);
   });
 
   // ── 特殊日タグ ──
@@ -113,8 +113,8 @@ describe("computeHasContent", () => {
     expect(computeHasContent({ ...base, weight: "64.0", weightTouched: true, touchedTags })).toBe(true);
   });
 
-  it("weight null かつ cartEverHadItems=true の複合でも true", () => {
-    expect(computeHasContent({ ...base, weight: null, weightTouched: true, cartEverHadItems: true })).toBe(true);
+  it("weight null かつ clearingNutrition=true の複合でも true", () => {
+    expect(computeHasContent({ ...base, weight: null, weightTouched: true, clearingNutrition: true })).toBe(true);
   });
 
   // ── hydrate 後に過去日タグを触った場合 ──
@@ -147,8 +147,8 @@ describe("computeHasDailyLogChanges", () => {
     expect(computeHasDailyLogChanges({ ...base, cartItems: [item] })).toBe(true);
   });
 
-  it("cartEverHadItems=true → true (カートを追加後に空にした場合も null 送信が必要)", () => {
-    expect(computeHasDailyLogChanges({ ...base, cartEverHadItems: true })).toBe(true);
+  it("食事合計の明示消去は保存する変更に含む", () => {
+    expect(computeHasDailyLogChanges({ ...base, clearingNutrition: true })).toBe(true);
   });
 
   it("noteTouched=true → true", () => {

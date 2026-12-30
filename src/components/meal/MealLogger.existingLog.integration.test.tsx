@@ -113,7 +113,39 @@ it("一覧外の日付の応答前に変更した欄を守り、別日の応答�
   expect(button("保存")).toBeDisabled();
 });
 
-it("カートの栄養4項目がすべて0になる場合は、未記録への変更を明示する", () => {
+it("最後の品目を外すと食事は変更せず、メモだけ保存できる", async () => {
+  mockList.data = [{ ...existing, calories: 420, protein: 25, fat: 8, carbs: 62 }];
+  render(<MealLogger sidebar />);
+  fireEvent.click(button("食事合計を消去する"));
+  expect(screen.getByText(/保存後.*未記録/)).toBeVisible();
+  fireEvent.click(button("食事合計を元に戻す"));
+  expect(button("保存")).toBeDisabled();
+  fireEvent.click(button("食事合計を消去する"));
+  fireEvent.click(button("食品を追加"));
+  fireEvent.click(button("テスト食品を追加"));
+  expect(button("食事を置き換えて保存")).toBeEnabled();
+  fireEvent.click(button("削除"));
+  expect(screen.getByText(/420 kcal/)).toHaveTextContent("P 25g / F 8g / C 62g");
+  expect(button("保存")).toBeDisabled();
+  edit("メモ", "変更はメモのみ");
+  fireEvent.click(button("保存"));
+  await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({
+    note: "変更はメモのみ", calories: undefined, protein: undefined, fat: undefined, carbs: undefined,
+  })));
+});
+
+it("新規日で追加を取り消しても日次ログを作成しない", () => {
+  mockList.data = [];
+  mockDay.data = null;
+  render(<MealLogger sidebar />);
+  fireEvent.click(button("食品を追加"));
+  fireEvent.click(button("テスト食品を追加"));
+  fireEvent.click(button("削除"));
+  expect(button("保存")).toBeDisabled();
+  expect(screen.queryByText("食事合計を消去する")).not.toBeInTheDocument();
+});
+
+it("合計0 kcalでは食事を消去せず、数量を直すまで保存を止める", () => {
   mockList.data = [existing];
   render(<MealLogger sidebar />);
   fireEvent.click(button("食品を追加"));
@@ -121,8 +153,13 @@ it("カートの栄養4項目がすべて0になる場合は、未記録への�
   const grams = screen.getByDisplayValue("100");
   fireEvent.change(grams, { target: { value: "0" } });
   fireEvent.blur(grams);
-  expect(screen.getByText(/保存後.*未記録/)).toBeVisible();
-  expect(button("食事を消去して保存")).toBeEnabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("数量を修正");
+  expect(button("食事を置き換えて保存")).toBeDisabled();
+  expect(screen.queryByText(/保存後.*未記録/)).not.toBeInTheDocument();
+  fireEvent.change(grams, { target: { value: "100" } });
+  fireEvent.blur(grams);
+  expect(button("食事を置き換えて保存")).toBeEnabled();
+  expect(saveDailyLog).not.toHaveBeenCalled();
 });
 
 it("未登録と確定した日は通常の保存ができる", async () => {
