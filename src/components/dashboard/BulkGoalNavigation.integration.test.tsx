@@ -112,12 +112,36 @@ describe("Cutの目標達成ナビの摂取量", () => {
       avgCalories={avgCalories} monthlyGoalProgress={unavailable} />);
   }
 
+  it.each([[null, "未設定"], [undefined, "取得失敗"]] as const)("設定 %s は試算で補わない", (goalCalories, label) => {
+    const metrics = calcReadiness(makeLogs(0), {}, today);
+    render(<GoalNavigator metrics={{ ...metrics, weight_7d_avg: 70, days_to_contest: 14, weekly_rate_kg: -0.2 }}
+      phase="Cut" goalWeight={69.5} contestDate="2026-04-28"
+      avgCalories={2100} goalCalories={goalCalories} monthlyGoalProgress={unavailable} />);
+    expect(screen.getByText("設定中の目標").parentElement).toHaveTextContent(label);
+    expect(screen.getByText("調整後の試算").parentElement).toHaveTextContent("2,050");
+  });
+
+  it.each([[2100, 6, "2,050"], [2100, 7, "2,050"], [1860, 7, "1,810"]] as const)(
+    "平均 %i・確定 %i 日の試算を設定2,200 kcalと区別する", (avgCalories, days, estimate) => {
+      const metrics = calcReadiness(makeLogs(0), {}, today);
+      render(<GoalNavigator metrics={{ ...metrics, weight_7d_avg: 70, days_to_contest: 14,
+        weekly_rate_kg: -0.2, weekly_rate_kg_per_2weeks: -0.4 }} phase="Cut" goalWeight={69.5} contestDate="2026-04-28"
+        avgCalories={avgCalories} goalCalories={2200} monthlyGoalProgress={unavailable}
+        intakePeriod={{ label: "2026-04-08〜2026-04-14", days, mealDays: { confirmed: days, legacy: 0, draft: 7 - days } }} />);
+      expect(screen.getByText("設定中の目標").parentElement).toHaveTextContent("2,200 kcal/日");
+      expect(screen.getByText("調整後の試算").parentElement).toHaveTextContent(estimate);
+      expect(screen.getByText(/補正 -50 kcal/)).toBeVisible();
+      expect(screen.getByText(new RegExp(`確定${days}日`))).toBeVisible();
+      expect(screen.getByText(/自動反映されません/)).toBeVisible();
+    }
+  );
+
   it.each([[7, 2200], [7, 3100], [8, 2200]])(
     "残り%d日・平均%d kcalで目標が0以下なら理由文も含めて数値を勧めない", (days, calories) => {
       renderCut(days, 67, calories);
       expect(screen.getByText(/大会日と目標体重を見直してください/)).toBeInTheDocument();
       expect(screen.queryByText("推奨調整")).not.toBeInTheDocument();
-      expect(screen.queryByText("目標摂取")).not.toBeInTheDocument();
+      expect(screen.queryByText("調整後の試算")).not.toBeInTheDocument();
       expect(screen.queryByText(/kcal\/日/)).not.toBeInTheDocument();
     }
   );
@@ -125,13 +149,13 @@ describe("Cutの目標達成ナビの摂取量", () => {
   it.each([0, 7])("達成範囲内で残り%d日は追加減量を提案しない", (days) => {
     renderCut(days, 69.857, 2200);
     expect(screen.getByText("現状維持")).toBeVisible();
-    expect(screen.queryByText(/減量必要|推奨調整|目標摂取|遅いため|停滞/)).toBeNull();
+    expect(screen.queryByText(/減量必要|推奨調整|調整後の試算|遅いため|停滞/)).toBeNull();
   });
 
   it("期限後に調整を提案しない", () => {
     renderCut(-1, 69.857, 2200);
     expect(screen.getByText("終了済")).toBeVisible();
-    expect(screen.queryByText(/減量必要|推奨調整|目標摂取|データ不足のため/)).toBeNull();
+    expect(screen.queryByText(/減量必要|推奨調整|調整後の試算|データ不足のため/)).toBeNull();
   });
 
   it("残り6日は従来どおりペース算出を見送る", () => {
@@ -147,7 +171,7 @@ describe("Cutの目標達成ナビの摂取量", () => {
   });
 
   it.each([[69.5, "-450 kcal/日", "1,750 kcal/日"], [70, "現状維持", "2,200 kcal/日"]] as const)(
-    "通常の目標%s kgでは調整量と目標摂取を維持する", (goal, adjustment, intake) => {
+    "通常の目標%s kgでは調整量と試算を表示する", (goal, adjustment, intake) => {
       renderCut(8, goal, 2200);
       expect(screen.getByText(adjustment)).toBeInTheDocument();
       expect(screen.getByText(intake)).toBeInTheDocument();
@@ -182,7 +206,7 @@ describe("BulkのKPI・目標達成ナビ・週次サマリーの共通判定", 
     expect(nav.queryByText(/先行|遅れ|順調|調整は最小限|現状維持/)).not.toBeInTheDocument();
     expect(nav.queryByText("必要ペース")).not.toBeInTheDocument();
     expect(nav.queryByText("推奨調整")).not.toBeInTheDocument();
-    expect(nav.queryByText("目標摂取")).not.toBeInTheDocument();
+    expect(nav.queryByText("調整後の試算")).not.toBeInTheDocument();
   });
 
   it("Bulk現在体重の増加を緑にしない", () => {
@@ -269,7 +293,7 @@ describe("BulkのKPI・目標達成ナビ・週次サマリーの共通判定", 
     expect(metricValue("実績ペース")).toHaveTextContent("-1.0 kg/2週");
     expect(metricValue("実績ペース")).toHaveClass("text-emerald-600");
     expect(nav.getByText("推奨調整")).toBeInTheDocument();
-    expect(nav.getByText("目標摂取")).toBeInTheDocument();
+    expect(nav.getByText("調整後の試算")).toBeInTheDocument();
   });
 
   it("最終目標付近でもBulkのペース超過を目標達成に置き換えない", () => {
