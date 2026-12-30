@@ -69,10 +69,10 @@ const BW_RATE_STATUS_CONFIG: Record<
   { label: string; color: string }
 > = {
   gaining:        { label: "増加傾向",     color: "text-rose-600 dark:text-rose-400" },
-  very_slow:      { label: "かなり緩やか", color: "text-amber-600 dark:text-amber-400" },
-  slow:           { label: "緩やか",       color: "text-amber-500 dark:text-amber-400" },
+  very_slow:      { label: "かなり緩やか", color: "text-amber-700 dark:text-amber-300" },
+  slow:           { label: "緩やか",       color: "text-amber-700 dark:text-amber-300" },
   recommended:    { label: "推奨レンジ",   color: "text-emerald-600 dark:text-emerald-400" },
-  slightly_fast:  { label: "やや速め",     color: "text-amber-600 dark:text-amber-400" },
+  slightly_fast:  { label: "やや速め",     color: "text-amber-700 dark:text-amber-300" },
   too_fast:       { label: "速すぎ",       color: "text-rose-600 dark:text-rose-400" },
 };
 
@@ -83,8 +83,8 @@ const NUTRITION_RANGE_STATUS_CONFIG: Record<
   { label: string; color: string }
 > = {
   in_range: { label: "推奨レンジ", color: "text-emerald-600 dark:text-emerald-400" },
-  low:      { label: "やや低め",   color: "text-amber-600 dark:text-amber-400" },
-  high:     { label: "高め",       color: "text-slate-500 dark:text-slate-400" },
+  low:      { label: "やや低め",   color: "text-amber-700 dark:text-amber-300" },
+  high:     { label: "高め",       color: "text-slate-600 dark:text-slate-300" },
 };
 
 const FAT_RANGE_STATUS_CONFIG: Record<
@@ -92,8 +92,8 @@ const FAT_RANGE_STATUS_CONFIG: Record<
   { label: string; color: string }
 > = {
   in_range: { label: "推奨レンジ", color: "text-emerald-600 dark:text-emerald-400" },
-  low:      { label: "やや低め",   color: "text-amber-600 dark:text-amber-400" },
-  high:     { label: "やや高め",   color: "text-amber-600 dark:text-amber-400" },
+  low:      { label: "やや低め",   color: "text-amber-700 dark:text-amber-300" },
+  high:     { label: "やや高め",   color: "text-amber-700 dark:text-amber-300" },
 };
 
 // ─── 睡眠ステータス ──────────────────────────────────────────────────────────
@@ -102,9 +102,9 @@ const FAT_RANGE_STATUS_CONFIG: Record<
 type SleepStatus = "short" | "ok" | "long";
 
 const SLEEP_STATUS_CONFIG: Record<SleepStatus, { label: string; color: string }> = {
-  short: { label: "短め",   color: "text-amber-600 dark:text-amber-400" },
+  short: { label: "短め",   color: "text-amber-700 dark:text-amber-300" },
   ok:    { label: "適正",   color: "text-emerald-600 dark:text-emerald-400" },
-  long:  { label: "長め",   color: "text-slate-500 dark:text-slate-400" },
+  long:  { label: "長め",   color: "text-slate-600 dark:text-slate-300" },
 };
 
 function calcSleepStatus(hours: number): SleepStatus {
@@ -174,12 +174,12 @@ function StatRow({
   valueColor?: string;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-0.5">
-      <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{label}</span>
-      <span className={`text-right text-sm font-semibold tabular-nums ${valueColor ?? "text-slate-800 dark:text-slate-300"}`}>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-0.5">
+      <span className="min-w-0 text-xs text-slate-600 dark:text-slate-300">{label}</span>
+      <span className={`ml-auto text-right text-sm font-semibold tabular-nums ${valueColor ?? "text-slate-800 dark:text-slate-300"}`}>
         {value}
-        {unit && <span className="ml-0.5 text-xs font-normal text-slate-400 dark:text-slate-500">{unit}</span>}
-        {sub && <span className="ml-1 text-xs font-normal text-slate-400 dark:text-slate-500">{sub}</span>}
+        {unit && <span className="ml-0.5 text-xs font-normal text-slate-600 dark:text-slate-300">{unit}</span>}
+        {sub && <span className="ml-1 text-xs font-normal text-slate-600 dark:text-slate-300">{sub}</span>}
       </span>
     </div>
   );
@@ -214,15 +214,6 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
       ? TrendingDown
       : TrendingUp;
 
-  const trendColor =
-    !isCut
-      ? bulkPlanPace ? stCfg.color : "text-slate-400"
-      : weight.trendKgPerWeek === null
-      ? "text-slate-400"
-      : (isCut ? weight.trendKgPerWeek < 0 : weight.trendKgPerWeek > 0)
-      ? "text-emerald-600"
-      : "text-rose-600";
-
   // バランス色
   const balanceColor =
     tdee.balancePerDay === null
@@ -244,12 +235,12 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
       {/* ── ヘッダー ── */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-slate-100 bg-slate-50 px-5 py-3 dark:border-slate-700 dark:bg-slate-800">
         <div className="flex flex-wrap items-center gap-2">
-          <ClipboardList size={15} className="text-slate-500 dark:text-slate-400" />
+          <ClipboardList size={15} className="text-slate-600 dark:text-slate-300" />
           <span className="text-sm font-bold text-slate-700 dark:text-slate-300">直近7日サマリー</span>
-          <span className="text-xs text-slate-400 dark:text-slate-500">{data.weekLabel}</span>
+          <span className="text-xs text-slate-600 dark:text-slate-300">{data.weekLabel}</span>
         </div>
         {!isCut && <span
-          className={`flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${stCfg.color} ${stCfg.bg}`}
+          className={`flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${stCfg.color} ${stCfg.bg}`}
         >
           <StIcon size={11} />
           {statusLabel}
@@ -262,7 +253,7 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
         <div className="space-y-5 border-b border-slate-100 p-5 lg:border-b-0 lg:border-r dark:border-slate-700">
           {/* 体重 */}
           <div>
-            <SectionLabel icon={<TrendIcon size={12} className={trendColor} />}>
+            <SectionLabel emphasized icon={<TrendIcon size={12} />}>
               体重
             </SectionLabel>
             <div className="space-y-0.5">
@@ -275,17 +266,6 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
                   bulkPlanPace?.actualChangePct !== undefined
                     ? `(${bulkPlanPace.actualChangePct > 0 ? "+" : ""}${bulkPlanPace.actualChangePct.toFixed(2)}% BW)`
                     : undefined
-                }
-                valueColor={
-                  !isCut
-                    ? bulkPlanPace ? stCfg.color : "text-slate-400"
-                    : weight.change === null
-                    ? "text-slate-400"
-                    : (isCut ? weight.change < -0.05 : weight.change > 0.05)
-                    ? "text-emerald-600"
-                    : (isCut ? weight.change > 0.05 : weight.change < -0.05)
-                    ? "text-rose-600"
-                    : "text-slate-500"
                 }
               />
               {bulkPlanPace?.plannedChangeKg !== null &&
@@ -317,9 +297,9 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
                       value={`${bwRate >= 0 ? "+" : ""}${bwRate.toFixed(2)}%`}
                       valueColor={cfg.color}
                     />
-                    <div className="flex items-center justify-between py-0.5">
-                      <span className="text-[10px] text-slate-400 dark:text-slate-500">推奨レンジ 0.5〜1.0% BW/週（Helms 2014）</span>
-                      <span className={`text-[11px] font-semibold ${cfg.color}`}>{cfg.label}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 py-0.5">
+                      <span className="text-xs text-slate-600 dark:text-slate-300">推奨レンジ 0.5〜1.0% BW/週（Helms 2014）</span>
+                      <span className={`text-xs font-semibold ${cfg.color}`}>{cfg.label}</span>
                     </div>
                   </>
                 );
@@ -329,10 +309,10 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
 
           {/* 栄養 (左列は要約値のみ。評価は右列の所見カードに寄せる) */}
           <div>
-            <SectionLabel icon={<Flame size={12} className="text-orange-400" />}>
+            <SectionLabel emphasized icon={<Flame size={12} className="text-orange-400" />}>
               栄養
             </SectionLabel>
-            <p className="mb-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mb-1 text-xs text-slate-600 dark:text-slate-300">
               {mealDaysLabel(nutrition.daysLogged, nutrition.mealDays)}
             </p>
             <div className="space-y-0.5">
@@ -351,11 +331,11 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
                 );
                 const cfg = NUTRITION_RANGE_STATUS_CONFIG[status];
                 return (
-                  <div className="flex items-center justify-between py-0.5">
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 py-0.5">
+                    <span className="text-xs text-slate-600 dark:text-slate-300">
                       推奨レンジ 1.8〜2.7 g/kg BW（Roberts et al. 2020）
                     </span>
-                    <span className={`text-[11px] font-semibold ${cfg.color}`}>{cfg.label}</span>
+                    <span className={`text-xs font-semibold ${cfg.color}`}>{cfg.label}</span>
                   </div>
                 );
               })()}
@@ -372,11 +352,11 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
                 );
                 const cfg = FAT_RANGE_STATUS_CONFIG[status];
                 return (
-                  <div className="flex items-center justify-between py-0.5">
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 py-0.5">
+                    <span className="text-xs text-slate-600 dark:text-slate-300">
                       推奨レンジ 15〜30%（Helms et al. 2014）
                     </span>
-                    <span className={`text-[11px] font-semibold ${cfg.color}`}>{cfg.label}</span>
+                    <span className={`text-xs font-semibold ${cfg.color}`}>{cfg.label}</span>
                   </div>
                 );
               })()}
@@ -385,7 +365,7 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
 
           {/* エネルギーバランス (差のみ。詳細は TDEE ページ) */}
           <div>
-            <SectionLabel icon={<Beef size={12} className="text-violet-400" />}>
+            <SectionLabel emphasized icon={<Beef size={12} className="text-violet-400" />}>
               エネルギーバランス
             </SectionLabel>
             <div className="space-y-0.5">
@@ -408,7 +388,7 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
           {/* 睡眠 */}
           {(sleep.avgSleepHours !== null || sleep.avgBedTime !== null || sleep.avgWakeTime !== null) && (
             <div>
-              <SectionLabel icon={<Moon size={12} className="text-indigo-400" />}>
+              <SectionLabel emphasized icon={<Moon size={12} className="text-indigo-400" />}>
                 睡眠 ({Math.max(sleep.sleepDaysLogged, sleep.timeDaysLogged)} 日分)
               </SectionLabel>
               <div className="space-y-0.5">
@@ -423,11 +403,11 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
                         unit="h"
                         valueColor={cfg.color}
                       />
-                      <div className="flex items-center justify-between py-0.5">
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 py-0.5">
+                        <span className="text-xs text-slate-600 dark:text-slate-300">
                           目安: 7〜9 時間
                         </span>
-                        <span className={`text-[11px] font-semibold ${cfg.color}`}>
+                        <span className={`text-xs font-semibold ${cfg.color}`}>
                           {cfg.label}
                         </span>
                       </div>
@@ -463,7 +443,7 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
           {/* 心肺機能 */}
           {showCardio && (
             <div>
-              <SectionLabel icon={<HeartPulse size={12} className="text-rose-400" />}>
+              <SectionLabel emphasized icon={<HeartPulse size={12} className="text-rose-400" />}>
                 心肺機能 ({Math.max(cardio.hrv.daysLogged7d, cardio.rhr.daysLogged7d)} 日分)
               </SectionLabel>
               <div className="space-y-0.5">
@@ -490,20 +470,20 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
           {/* 特殊日サマリー */}
           {data.specialDays.totalTaggedDays > 0 && (
             <div>
-              <SectionLabel mb="mb-1.5">今週の特殊日</SectionLabel>
+              <SectionLabel emphasized mb="mb-1.5">今週の特殊日</SectionLabel>
               <div className="flex flex-wrap gap-1.5">
                 {data.specialDays.cheatDays > 0 && (
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${DAY_TAG_BADGE_COLORS.is_cheat_day}`}>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${DAY_TAG_BADGE_COLORS.is_cheat_day}`}>
                     {DAY_TAG_LABELS.is_cheat_day} {data.specialDays.cheatDays}日
                   </span>
                 )}
                 {data.specialDays.refeedDays > 0 && (
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${DAY_TAG_BADGE_COLORS.is_refeed_day}`}>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${DAY_TAG_BADGE_COLORS.is_refeed_day}`}>
                     {DAY_TAG_LABELS.is_refeed_day} {data.specialDays.refeedDays}日
                   </span>
                 )}
                 {data.specialDays.eatingOutDays > 0 && (
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${DAY_TAG_BADGE_COLORS.is_eating_out}`}>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${DAY_TAG_BADGE_COLORS.is_eating_out}`}>
                     {DAY_TAG_LABELS.is_eating_out} {data.specialDays.eatingOutDays}日
                   </span>
                 )}
@@ -519,19 +499,19 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
           モバイル時は border-t でセパレーターを入れ、左列の下に続く。
         */}
         <div className="border-t border-slate-100 p-5 lg:border-t-0 dark:border-slate-700">
-          <SectionLabel mb="mb-3">所見</SectionLabel>
+          <SectionLabel emphasized mb="mb-3">所見</SectionLabel>
           <InsightCardList items={insightItems} />
         </div>
       </div>
 
       {/* ── フッター ── */}
-      <div className={`flex items-center justify-between border-t border-slate-50 bg-slate-50 px-5 py-2 text-[11px] text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500${isCut ? "" : " flex-wrap gap-x-3 gap-y-1"}`}>
+      <div className={`flex items-center justify-between border-t border-slate-50 bg-slate-50 px-5 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300${isCut ? "" : " flex-wrap gap-x-3 gap-y-1"}`}>
         <span>
           {isCut
             ? "%BW/週 = 14日線形回帰÷7日平均体重 / 大会までの必要ペースは絶対量（kg/2週）/ 直近7暦日ローリング集計 / あくまで推定値"
             : "Bulkの判定は月次計画上の前週比と実績前週比を比較 / 開始日を含めて14日目以降・各期間5日以上の体重記録が必要 / 今週＝今日を含む直近7日・前週＝その前7日（今シーズン内）/ あくまで推定値"}
         </span>
-        {qualityMode !== "shared" && <span className={`font-semibold ${qualityNotEvaluated ? "text-slate-400 dark:text-slate-500" : qualityScoreColor(quality.score)}`}>
+        {qualityMode !== "shared" && <span className={`font-semibold ${qualityNotEvaluated ? "text-slate-600 dark:text-slate-300" : qualityScoreColor(quality.score)}`}>
           {qualityLabel}
         </span>}
       </div>

@@ -37,7 +37,7 @@ export function DashboardLayout({ children, header, weightCard, googleHealthStat
       {header && <div className="space-y-2 empty:hidden">{header}</div>}
 
       {/* メインコンテンツ（full-width） */}
-      <main className="flex min-w-0 flex-col gap-3 sm:gap-4">
+      <main className="flex min-w-0 flex-col gap-3 tabular-nums sm:gap-4 [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-blue-600 dark:[&_:focus-visible]:outline-blue-400">
         {/* 記録・Google Health 同期の主要アクション */}
         <CalendarLauncher.Provider value={calendar}>
           <LogEditorLauncher.Provider value={editor}>

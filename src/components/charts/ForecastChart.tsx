@@ -179,7 +179,7 @@ export function ForecastChart({
       {/* ヘッダー + タブ */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">体重推移・予測</h2>
-        <div role="group" aria-label="表示期間" className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-600 dark:bg-slate-800">
+        <div role="group" aria-label="表示期間" className="flex flex-wrap rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-600 dark:bg-slate-800">
           {RANGE_TABS.map(({ key, label }) => (
             <button
               key={key}
@@ -188,7 +188,7 @@ export function ForecastChart({
               className={`min-h-11 rounded-md px-3 py-1 text-xs sm:min-h-9 font-medium transition-colors ${
                 rangeTab === key
                   ? "bg-white text-slate-800 shadow-sm dark:bg-slate-700 dark:text-slate-100"
-                  : "text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                  : "text-slate-600 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white"
               }`}
             >
               {label}

@@ -70,7 +70,7 @@ const STATUS_CONFIG = {
   },
   adjust: {
     label: "要調整",
-    color: "text-amber-600 dark:text-amber-400",
+    color: "text-amber-700 dark:text-amber-300",
     bg: "bg-amber-50 border-amber-200 dark:bg-amber-900/30 dark:border-amber-700/50",
     icon: CircleDot,
   },
@@ -82,7 +82,7 @@ const STATUS_CONFIG = {
   },
   no_contest: {
     label: "", // phase に応じて動的に上書き (see getStatusLabel)
-    color: "text-slate-500 dark:text-slate-400",
+    color: "text-slate-600 dark:text-slate-300",
     bg: "bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-600",
     icon: HelpCircle,
   },
@@ -100,13 +100,13 @@ const STATUS_CONFIG = {
   },
   deadline_ended: {
     label: "終了済",
-    color: "text-slate-500 dark:text-slate-400",
+    color: "text-slate-600 dark:text-slate-300",
     bg: "bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-600",
     icon: CalendarDays,
   },
   unknown: {
     label: "データ不足",
-    color: "text-slate-400 dark:text-slate-500",
+    color: "text-slate-600 dark:text-slate-300",
     bg: "bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-600",
     icon: HelpCircle,
   },
@@ -116,12 +116,12 @@ const STATUS_CONFIG = {
 
 const MONTHLY_STATE_CONFIG = {
   achieved:           { label: "月末目標の範囲内", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-700/50" },
-  ahead:              { label: "目標より先行", color: "text-amber-600 dark:text-amber-400",     bg: "bg-amber-50 border-amber-200 dark:bg-amber-900/30 dark:border-amber-700/50"         },
+  ahead:              { label: "目標より先行", color: "text-amber-700 dark:text-amber-300",     bg: "bg-amber-50 border-amber-200 dark:bg-amber-900/30 dark:border-amber-700/50"         },
   over_pace:          { label: "増量ペース超過", color: "text-rose-600 dark:text-rose-400",     bg: "bg-rose-50 border-rose-200 dark:bg-rose-900/30 dark:border-rose-700/50"             },
   on_track:           { label: "計画内",     color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-700/50" },
-  slightly_behind:    { label: "やや遅れ",   color: "text-amber-600 dark:text-amber-400",     bg: "bg-amber-50 border-amber-200 dark:bg-amber-900/30 dark:border-amber-700/50"         },
+  slightly_behind:    { label: "やや遅れ",   color: "text-amber-700 dark:text-amber-300",     bg: "bg-amber-50 border-amber-200 dark:bg-amber-900/30 dark:border-amber-700/50"         },
   replan_recommended: { label: "再計画推奨", color: "text-rose-600 dark:text-rose-400",       bg: "bg-rose-50 border-rose-200 dark:bg-rose-900/30 dark:border-rose-700/50"             },
-  unavailable:        { label: "データ不足", color: "text-slate-400 dark:text-slate-500",     bg: "bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-600"               },
+  unavailable:        { label: "データ不足", color: "text-slate-600 dark:text-slate-300",     bg: "bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-600"               },
 } as const;
 
 // ─── ヘルパー関数 ────────────────────────────────────────────────────────────
@@ -167,17 +167,17 @@ function MetricRow({
 }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-      <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{label}</span>
+      <span className="shrink-0 text-xs text-slate-600 dark:text-slate-300">{label}</span>
       <span className={`text-right font-semibold tabular-nums ${valueColor ?? "text-slate-800 dark:text-slate-300"}`}>
         {value}
-        {note && <span className="ml-1 text-[10px] font-normal text-slate-400 dark:text-slate-500">{note}</span>}
+        {note && <span className="ml-1 text-xs font-normal text-slate-600 dark:text-slate-300">{note}</span>}
       </span>
     </div>
   );
 }
 
 function Divider() {
-  return <div className="hidden sm:block w-px bg-slate-100 self-stretch dark:bg-slate-700" />;
+  return <div className="hidden md:block w-px bg-slate-100 self-stretch dark:bg-slate-700" />;
 }
 
 /** 調整提案の理由を一行で生成 */
@@ -298,7 +298,7 @@ export function GoalNavigator({
       : null;
 
   return (
-    <div className={`rounded-2xl border bg-white shadow-sm overflow-hidden dark:border-slate-700 dark:bg-slate-900 dark:shadow-none`}>
+    <div className={`rounded-2xl border border-slate-200 bg-white overflow-hidden dark:border-slate-700 dark:bg-slate-900 dark:shadow-none`}>
       {/* ── ヘッダー ── */}
       <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3 ${statusCfg.bg}`}>
         <div className="flex items-center gap-2">
@@ -307,7 +307,7 @@ export function GoalNavigator({
         </div>
         <div className="flex items-center gap-2">
           <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+            className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
               isCut
                 ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
                 : "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400"
@@ -316,7 +316,7 @@ export function GoalNavigator({
             {phase}
           </span>
           <span
-            className={`flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusCfg.color} ${statusCfg.bg}`}
+            className={`flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${statusCfg.color} ${statusCfg.bg}`}
           >
             <StatusIcon size={11} />
             {statusLabel}
@@ -344,13 +344,13 @@ export function GoalNavigator({
       )}
 
       {/* ── 本体: 3 列 ── */}
-      <div className="grid grid-cols-1 gap-0 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
+      <div className="grid grid-cols-1 gap-0 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
         {/* ─── 列1: 体重進捗 ─── */}
         <div className="flex flex-col gap-1.5 p-5">
-          <SectionLabel icon={<Target size={11} />}>体重進捗</SectionLabel>
+          <SectionLabel emphasized icon={<Target size={11} />}>体重進捗</SectionLabel>
 
           {missingGoal ? (
-            <p className="text-xs text-slate-400 dark:text-slate-500">目標体重が未設定です</p>
+            <p className="text-xs text-slate-600 dark:text-slate-300">目標体重が未設定です</p>
           ) : (
             <>
               <MetricRow
@@ -366,17 +366,6 @@ export function GoalNavigator({
                   remainingKg !== null
                     ? `${remainingKg > 0 ? "" : "+"}${(-remainingKg).toFixed(1)} kg`
                     : "—"
-                }
-                valueColor={
-                  remainingKg === null
-                    ? "text-slate-400"
-                    : (isCut ? reached : Math.abs(remainingKg) < 0.2)
-                    ? "text-emerald-600"
-                    : isCut && remainingKg > 0
-                    ? "text-rose-600"
-                    : !isCut && remainingKg < 0
-                    ? "text-amber-600"
-                    : "text-slate-700"
                 }
                 note={
                   remainingKg !== null && remainingKg > 0 && isCut && !reached && status !== "deadline_ended"
@@ -396,6 +385,7 @@ export function GoalNavigator({
         {/* ─── 列2: ペース分析 ─── */}
         <div className="flex flex-col gap-1.5 border-t border-slate-100 p-5 sm:border-t-0 dark:border-slate-700">
           <SectionLabel
+            emphasized
             icon={
               displayedActualChange !== null && displayedActualChange < 0
                 ? <TrendingDown size={11} />
@@ -412,7 +402,7 @@ export function GoalNavigator({
               <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
               <MetricRow label="計画との差" value={formatBulkChange(bulkPaceGap)} valueColor={bulkStatus.color} />
               {bulkRecordNote && (
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{bulkRecordNote}</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{bulkRecordNote}</p>
               )}
             </>
           ) : (
@@ -420,15 +410,15 @@ export function GoalNavigator({
           <MetricRow
             label="必要ペース"
             value={fmtRate2W(requiredRateKg2W)}
-            valueColor={requiredRateKg2W === null ? "text-slate-400 dark:text-slate-500" : "text-slate-700 dark:text-slate-300"}
+            valueColor={requiredRateKg2W === null ? "text-slate-600 dark:text-slate-300" : "text-slate-700 dark:text-slate-300"}
             note={requiredRateKg2W !== null ? "(7日平均ベース)" : undefined}
           />
           <MetricRow
             label="実績ペース"
             value={fmtRate2W(actualRateKg2W)}
             valueColor={
-              actualRateKg2W === null
-                ? "text-slate-400"
+              actualRateKg2W === null || actualRateKg2W === 0
+                ? "text-slate-600 dark:text-slate-300"
                 : (isCut ? actualRateKg2W < 0 : actualRateKg2W > 0)
                 ? "text-emerald-600"
                 : "text-rose-600"
@@ -451,7 +441,7 @@ export function GoalNavigator({
           />
           {/* 大会直前 fallback: PACE_CALC_MIN_DAYS 未満では週次ペース算出不可 */}
           {isTooCloseToContest && (
-            <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
               {deadlineLabel}まで {daysLeft2W} 日のためペース算出なし
             </p>
           )}
@@ -463,7 +453,7 @@ export function GoalNavigator({
 
         {/* ─── 列3: 調整提案 ─── */}
         <div className="flex flex-col gap-1.5 border-t border-slate-100 p-5 sm:border-t-0 dark:border-slate-700">
-          <SectionLabel icon={<Utensils size={11} />}>調整提案</SectionLabel>
+          <SectionLabel emphasized icon={<Utensils size={11} />}>調整提案</SectionLabel>
           {showIntake && <MetricRow label="設定中の目標" value={configured} />}
 
           {!isCut ? (
@@ -474,7 +464,7 @@ export function GoalNavigator({
                   最新体重は月末目標を上回っています。増量ペースとは別に、月末目標との差を確認してください。
                 </p>
               )}
-              <p className="mt-auto pt-2 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+              <p className="mt-auto pt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                 記録日平均の前週比を比較しているため、ペース差からのカロリー自動換算は行いません。
               </p>
             </>
@@ -503,7 +493,7 @@ export function GoalNavigator({
               <MetricRow
                 label="推奨調整"
                 value={Math.abs(kcalCorrection) < 50 ? "現状維持" : fmtKcal(kcalCorrection)}
-                valueColor={kcalCorrection < 0 ? "text-rose-600" : "text-emerald-600"}
+                valueColor="text-slate-800 dark:text-slate-200"
               />
               <div className="rounded-xl bg-blue-50 p-3 dark:bg-blue-950/40">
                 <MetricRow label="調整後の試算" value={`${recommendedIntake.toLocaleString()} kcal/日`}
@@ -519,17 +509,17 @@ export function GoalNavigator({
             </>
           )}
           {kcalCorrection === null && !missingGoal && (
-            <p className="text-xs text-slate-400 dark:text-slate-500">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               ペースを計算できるようになると試算を表示します
             </p>
           )}
           {missingGoal && (
-            <p className="text-xs text-slate-400 dark:text-slate-500">目標体重が未設定です</p>
+            <p className="text-xs text-slate-600 dark:text-slate-300">目標体重が未設定です</p>
           )}
 
           {/* 理由の一行説明 */}
           <div className="mt-auto pt-2">
-            <p className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
               {buildReasonLabel(paceGap, kcalCorrection, isCut)}
             </p>
           </div>
@@ -544,11 +534,11 @@ export function GoalNavigator({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
             {/* セクションラベル + 状態バッジ */}
             <div className="flex flex-wrap items-center gap-2">
-              <SectionLabel icon={<CalendarDays size={12} />} mb="mb-0">
+              <SectionLabel emphasized icon={<CalendarDays size={12} />} mb="mb-0">
                 {comparisonDate === null ? "月末目標との比較" : isCut ? "月末目標の進捗（最新体重）" : "月末目標との差（最新体重）"}
               </SectionLabel>
               <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                className={`rounded-full border px-2 py-0.5 text-xs font-bold ${
                   MONTHLY_STATE_CONFIG[monthlyGoalProgress.state].color
                 } ${MONTHLY_STATE_CONFIG[monthlyGoalProgress.state].bg}`}
               >
@@ -558,7 +548,7 @@ export function GoalNavigator({
 
             {/* 現在体重 (最新実測値) */}
             {monthlyGoalProgress.comparisonWeight !== null && (
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-slate-600 dark:text-slate-300">
                 {comparisonDate === null ? "シーズン開始時" : comparisonDate ? comparisonDate.replaceAll("-", "/") + " 測定" : "最新体重"}{" "}
                 <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                   {monthlyGoalProgress.comparisonWeight.toFixed(1)} kg
@@ -568,7 +558,7 @@ export function GoalNavigator({
 
             {/* 当月最小体重 */}
             {currentMonthMinWeight !== null && currentMonthMinWeight !== undefined && (
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-slate-600 dark:text-slate-300">
                 当月最小:{" "}
                 <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                   {currentMonthMinWeight.toFixed(1)} kg
@@ -577,7 +567,7 @@ export function GoalNavigator({
             )}
 
             {/* 今月末目標 */}
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-slate-600 dark:text-slate-300">
               今月末目標:{" "}
               <span className="font-semibold text-slate-700 tabular-nums dark:text-slate-300">
                 {monthlyGoalProgress.monthlyTargetWeight?.toFixed(1) ?? "—"} kg
@@ -586,14 +576,14 @@ export function GoalNavigator({
 
             {/* 差分 */}
             {monthlyGoalProgress.deltaKg !== null && (
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-slate-600 dark:text-slate-300">
                 差分:{" "}
                 <span
                   className={`font-semibold tabular-nums ${
                     monthlyGoalProgress.state === "achieved"
                       ? "text-emerald-600 dark:text-emerald-400"
                       : monthlyGoalProgress.state === "ahead"
-                      ? "text-amber-600 dark:text-amber-400"
+                      ? "text-amber-700 dark:text-amber-300"
                       : monthlyGoalProgress.state === "over_pace"
                       ? "text-rose-600 dark:text-rose-400"
                       : Math.abs(monthlyGoalProgress.deltaKg) < 0.5
@@ -601,7 +591,7 @@ export function GoalNavigator({
                       : isCut && monthlyGoalProgress.deltaKg > 0
                       ? "text-rose-600 dark:text-rose-400"
                       : !isCut && monthlyGoalProgress.deltaKg < 0
-                      ? "text-amber-600 dark:text-amber-400"
+                      ? "text-amber-700 dark:text-amber-300"
                       : "text-slate-700 dark:text-slate-300"
                   }`}
                 >
@@ -619,13 +609,13 @@ export function GoalNavigator({
 
             {/* 残必要ペース */}
             {isCut && !reached && status !== "deadline_ended" && monthlyGoalProgress.requiredPaceKgPerWeek !== null && (
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-slate-600 dark:text-slate-300">
                 月末までの必要ペース:{" "}
                 <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                   {monthlyGoalProgress.requiredPaceKgPerWeek > 0 ? "+" : ""}
                   {monthlyGoalProgress.requiredPaceKgPerWeek.toFixed(1)} kg/週
                 </span>
-                <span className="ml-1 text-[10px] text-slate-400 dark:text-slate-500">
+                <span className="ml-1 text-xs text-slate-600 dark:text-slate-300">
                   (月末まで残り{monthlyGoalProgress.daysToMonthEnd}日)
                 </span>
               </span>
@@ -634,10 +624,10 @@ export function GoalNavigator({
             {/* 月次計画の注意補足 */}
             {monthlyGoalProgress.dashboardWarningLabel && (
               <span
-                className={`text-[10px] ${
+                className={`text-xs ${
                   monthlyGoalProgress.state === "over_pace"
                     ? "text-rose-600 dark:text-rose-400"
-                    : "text-amber-600 dark:text-amber-400"
+                    : "text-amber-700 dark:text-amber-300"
                 }`}
               >
                 {monthlyGoalProgress.dashboardWarningLabel}
@@ -648,7 +638,7 @@ export function GoalNavigator({
       )}
 
       {/* ── フッター注記 ── */}
-      <div className="border-t border-slate-50 bg-slate-50 px-5 py-2 text-[11px] text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
+      <div className="border-t border-slate-50 bg-slate-50 px-5 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
         {isCut
           ? "体重進捗は 7 日移動平均ベース / 月末目標の進捗は最新体重ベース / 実績ペースは 14 日線形回帰・kg/2週 表示 / 推定値のため目安としてご利用ください"
           : "今シーズン内のみ / 実績ペースは直近7日平均 − 前の7日平均 / 計画ペースは同じ記録日の月次計画平均との差 / 月末目標との差は最新体重ベース"}

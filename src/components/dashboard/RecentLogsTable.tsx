@@ -21,7 +21,7 @@ export function RecentLogsTable({ logs, ...props }: RecentLogsTableProps) {
 
   return (
     <>
-      <div aria-hidden className="hidden grid-cols-[1fr_1fr_1fr_1fr_1rem] gap-3 pb-1 text-xs text-slate-500 sm:grid dark:text-slate-400">
+      <div aria-hidden className="hidden grid-cols-[1fr_1fr_1fr_1fr_1rem] gap-3 pb-1 text-xs text-slate-600 sm:grid dark:text-slate-300">
         <span>日付</span><span>体重</span><span>食事合計</span><span>食事の状態</span>
       </div>
       <RecentLogsCards {...props} rows={expanded ? sorted : sorted.slice(0, 3)} ascending={ascending} />

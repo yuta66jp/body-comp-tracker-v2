@@ -13,7 +13,7 @@ export function ForecastDetails({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div onKeyDown={event => {
+    <div className="contents" onKeyDown={event => {
       if (event.key === "Escape" && expanded && !event.defaultPrevented) close();
     }}>
       <button ref={trigger} type="button" aria-controls="home-forecast" aria-expanded={expanded}
@@ -23,7 +23,7 @@ export function ForecastDetails({ children }: { children: ReactNode }) {
         {expanded ? "体重予測を閉じる" : "体重予測を見る"}
         <ChevronDown aria-hidden size={16} className={expanded ? "rotate-180" : undefined} />
       </button>
-      <div id="home-forecast" hidden={!expanded}>
+      <div id="home-forecast" className="col-span-full min-w-0" hidden={!expanded}>
         {expanded && children}
       </div>
     </div>

@@ -28,7 +28,7 @@ export function DataQualityBadge({ report }: { report: DataQualityReport }) {
 
   return (
     <details className="group/quality rounded-xl border border-slate-200 bg-white text-sm dark:border-slate-700 dark:bg-slate-900">
-      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-4 py-2 text-xs focus-visible:outline-2 focus-visible:outline-blue-500 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-4 py-2 text-xs sm:text-sm focus-visible:outline-2 focus-visible:outline-blue-500 [&::-webkit-details-marker]:hidden">
         <span>直近7日のデータ品質</span>
         {score}
         {checks && <span className="font-medium text-amber-800 dark:text-amber-300">{checks}を確認</span>}

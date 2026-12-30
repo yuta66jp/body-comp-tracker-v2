@@ -67,7 +67,7 @@ export function LogsAndSummaryTabs({ logs, today, failed, healthFailed, googleHe
   if (!logs.length && tab !== "calendar") return null;
 
   return (
-    <div ref={root} className="scroll-mt-16 rounded-2xl border border-slate-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none"
+    <div ref={root} className="scroll-mt-16 rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none"
       onKeyDown={event => {
         if (tab === "calendar" && event.key === "Escape" && !event.defaultPrevented) closeCalendar();
       }}>
@@ -84,10 +84,10 @@ export function LogsAndSummaryTabs({ logs, today, failed, healthFailed, googleHe
               origin.current = null;
               setTab(t);
             }}
-            className={`flex-1 px-3 py-3.5 text-sm font-semibold transition-colors ${
+            className={`min-w-0 flex-auto px-1 py-3.5 sm:flex-1 text-sm sm:px-3 font-semibold transition-colors ${
               tab === t
-                ? "border-b-2 border-blue-600 text-blue-600 dark:text-blue-400"
-                : "text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                ? "border-b-2 border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
             }`}
           >
             {TAB_LABELS[t]}
@@ -95,7 +95,7 @@ export function LogsAndSummaryTabs({ logs, today, failed, healthFailed, googleHe
         ))}
       </div>
 
-      <div className="p-4 sm:p-5">
+      <div className="px-3 py-2 sm:p-4">
         {tab === "logs" && (
           <div role="tabpanel" id="panel-logs" aria-labelledby="tab-logs">
             <RecentLogsTable logs={logs} today={today} googleHealthMetrics={googleHealthMetrics}
@@ -103,7 +103,7 @@ export function LogsAndSummaryTabs({ logs, today, failed, healthFailed, googleHe
           </div>
         )}
         {tab === "calendar" && (
-          <div role="tabpanel" id="panel-calendar" aria-labelledby="tab-calendar">
+          <div role="tabpanel" id="panel-calendar" aria-labelledby="tab-calendar" className="-mx-2.5 min-[420px]:mx-0">
             <div className="mb-2 flex justify-end">
               <button ref={close} type="button" onClick={closeCalendar}
                 className="min-h-11 rounded-lg px-2 text-sm font-medium text-blue-700 dark:text-blue-300">
@@ -121,7 +121,7 @@ export function LogsAndSummaryTabs({ logs, today, failed, healthFailed, googleHe
             {monthStats.length > 0
               ? <SeasonSummary stats={[...monthStats].reverse()} />
               : !monthlyGoalSummaryRows?.length && (
-                  <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">データがありません</p>
+                  <p className="py-8 text-center text-sm text-slate-600 dark:text-slate-300">データがありません</p>
                 )
             }
             {/* 月次計画 vs 実績 */}
