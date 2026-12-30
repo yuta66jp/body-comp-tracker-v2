@@ -25,6 +25,7 @@ import { resolveMonthlyPlanHistoryAnchor } from "@/lib/utils/monthlyPlanHistory"
  * 0.5 kg/週 ≈ 月間 2 kg 上限の週次換算の半分。
  */
 export const MONTHLY_ON_TRACK_PACE_KG_WEEK = 0.5;
+export const GOAL_TOLERANCE = 0.2;
 
 /**
  * 月末残必要ペース (kg/週) の "replan_recommended" 閾値。
@@ -138,7 +139,6 @@ function calcMonthlyProgressState(
 ): MonthlyProgressState {
   // Cut は目標以下を達成済みとする。Bulk は上振れを無制限に達成扱いせず、
   // 計画値からの乖離量に応じて先行・増量ペース超過を分ける。
-  const GOAL_TOLERANCE = 0.2;
   if (isCut && deltaKg <= GOAL_TOLERANCE) return "achieved";
   if (!isCut) {
     if (deltaKg > 0.5) return "over_pace";

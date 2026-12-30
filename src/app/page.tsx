@@ -4,6 +4,7 @@ export const revalidate = 0;
 
 import { batchTdeeAverage } from "@/lib/utils/calcTdee";
 import { StatusNotice } from "@/components/ui/StatusNotice";
+import { homeProgress } from "@/components/dashboard/homeProgress";
 import { KpiCards } from "@/components/dashboard/KpiCards";
 import { ForecastChart } from "@/components/charts/ForecastChart";
 import { LogsAndSummaryTabs } from "@/components/dashboard/LogsAndSummaryTabs";
@@ -368,6 +369,9 @@ export default async function DashboardPage() {
           {!welcome && (
             <>
               <KpiCards today={today} measuredOn={weeklyReadinessMetrics.current_weight_date} logs={weeklyLogs} settings={dashboardSettings} avgTdee={latestTdee} currentWeight={weeklyReadinessMetrics.current_weight} currentSeason={currentSeason} goalReachResult={goalReachResult} bufferDays={bufferDays} bulkPlanPace={bulkPlanPace} />
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                {homeProgress(weeklyReadinessMetrics, activeSeason?.phase ?? null, goalWeight ?? null, bulkPlanPace)}
+              </p>
               {activeSeason && <GoalNavigator
                 metrics={weeklyReadinessMetrics}
                 phase={phase}

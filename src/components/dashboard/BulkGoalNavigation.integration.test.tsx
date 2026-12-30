@@ -3,6 +3,7 @@
 import React from "react";
 import { render, screen, within } from "@testing-library/react";
 import { KpiCards } from "./KpiCards";
+import { homeProgress } from "./homeProgress";
 import { GoalNavigator } from "./GoalNavigator";
 import { WeeklyReviewCard } from "./WeeklyReviewCard";
 import { formatBulkChange } from "./bulkPacePresentation";
@@ -100,6 +101,31 @@ describe("月途中の大会日と月末目標", () => {
     } else {
       expect(screen.queryByText(/月末までの必要ペース/)).toBeNull();
     }
+  });
+});
+
+describe("ホームの期間別の判定", () => {
+  const metrics = calcReadiness(makeLogs(0), { contest_date: "2026-05-26", goal_weight: 74.7 }, today);
+  it("横ばいと必要ペースへの遅れを区別し、月末の許容幅を示す", () => {
+    expect(homeProgress(metrics, "Cut", 74.7)).toContain("横ばい。大会に向けた減量は遅れ気味");
+    render(<GoalNavigator phase="Cut" metrics={metrics} goalWeight={74.7} contestDate="2026-05-26"
+      avgCalories={2200} monthlyGoalProgress={{ ...unavailable, hasData: true, state: "achieved",
+        monthlyTargetWeight: 70.4, comparisonWeight: 70.5, deltaKg: 0.1 }} />);
+    expect(screen.getByText("-0.1 kg/2週")).toBeVisible();
+    expect(screen.getByText("+0.1 kg")).toBeVisible();
+    expect(screen.getByText(/許容幅 \+0.2 kg 以内/)).toBeVisible();
+    expect(screen.queryByText("今月達成済")).toBeNull();
+  });
+
+  it("未設定、達成、期限、比較に必要な記録不足を分ける", () => {
+    expect(homeProgress(metrics, null, null)).toBe("7日平均は横ばい");
+    expect(homeProgress(metrics, "Cut", 75)).toContain("大会目標の範囲内");
+    expect(homeProgress({ ...metrics, days_to_contest: 0 }, "Cut", 73)).toContain("本日が大会日");
+    expect(homeProgress({ ...metrics, days_to_contest: -1 }, "Bulk", 77)).toContain("目標日を過ぎ");
+    expect(homeProgress({ ...metrics, weight_change_7d: null, weekly_rate_kg_per_2weeks: null }, "Cut", 73))
+      .toMatch(/未算出.*判定待ち/);
+    const plan = calcBulkWeeklyPlanPace({ ...input, logs: makeLogs(0), today });
+    expect(homeProgress(metrics, "Bulk", 76, plan)).toContain("増量ペースが緩め");
   });
 });
 
@@ -211,7 +237,7 @@ describe("BulkのKPI・目標達成ナビ・週次サマリーの共通判定", 
 
   it("Bulk現在体重の増加を緑にしない", () => {
     const { kpi } = renderPanels();
-    expect(kpi.getByText("+0.5 kg/週").parentElement).toHaveClass("text-slate-400");
+    expect(kpi.getByText("直近14日 +0.5 kg/週").parentElement).toHaveClass("text-slate-400");
   });
 
   it("開始直後は旧シーズンの記録があっても判定待ち・実際の記録日数を表示する", () => {

@@ -117,7 +117,8 @@ export function KpiCards({ logs, measuredOn, today, settings, currentWeight, cur
     : `${slopePerWeek > 0 ? "+" : ""}${slopePerWeek.toFixed(1)} kg/週`;
 
   const goalReachDate = goalReachResult.date;
-  const goalReachLabel = goalReachResult.label;
+  const goalReachLabel = goalReachResult.status === "stalled" ? "到達日未算出"
+    : goalReachResult.status === "no_data" ? (goalWeight === null ? "目標未設定" : "記録待ち") : goalReachResult.label;
   const bulkStatus = getBulkPacePresentation(bulkPlanPace);
   const bulkRecordNote = bulkPaceRecordNote(bulkPlanPace);
 
@@ -128,7 +129,7 @@ export function KpiCards({ logs, measuredOn, today, settings, currentWeight, cur
         label={weightLabel}
         value={currentWeight !== null ? currentWeight.toFixed(1) : "未測定"}
         unit={currentWeight === null ? undefined : "kg"}
-        sub={slopePerWeek !== null ? trendLabel : undefined}
+        sub={slopePerWeek !== null ? `直近14日 ${trendLabel}` : undefined}
         icon={<Weight size={18} />}
         accent="bg-blue-50 dark:bg-blue-900/30"
         iconColor="text-blue-600 dark:text-blue-400"

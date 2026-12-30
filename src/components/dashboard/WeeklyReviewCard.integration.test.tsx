@@ -209,7 +209,8 @@ describe("WeeklyReviewCard", () => {
       bulkPlanPace: calcBulkWeeklyPlanPace({ ...bulkInput, today: "2026-04-13" }),
     })} phase="Cut" />);
 
-    expect(screen.getByText("順調")).toBeInTheDocument();
+    expect(screen.getByText("直近7日平均")).toBeInTheDocument();
+    expect(screen.queryByText("順調")).not.toBeInTheDocument();
     expect(screen.queryByText("判定待ち")).not.toBeInTheDocument();
     expect(screen.queryByText(/最短で/)).not.toBeInTheDocument();
     expect(screen.queryByText(/開始日を含めて14日目以降/)).not.toBeInTheDocument();
