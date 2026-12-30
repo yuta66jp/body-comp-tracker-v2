@@ -879,12 +879,12 @@ export type DashboardDailyLog = Omit<DailyLog, "note" | "leg_flag">;
 
 /**
  * Macro ページ専用の daily_logs projection 型。
- * fetchMacroDailyLogs() が取得する 6 列に対応する。
+ * fetchMacroDailyLogs() が取得する 7 列に対応する。
  *
  * 除外列: is_* フラグ / had_bowel_movement / training_type / work_mode /
  *         note / leg_flag / updated_at — Macro 計算で不要なため除外。
  */
-export type MacroDailyLog = Pick<DailyLog, "log_date" | "weight" | "calories" | "protein" | "fat" | "carbs">;
+export type MacroDailyLog = Pick<DailyLog, "log_date" | "weight" | "calories" | "protein" | "fat" | "carbs" | "season_id">;
 
 /**
  * TDEE ページ専用の daily_logs projection 型。

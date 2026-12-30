@@ -124,6 +124,7 @@ describe("fetchMacroDailyLogs", () => {
     ];
     setupLimitChain({ data: rows, error: null });
     const result = await fetchMacroDailyLogs(60, "2026-03-02");
+    expect(mockSelect).toHaveBeenCalledWith("log_date, weight, calories, protein, fat, carbs, season_id");
     expect(mockLte).toHaveBeenCalledWith("log_date", "2026-03-02");
     expect(mockOrder).toHaveBeenCalledWith("log_date", { ascending: false });
     expect(mockLimit).toHaveBeenCalledWith(60);

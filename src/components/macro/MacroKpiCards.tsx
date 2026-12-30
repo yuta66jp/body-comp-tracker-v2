@@ -60,7 +60,8 @@ function DiffBadge({ value, unit }: { value: number | null; unit: string }) {
 }
 
 function WeekDelta({ curr, prev, unit }: { curr: number | null; prev: number | null; unit: string }) {
-  if (curr === null || prev === null) return <span className="text-xs text-slate-300 dark:text-slate-600">前週データなし</span>;
+  if (curr === null) return <span className="text-xs text-slate-500 dark:text-slate-400">今週のデータなし</span>;
+  if (prev === null) return <span className="text-xs text-slate-500 dark:text-slate-400">前週データなし</span>;
   const d = Math.round(curr) - Math.round(prev);
   const sign = d > 0 ? "+" : "";
   const color = d < 0 ? "text-emerald-600" : d > 0 ? "text-rose-500" : "text-slate-400";
@@ -68,7 +69,9 @@ function WeekDelta({ curr, prev, unit }: { curr: number | null; prev: number | n
 }
 
 export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps) {
-  const { weekly, prevWeekly, weightChangeRate } = kpi;
+  const { weekly, prevWeekly, weightChangeRate, period } = kpi;
+  const showYear = period.prevStart.slice(0, 4) !== period.end.slice(0, 4);
+  const formatDate = (date: string) => (showYear ? date : date.slice(5)).replaceAll("-", "/");
   const isBulk = phase === "Bulk";
 
   const pace = weightChangeRate !== null
@@ -83,6 +86,23 @@ export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps)
 
   return (
     <div className="space-y-4">
+      <div className="space-y-1 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+        <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1">
+          <dt className="font-medium">今週</dt>
+          <dd className="flex flex-wrap gap-x-3 font-medium">
+            <span>{formatDate(period.start)}〜{formatDate(period.end)}</span>
+            <span className="whitespace-nowrap">食事記録{weekly.days}日</span>
+          </dd>
+          <dt className="text-xs text-slate-500 dark:text-slate-400">前週</dt>
+          <dd className="flex flex-wrap gap-x-3 text-xs text-slate-500 dark:text-slate-400">
+            <span>{formatDate(period.prevStart)}〜{formatDate(period.prevEnd)}</span>
+            <span className="whitespace-nowrap">食事記録{prevWeekly.days}日</span>
+          </dd>
+        </dl>
+        {period.bulkStart && period.bulkStart > period.prevStart && (
+          <p className="text-xs">今シーズンの増量計画開始日（{formatDate(period.bulkStart)}）以降のみ集計しています。</p>
+        )}
+      </div>
       {/* 上段: kcal + 週次体重変化 */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {/* kcal カード */}
@@ -101,7 +121,6 @@ export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps)
           <div className="mt-1">
             <WeekDelta curr={weekly.avgCalories} prev={prevWeekly.avgCalories} unit="kcal" />
           </div>
-          <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">直近7記録日の平均</p>
           {/* TDEE 接続導線 */}
           {diff.calories !== null && (
             <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
@@ -139,7 +158,7 @@ export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps)
           ) : (
             <p className="mt-1 text-sm font-medium text-gray-400 dark:text-slate-500">—</p>
           )}
-          <p className="mt-2 text-xs text-slate-400">直近7記録日 vs 前7記録日 の平均体重比</p>
+          <p className="mt-2 text-xs text-slate-400">体重を記録した日の平均を前週と比較</p>
         </div>
       </div>
 
@@ -161,7 +180,6 @@ export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps)
             <div className="mt-1">
               <WeekDelta curr={actual} prev={prevActual} unit={unit} />
             </div>
-            <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">直近7記録日の平均</p>
           </div>
         ))}
       </div>

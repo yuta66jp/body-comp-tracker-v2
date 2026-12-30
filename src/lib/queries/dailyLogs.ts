@@ -23,7 +23,7 @@
  * | 関数 | 取得列 | 用途 | 戻り値型 |
  * |---|---|---|---|
  * | fetchDashboardDailyLogs()   | 17列（season_id含む）       | Dashboard 専用 (#165, #765)          | QueryResult |
- * | fetchMacroDailyLogs(days, today) | 6列・当日以前・DESC LIMIT days         | Macro 専用 (#166)                    | QueryResult |
+ * | fetchMacroDailyLogs(days, today) | 7列・当日以前・DESC LIMIT days         | Macro 専用 (#166)                    | QueryResult |
  * | fetchTdeeDailyLogs(limit)   | 3列・DESC LIMIT limit        | TDEE raw fallback 専用 (#166)        | QueryResult |
  * | fetchLatestUpdatedAt()      | updated_at 1行               | TDEE stale 判定用                    | 0件は null、失敗は undefined |
  * | fetchSeasonHistoryDailyLogs() | log_date, weight, season_id | History ページのシーズン所属判定     | QueryResult |
@@ -105,9 +105,9 @@ export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDa
 }
 
 /**
- * Macro ページ専用: 日本時間の基準日以前の daily_logs を最大 days 件、6 列で取得する。
+ * Macro ページ専用: 日本時間の基準日以前の daily_logs を最大 days 件、7 列で取得する。
  *
- * 取得列: log_date, weight, calories, protein, fat, carbs
+ * 取得列: log_date, weight, calories, protein, fat, carbs, season_id
  * 並び順: 日付降順で LIMIT {days} 取得後、昇順に並び直して返す。
  *
  * stale 判定: updated_at は取得しない。stale 判定が必要な場合は fetchLatestUpdatedAt() を別途呼ぶこと。
@@ -120,7 +120,7 @@ export async function fetchMacroDailyLogs(days = 60, today = toJstDateStr()): Pr
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("daily_logs")
-    .select("log_date, weight, calories, protein, fat, carbs")
+    .select("log_date, weight, calories, protein, fat, carbs, season_id")
     .lte("log_date", today)
     .order("log_date", { ascending: false })
     .limit(days);
