@@ -26,12 +26,10 @@ jest.mock("@/lib/queries/dailyLogs", () => ({
 }));
 jest.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => null }));
 jest.mock("@/lib/googleHealth/status", () => ({ buildGoogleHealthNotConnectedStatus: () => ({}) }));
-jest.mock("@/lib/utils/calcDataQuality", () => ({ calcDataQuality: () => ({}) }));
 jest.mock("@/lib/utils/date", () => ({ ...jest.requireActual("@/lib/utils/date"), toJstDateStr: () => "2026-09-05" }));
 jest.mock("@/components/ui/PageShell", () => ({ PageShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 jest.mock("@/components/settings/ThemeSection", () => ({ ThemeSection: () => null }));
 jest.mock("@/components/settings/GoogleHealthSection", () => ({ GoogleHealthSection: () => null }));
-jest.mock("@/components/settings/DataQualityPanel", () => ({ DataQualityPanel: () => null }));
 jest.mock("@/components/settings/ExportSection", () => ({ ExportSection: () => null }));
 jest.mock("@/components/settings/ImportSection", () => ({ ImportSection: () => null }));
 
@@ -77,6 +75,16 @@ describe("SettingsPageの通常設定の読み込み", () => {
     mockSeason = { ...initialSeason };
     mockHeight = "170";
     jest.mocked(saveSettings).mockResolvedValue({ ok: true });
+  });
+
+  it("増量開始前を除き、入力中の食事を日付と値付きで案内する", async () => {
+    const meal = { calories: 420, nutrition_status: "draft", weight: 69, had_bowel_movement: true, work_mode: null, training_type: null } as const;
+    jest.mocked(fetchDailyLogsForSettings).mockResolvedValueOnce({ kind: "ok", data: [
+      { ...meal, log_date: "2026-08-31" }, { ...meal, log_date: "2026-09-04" },
+    ] });
+    render(await SettingsPage());
+    expect(screen.getAllByText(/2026-09-04（420 kcal）/)).toHaveLength(2);
+    expect(screen.queryByText(/2026-08-31（420 kcal）/)).not.toBeInTheDocument();
   });
 
   it("取得失敗時は送信手段を残さず、再取得後に年齢だけ変えると他の7項目を維持する", async () => {

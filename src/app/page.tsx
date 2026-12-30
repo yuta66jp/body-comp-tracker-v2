@@ -156,8 +156,6 @@ export default async function DashboardPage() {
     ),
   }));
 
-  const qualityReport = calcDataQuality(logs, today);
-
   const phase = activeSeason?.phase ?? "Cut";
   const activeSeasonLogs = activeSeason
     ? actualLogs.filter((log) => log.log_date >= activeSeason.startDate &&
@@ -256,6 +254,10 @@ export default async function DashboardPage() {
         today
       )
     : readinessMetrics;
+  // 全体の品質スコアは従来どおり。入力中の案内のみ増量開始日で区切る。
+  const qualityReport = calcDataQuality(logs, today, {
+    pendingSince: phase === "Bulk" ? monthlyPlanStartDate ?? undefined : undefined,
+  });
   const weeklyQualityReport = phase === "Bulk"
     ? calcDataQuality(weeklyLogs, today, { startDate: monthlyPlanStartDate ?? undefined })
     : qualityReport;

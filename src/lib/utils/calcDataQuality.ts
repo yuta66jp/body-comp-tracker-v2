@@ -21,7 +21,7 @@
 
 import type { DailyLog } from "@/lib/supabase/types";
 import { toJstDateStr, addDaysStr, dateRangeStr } from "./date";
-import { isRecordedCalories } from "./nutritionRecord";
+import { getNutritionState, isRecordedCalories } from "./nutritionRecord";
 
 /**
  * calcDataQuality が実際に参照する列のみを持つ軽量型。
@@ -85,7 +85,21 @@ export interface MissingFields {
   trainingTypeDays: number;
 }
 
+export interface PendingMeal {
+  date: string;
+  calories: number;
+}
+
+export function pendingMealNotice(meals: PendingMeal[]) {
+  return {
+    title: "入力中の食事があります",
+    detail: meals.map(meal => `${meal.date}（${meal.calories.toLocaleString("ja-JP")} kcal）`).join("、") +
+      "。記録画面で日付を選び、一日分の入力が終わったら確定してください。",
+  };
+}
+
 export interface QualityWindow {
+  pendingMeals?: PendingMeal[];
   /** 評価対象の暦日数。開始日で区切った場合は7日/14日未満になる。0日は未評価。 */
   totalDays: number;
   /** 体重が欠損している日数 (ログなし日も含む) */
@@ -124,6 +138,8 @@ function calcScore(
 /** ウィンドウ期間 (dates) の品質を集計 */
 function buildWindow(
   dates: string[],
+  today: string,
+  pendingSince: string | undefined,
   logByDate: Map<string, DataQualityLog>,
   sortedWithWeight: Array<{ date: string; weight: number }>,
 ): QualityWindow {
@@ -154,11 +170,16 @@ function buildWindow(
 
   // 異常値: カロリー極端値
   const anomalies: AnomalyEntry[] = [];
+  const pendingMeals: PendingMeal[] = [];
   for (const d of dates) {
     const log = logByDate.get(d);
     if (!log) continue;
 
     if (isRecordedCalories(log.calories)) {
+      if (getNutritionState(log, today) === "draft") {
+        if (!pendingSince || d >= pendingSince) pendingMeals.push({ date: d, calories: log.calories });
+        continue;
+      }
       if (log.calories < CALORIES_LOW_THRESHOLD) {
         anomalies.push({
           date: d,
@@ -212,7 +233,7 @@ function buildWindow(
   };
 
   const scoreInput = { weightMissingDays, caloriesMissingDays, anomalies: uniqueAnomalies, missingFields };
-  return { totalDays, ...scoreInput, score: calcScore(scoreInput) };
+  return { totalDays, ...(pendingMeals.length ? { pendingMeals } : {}), ...scoreInput, score: calcScore(scoreInput) };
 }
 
 /**
@@ -225,7 +246,7 @@ function buildWindow(
 export function calcDataQuality(
   logs: DataQualityLog[],
   today?: string,
-  options: { startDate?: string } = {},
+  options: { startDate?: string; pendingSince?: string } = {},
 ): DataQualityReport {
   const todayStr = today ?? toJstDateStr(new Date());
   const { startDate } = options;
@@ -264,8 +285,8 @@ export function calcDataQuality(
   const dates7 = dateRangeStr(d7Start, todayStr).filter((date) => !startDate || date >= startDate);
   const dates14 = dateRangeStr(d14Start, todayStr).filter((date) => !startDate || date >= startDate);
 
-  const period7 = buildWindow(dates7, logByDate, sortedWithWeight);
-  const period14 = buildWindow(dates14, logByDate, sortedWithWeight);
+  const period7 = buildWindow(dates7, todayStr, options.pendingSince, logByDate, sortedWithWeight);
+  const period14 = buildWindow(dates14, todayStr, options.pendingSince, logByDate, sortedWithWeight);
 
   return { period7, period14, duplicateDates };
 }
