@@ -21,7 +21,7 @@ const existing = {
   log_date: toJstDateStr(), weight: 70, calories: 2200, protein: 150, fat: 60, carbs: 265,
   note: "元のメモ", is_cheat_day: true, had_bowel_movement: true, training_type: "quads", work_mode: "office",
 };
-const mockList = { invalidateDate: jest.fn(), data: undefined as Partial<DailyLog>[] | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
+const mockList = { invalidateDate: jest.fn(), data: undefined as Array<Omit<Partial<DailyLog>, "weight"> & { weight?: number | null }> | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
 const mockDay = { data: undefined as Partial<DailyLog> | null | undefined, error: undefined as Error | undefined, mutate: jest.fn() };
 const mockByDate = jest.fn((_date: string, _enabled: boolean) => mockDay);
 const button = (name: string) => screen.getByRole("button", { name });
@@ -182,6 +182,8 @@ it("一覧外の日付の応答前に変更した欄を守り、別日の応答�
   mockDay.data = null;
   view.rerender(<MealLogger sidebar />);
   expect(screen.getByText("新規入力")).toBeVisible();
+  expect(button("保存")).toBeDisabled();
+  edit("体重 (kg)", "68");
   expect(button("保存")).toBeEnabled();
   fireEvent.click(button("日付をクリア"));
   fireEvent.click(button("破棄して日付をクリア"));
@@ -354,6 +356,7 @@ describe("保存応答と次の編集", () => {
     await finish();
     act(() => jest.advanceTimersByTime(2000));
     expect(screen.getByLabelText("メモ")).toHaveValue("次の編集");
+    if (date !== existing.log_date) edit("体重 (kg)", "68");
     expect(button("保存")).toBeEnabled();
     expect(close).not.toHaveBeenCalled();
     expect(mockList.mutate).toHaveBeenCalledTimes(1);
@@ -513,4 +516,36 @@ describe("食事の確定", () => {
     fireEvent.click(button("保存"));
     await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ nutrition_status: "draft" })));
   });
+});
+it("単日取得が空のときだけ体重を要求し、移動後にも食事とメモを残す", async () => {
+  mockList.data = [];
+  const view = render(<MealLogger sidebar />);
+  fireEvent.click(button("食品を追加"));
+  fireEvent.click(button("テスト食品を追加"));
+  edit("メモ", "朝");
+  expect(screen.queryByText(/新しい日付の登録/)).toBeNull();
+  mockDay.error = new Error("offline");
+  view.rerender(<MealLogger sidebar />);
+  expect(screen.queryByText(/新しい日付の登録/)).toBeNull();
+  mockDay.error = undefined;
+  mockDay.data = null;
+  view.rerender(<MealLogger sidebar />);
+  expect(screen.getByText(/新しい日付の登録/)).toBeVisible();
+  expect(button("保存")).toBeDisabled();
+  fireEvent.click(button("体重欄へ移動"));
+  await waitFor(() => expect(screen.getByLabelText("体重 (kg)")).toHaveFocus());
+  expect(saveDailyLog).not.toHaveBeenCalled();
+  edit("体重 (kg)", "70");
+  fireEvent.click(button("保存"));
+  await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ calories: 342, weight: 70, note: "朝" })));
+});
+
+it("既存行は体重がなくても食事のみ保存できる", async () => {
+  mockList.data = [{ ...existing, weight: null, calories: null, nutrition_status: null }];
+  render(<MealLogger sidebar />);
+  fireEvent.click(button("食品を追加"));
+  fireEvent.click(button("テスト食品を追加"));
+  expect(screen.queryByText(/新しい日付の登録/)).toBeNull();
+  fireEvent.click(button("保存"));
+  await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ weight: undefined, calories: 342 })));
 });
