@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+import { CalendarLauncher, type CalendarHandle } from "./DashboardControls";
 import type { TodayMeal } from "./TodayMealCard";
 import type { MealGoals } from "@/lib/utils/mealBalance";
 
@@ -27,6 +29,7 @@ interface DashboardLayoutProps {
 }
 
 export function DashboardLayout({ children, header, weightCard, googleHealthStatus, legacyNutrition, goals, todayMeal }: DashboardLayoutProps) {
+  const calendar = useRef<CalendarHandle>(null);
   return (
     <div className="flex min-h-screen flex-col gap-2 bg-slate-50 py-2 sm:py-4 dark:bg-slate-950">
       {/* 全幅ヘッダー（シーズンバッジ・エラーバナーなど） */}
@@ -35,9 +38,10 @@ export function DashboardLayout({ children, header, weightCard, googleHealthStat
       {/* メインコンテンツ（full-width） */}
       <main className="flex min-w-0 flex-col gap-3 sm:gap-4">
         {/* 記録・Google Health 同期の主要アクション */}
-        <DashboardQuickActions weightCard={weightCard} todayMeal={todayMeal} goals={goals} legacyNutrition={legacyNutrition} googleHealthStatus={googleHealthStatus} />
-
-        {children}
+        <CalendarLauncher.Provider value={calendar}>
+          <DashboardQuickActions weightCard={weightCard} todayMeal={todayMeal} goals={goals} legacyNutrition={legacyNutrition} googleHealthStatus={googleHealthStatus} />
+          {children}
+        </CalendarLauncher.Provider>
       </main>
     </div>
   );

@@ -381,72 +381,71 @@ export default async function DashboardPage() {
         <p className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-400 shadow-sm">
           データを取得できませんでした。
         </p>
-      ) : logs.length > 0 ? (
-        <>
-          {!welcome && (
-            <>
-              <WeeklySummary
-                data={weeklyReview}
-                progress={homeProgress(weeklyReadinessMetrics, activeSeason?.phase ?? null, goalWeight ?? null, bulkPlanPace)}
-                warning={[
-                  monthlyGoalProgress.dashboardWarningLabel,
-                  enrichedAvailability.status === "error" ? "推定消費量の取得に失敗しました" : null,
-                ].filter(Boolean).join(" ・ ")}
-              >
-                {activeSeason && <GoalNavigator
-                  metrics={weeklyReadinessMetrics}
-                  phase={phase}
-                  goalWeight={goalWeight ?? null}
-                  contestDate={contestDate ?? null}
-                  avgCalories={weeklyReview.nutrition.avgCalories}
-                  goalCalories={settingsResult.kind === "ok" ? settings.goalCalories : undefined}
-                  intakePeriod={{ label: weeklyReview.weekLabel, days: weeklyReview.nutrition.daysLogged, mealDays: weeklyReview.nutrition.mealDays }}
-                  monthlyGoalProgress={monthlyGoalProgress}
-                  comparisonDate={comparisonLog?.log_date ?? null}
-                  currentMonthMinWeight={currentMonthMinWeight}
-                  bulkPlanPace={bulkPlanPace}
-                />}
-                <WeeklyReviewCard
-                  data={weeklyReview}
-                  phase={phase}
-                  enrichedAvailability={enrichedAvailability}
-                  qualityMode={separateSeasonQuality ? "season" : "shared"}
-                />
-              </WeeklySummary>
-              <DataQualityBadge report={qualityReport} />
-              {predictions.length > 0 ? (
-                <ForecastChart
-                  logs={logs}
-                  predictions={predictions}
-                  sma7={sma7}
-                  goalWeight={goalWeight}
-                  contestDate={contestDate}
-                  phase={phase}
-                  monthlyGoalEntries={
-                    monthlyGoalPlan?.isValid && monthlyGoalPlan.entries.length > 0
-                      ? monthlyGoalPlan.entries
-                      : undefined
-                  }
-                />
-              ) : (
-                <StatusNotice status="caution">
-                  <p className="mb-1 font-semibold">体重予測グラフ</p>
-                  <p>ML バッチ（predict.py）が実行されると表示されます。毎日 AM 3:00 JST に自動実行されます。</p>
-                </StatusNotice>
-              )}
-            </>
-          )}
-        <LogsAndSummaryTabs
-          today={today}
-          logs={logs}
-          googleHealthMetrics={googleHealthMetrics}
-            monthStats={monthStats}
-            seasonMap={seasonMap}
-            monthlyGoalSummaryRows={monthlyGoalSummaryRows}
-            monthlyBehaviorStats={monthlyBehaviorStats}
-          />
-        </>
       ) : null}
+      {logsResult.kind === "ok" && logs.length > 0 && !welcome && (
+        <>
+          <WeeklySummary
+            data={weeklyReview}
+            progress={homeProgress(weeklyReadinessMetrics, activeSeason?.phase ?? null, goalWeight ?? null, bulkPlanPace)}
+            warning={[
+              monthlyGoalProgress.dashboardWarningLabel,
+              enrichedAvailability.status === "error" ? "推定消費量の取得に失敗しました" : null,
+            ].filter(Boolean).join(" ・ ")}
+          >
+            {activeSeason && <GoalNavigator
+              metrics={weeklyReadinessMetrics}
+              phase={phase}
+              goalWeight={goalWeight ?? null}
+              contestDate={contestDate ?? null}
+              avgCalories={weeklyReview.nutrition.avgCalories}
+              goalCalories={settingsResult.kind === "ok" ? settings.goalCalories : undefined}
+              intakePeriod={{ label: weeklyReview.weekLabel, days: weeklyReview.nutrition.daysLogged, mealDays: weeklyReview.nutrition.mealDays }}
+              monthlyGoalProgress={monthlyGoalProgress}
+              comparisonDate={comparisonLog?.log_date ?? null}
+              currentMonthMinWeight={currentMonthMinWeight}
+              bulkPlanPace={bulkPlanPace}
+            />}
+            <WeeklyReviewCard
+              data={weeklyReview}
+              phase={phase}
+              enrichedAvailability={enrichedAvailability}
+              qualityMode={separateSeasonQuality ? "season" : "shared"}
+            />
+          </WeeklySummary>
+          <DataQualityBadge report={qualityReport} />
+          {predictions.length > 0 ? (
+            <ForecastChart
+              logs={logs}
+              predictions={predictions}
+              sma7={sma7}
+              goalWeight={goalWeight}
+              contestDate={contestDate}
+              phase={phase}
+              monthlyGoalEntries={
+                monthlyGoalPlan?.isValid && monthlyGoalPlan.entries.length > 0
+                  ? monthlyGoalPlan.entries
+                  : undefined
+              }
+            />
+          ) : (
+            <StatusNotice status="caution">
+              <p className="mb-1 font-semibold">体重予測グラフ</p>
+              <p>ML バッチ（predict.py）が実行されると表示されます。毎日 AM 3:00 JST に自動実行されます。</p>
+            </StatusNotice>
+          )}
+        </>
+      )}
+      <LogsAndSummaryTabs
+        today={today}
+        logs={logs}
+        failed={logsResult.kind === "error"}
+        healthFailed={googleHealthMetricsResult.kind === "error"}
+        googleHealthMetrics={googleHealthMetrics}
+        monthStats={monthStats}
+        seasonMap={seasonMap}
+        monthlyGoalSummaryRows={monthlyGoalSummaryRows}
+        monthlyBehaviorStats={monthlyBehaviorStats}
+      />
     </DashboardLayout>
   );
 }

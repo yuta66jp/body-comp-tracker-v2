@@ -19,7 +19,7 @@
  *     4m. トレーニング部位（モバイルのみ）
  *     5. コンディションタグ（sm 以上）
  *
- * モバイル詳細パネル (#594):
+ * 選択日詳細パネル:
  *   日付セルをタップするとカレンダー直下にインラインパネルを表示。
  *   就寝・起床・睡眠・特殊日・トレーニング・排便を確認できる。
  *   再タップで解除。月切替時にリセット。
@@ -36,7 +36,7 @@
  * 直前ログ（欠損日跨ぎあり）との差分を表示する。
  */
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DayPicker } from "react-day-picker";
 import { ja } from "date-fns/locale";
 import * as JapaneseHolidays from "japanese-holidays";
@@ -46,7 +46,8 @@ import { buildCalendarDayMap, getMobileTrainingLabel, toDateKey, type CalendarDa
 import type { DayProps } from "react-day-picker";
 import { toJstDateStr } from "@/lib/utils/date";
 import { extractJstHHMM } from "@/lib/utils/sleepSession";
-import { isRecordedCalories } from "@/lib/utils/nutritionRecord";
+import { formatGoogleHealthDailyMetricLine } from "@/lib/googleHealth/displayMetrics";
+import { getNutritionState, nutritionStateLabels, isRecordedCalories } from "@/lib/utils/nutritionRecord";
 
 // ── コンテキスト ──────────────────────────────────────────────────────────────
 
@@ -147,12 +148,12 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
   const holidayName = JapaneseHolidays.isHoliday(day.date) || null;
 
   const tdCls =
-    "border border-slate-100 dark:border-slate-700 relative max-sm:cursor-pointer " +
+    "border border-slate-100 dark:border-slate-700 relative cursor-pointer " +
     CELL_BG[weekdayType] +
     (isToday
       ? " ring-2 ring-inset ring-blue-400"
       : isSelected
-      ? " max-sm:ring-2 max-sm:ring-inset max-sm:ring-violet-400"
+      ? " ring-2 ring-inset ring-violet-400"
       : "");
 
   const dateNumCls = isToday
@@ -170,7 +171,18 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
     : { displayTags: [], moreCount: 0 };
 
   return (
-    <td className={tdCls} onClick={() => onSelectDay(dateKey)}>
+    <td className={tdCls}>
+      <button
+        type="button"
+        className="absolute inset-0 z-10 size-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+        data-calendar-date={dateKey}
+        aria-label={`${day.date.getFullYear()}年${day.date.getMonth() + 1}月${dayNum}日`}
+        aria-current={isToday ? "date" : undefined}
+        aria-pressed={isSelected}
+        onClick={() => onSelectDay(dateKey)}
+      >
+        {isSelected && <span aria-hidden className="absolute right-0 top-0 rounded-bl bg-blue-700 px-1 text-xs text-white">✓</span>}
+      </button>
       <div className={innerCls}>
 
         {/* ① 日付（左）+ 祝日名（右・補助） */}
@@ -312,7 +324,7 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
   );
 }
 
-// ── モバイル詳細パネル ────────────────────────────────────────────────────────
+// ── 選択日詳細パネル ────────────────────────────────────────────────────────
 
 const DOW_JA = ["日", "月", "火", "水", "木", "金", "土"] as const;
 
@@ -320,30 +332,31 @@ const DOW_JA = ["日", "月", "火", "水", "木", "金", "土"] as const;
 function DetailRow({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div className="flex items-baseline gap-1.5">
-      <span className="w-8 shrink-0 text-[11px] text-slate-400 dark:text-slate-500">{label}</span>
+      <span className="w-12 shrink-0 text-xs text-slate-600 dark:text-slate-300">{label}</span>
       <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{value ?? "—"}</span>
     </div>
   );
 }
 
-/**
- * モバイル専用の選択日詳細パネル。
- * 就寝・起床・睡眠・特殊日・トレーニング・排便を表示する。
- * sm 以上では hidden（PC は各セル内に情報が表示される）。
- */
-function MobileDayDetailPanel({
-  dateKey,
-  data,
-  onClose,
+function DayDetailPanel({
+  dateKey, data, today, metric, healthFailed, onClose,
 }: {
   dateKey: string;
   data: CalendarDayData | undefined;
+  today: string;
+  metric?: GoogleHealthDailyMetricForDisplay;
+  healthFailed?: boolean;
   onClose: () => void;
 }) {
   const [y, mo, d] = dateKey.split("-").map(Number) as [number, number, number];
   const dateObj    = new Date(y, mo - 1, d);
   const dow        = DOW_JA[dateObj.getDay()];
-  const dateLabel  = `${mo}月${d}日（${dow}）`;
+  const dateLabel = `${y}年${mo}月${d}日（${dow}）`;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView?.({ block: "center" });
+  }, [dateKey]);
   const holidayName = JapaneseHolidays.isHoliday(dateObj) || null;
 
   const bedHHMM  = data?.bed_at  ? extractJstHHMM(data.bed_at)  : null;
@@ -359,29 +372,40 @@ function MobileDayDetailPanel({
   );
 
   return (
-    <div className="sm:hidden mt-2 rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 overflow-hidden">
+    <div role="region" aria-label={dateLabel + "の記録"} className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
 
       {/* ヘッダー */}
       <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-700">
-        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{dateLabel}</span>
+        <h3 ref={heading} tabIndex={-1} className="text-sm font-semibold text-slate-700 dark:text-slate-300">{dateLabel}</h3>
         {holidayName && (
           <span className="text-xs text-rose-400">{holidayName}</span>
         )}
         <button
           onClick={onClose}
-          className="ml-auto text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-base leading-none"
-          aria-label="閉じる"
+          className="ml-auto size-11 shrink-0 text-base text-slate-600 dark:text-slate-300"
+          aria-label="日付の詳細を閉じる"
         >
           ✕
         </button>
       </div>
 
-      {/* ログなし */}
+      {healthFailed ? (
+        <p className="p-3 text-xs text-amber-800 dark:text-amber-300">Google Health の記録を取得できませんでした。</p>
+      ) : metric && (
+        <p className="p-3 text-sm">Google Health　{formatGoogleHealthDailyMetricLine(metric)}</p>
+      )}
       {!data ? (
-        <p className="px-3 py-3 text-sm text-slate-400 dark:text-slate-500">この日の記録はありません</p>
+        <p className="px-3 py-3 text-sm text-slate-400 dark:text-slate-500">この日の体重・食事の記録はありません</p>
       ) : (
         <div className="divide-y divide-slate-100 dark:divide-slate-700">
 
+          <div className="grid gap-1 px-3 py-2.5 sm:grid-cols-2">
+            <DetailRow label="体重" value={data.log.weight === null ? "未測定" : data.log.weight.toFixed(1) + " kg"} />
+            <DetailRow label="食事" value={[
+              isRecordedCalories(data.log.calories) && data.log.calories.toLocaleString("ja-JP") + " kcal",
+              nutritionStateLabels[getNutritionState(data.log, today)],
+            ].filter(Boolean).join(" ・ ")} />
+          </div>
           {/* 睡眠・時刻セクション */}
           {hasSleepData && (
             <div className="px-3 py-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5">
@@ -448,10 +472,6 @@ function MobileDayDetailPanel({
             </div>
           )}
 
-          {/* ログあり・表示データなし */}
-          {!hasSleepData && !hasConditionData && (
-            <p className="px-3 py-3 text-sm text-slate-400 dark:text-slate-500">詳細データはありません</p>
-          )}
 
         </div>
       )}
@@ -462,12 +482,15 @@ function MobileDayDetailPanel({
 // ── メインコンポーネント ──────────────────────────────────────────────────────
 
 interface MonthlyCalendarProps {
+  today?: string;
+  healthFailed?: boolean;
   logs: DashboardDailyLog[];
   googleHealthMetrics?: GoogleHealthDailyMetricForDisplay[];
 }
 
-export function MonthlyCalendar({ logs, googleHealthMetrics = [] }: MonthlyCalendarProps) {
-  const todayKey = toJstDateStr();
+export function MonthlyCalendar({ logs, googleHealthMetrics = [], today: todayKey = toJstDateStr(), healthFailed }: MonthlyCalendarProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const focusDay = useRef<string | null>(null);
   const [y, m]   = todayKey.split("-").map(Number) as [number, number, number];
 
   const [month,       setMonth]       = useState<Date>(new Date(y, m - 1, 1));
@@ -478,12 +501,21 @@ export function MonthlyCalendar({ logs, googleHealthMetrics = [] }: MonthlyCalen
     [logs, googleHealthMetrics],
   );
 
-  // 再タップで解除するトグル。sm 以上（デスクトップ）では詳細パネルが非表示のため state 変更しない
   const handleSelectDay = useCallback((key: string) => {
-    if (window.matchMedia("(max-width: 639px)").matches) {
-      setSelectedKey((prev) => prev === key ? null : key);
-    }
+    setSelectedKey(prev => prev === key ? null : key);
   }, []);
+
+  function closeDetail() {
+    root.current?.querySelector<HTMLButtonElement>(`[data-calendar-date="${selectedKey}"]`)?.focus();
+    setSelectedKey(null);
+  }
+
+  useEffect(() => {
+    if (focusDay.current) {
+      root.current?.querySelector<HTMLButtonElement>(`[data-calendar-date="${focusDay.current}"]`)?.focus();
+      focusDay.current = null;
+    }
+  }, [month]);
 
   // 月切替時に選択状態をリセット
   const handleMonthChange = useCallback((newMonth: Date) => {
@@ -498,47 +530,72 @@ export function MonthlyCalendar({ logs, googleHealthMetrics = [] }: MonthlyCalen
 
   return (
     <CalendarContext.Provider value={ctxValue}>
-      <DayPicker
-        month={month}
-        onMonthChange={handleMonthChange}
-        locale={ja}
-        weekStartsOn={0}
-        showOutsideDays
-        components={{ Day: CalendarDayCell }}
-        classNames={{
-          root:          "w-full",
-          months:        "w-full",
-          month:         "w-full",
-          month_caption: "flex items-center justify-between mb-3 px-1",
-          caption_label: "text-sm font-semibold text-slate-700 dark:text-slate-300",
-          nav:           "flex items-center gap-1",
-          button_previous:
-            "flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-400 " +
-            "hover:border-slate-300 hover:text-slate-600 transition-colors " +
-            "dark:border-slate-600 dark:text-slate-500 dark:hover:border-slate-500 dark:hover:text-slate-300",
-          button_next:
-            "flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-400 " +
-            "hover:border-slate-300 hover:text-slate-600 transition-colors " +
-            "dark:border-slate-600 dark:text-slate-500 dark:hover:border-slate-500 dark:hover:text-slate-300",
-          chevron:       "h-3.5 w-3.5",
-          month_grid:    "w-full border-collapse table-fixed",
-          weekdays:      "",
-          weekday:       "py-2 text-[11px] font-semibold text-slate-400 text-center dark:text-slate-500",
-          weeks:         "",
-          week:          "",
-          day:           "",
-          day_button:    "hidden",
-        }}
-      />
-
-      {/* モバイル詳細パネル: 選択日がある場合のみ表示 */}
-      {selectedKey && (
-        <MobileDayDetailPanel
-          dateKey={selectedKey}
-          data={dayMap.get(selectedKey)}
-          onClose={() => setSelectedKey(null)}
+      <div ref={root} onKeyDown={event => {
+        if (event.key === "Escape" && selectedKey) {
+          event.preventDefault();
+          closeDetail();
+          return;
+        }
+        const date = (event.target as HTMLElement).dataset.calendarDate;
+        const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+        const offset = steps[event.key];
+        if (!date || !offset) return;
+        event.preventDefault();
+        const next = new Date(date + "T00:00:00");
+        next.setDate(next.getDate() + offset);
+        const key = toDateKey(next);
+        const target = root.current?.querySelector<HTMLButtonElement>(`[data-calendar-date="${key}"]`);
+        if (target) target.focus();
+        else {
+          focusDay.current = key;
+          handleMonthChange(new Date(next.getFullYear(), next.getMonth(), 1));
+        }
+      }}>
+        <DayPicker
+          labels={{ labelPrevious: () => "前月", labelNext: () => "翌月" }}
+          month={month}
+          onMonthChange={handleMonthChange}
+          locale={ja}
+          weekStartsOn={0}
+          showOutsideDays
+          components={{ Day: CalendarDayCell }}
+          classNames={{
+            root:          "w-full",
+            months:        "w-full",
+            month:         "w-full",
+            month_caption: "flex items-center justify-between mb-3 px-1",
+            caption_label: "text-sm font-semibold text-slate-700 dark:text-slate-300",
+            nav:           "flex items-center gap-1",
+            button_previous:
+              "flex size-11 items-center justify-center rounded-lg border border-slate-200 text-slate-400 " +
+              "hover:border-slate-300 hover:text-slate-600 transition-colors " +
+              "dark:border-slate-600 dark:text-slate-500 dark:hover:border-slate-500 dark:hover:text-slate-300",
+            button_next:
+              "flex size-11 items-center justify-center rounded-lg border border-slate-200 text-slate-400 " +
+              "hover:border-slate-300 hover:text-slate-600 transition-colors " +
+              "dark:border-slate-600 dark:text-slate-500 dark:hover:border-slate-500 dark:hover:text-slate-300",
+            chevron:       "h-3.5 w-3.5",
+            month_grid:    "w-full border-collapse table-fixed",
+            weekdays:      "",
+            weekday:       "py-2 text-[11px] font-semibold text-slate-400 text-center dark:text-slate-500",
+            weeks:         "",
+            week:          "",
+            day:           "",
+            day_button:    "hidden",
+          }}
         />
-      )}
+
+        {selectedKey && (
+          <DayDetailPanel
+            today={todayKey}
+            metric={googleHealthMetrics.find(m => m.metric_date === selectedKey)}
+            healthFailed={healthFailed}
+            dateKey={selectedKey}
+            data={dayMap.get(selectedKey)}
+            onClose={closeDetail}
+          />
+        )}
+      </div>
     </CalendarContext.Provider>
   );
 }
