@@ -459,3 +459,11 @@ describe("WeeklyReviewCard", () => {
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   });
 });
+it("入力中は記録の異常と分けて表示する", () => {
+  render(<WeeklyReviewCard data={makeData({
+    quality: { totalDays: 7, score: 100, weightMissingDays: 0, caloriesMissingDays: 0,
+      pendingNutrition: { title: "入力中の食事があります", detail: "2026-12-28（420 kcal）。記録画面で確定してください。" } },
+  })} phase="Cut" />);
+  expect(screen.getByText(/入力中の食事があります/)).toBeVisible();
+  expect(screen.getByText(/2026-12-28（420 kcal）/)).toBeVisible();
+});

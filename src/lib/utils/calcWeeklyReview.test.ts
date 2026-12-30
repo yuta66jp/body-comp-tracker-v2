@@ -416,3 +416,11 @@ describe("週の食事集計を両画面で統一", () => {
     expect(kpi.monthly.days).toBe(3);
   });
 });
+it("入力中は日付と確認方法を示し、低カロリー警告と分ける", () => {
+  const today = "2026-12-29";
+  const logs = [makeLog("2026-12-28", { calories: 420, nutrition_status: "draft" })];
+  const result = calcWeeklyReview(logs, makeMetrics(), calcDataQuality(logs, today), { today });
+  expect(result.quality.warnings).toHaveLength(0);
+  expect(result.quality.pendingNutrition?.detail).toContain("2026-12-28（420 kcal）");
+  expect(result.findings.join(" ")).toContain("確定してください");
+});

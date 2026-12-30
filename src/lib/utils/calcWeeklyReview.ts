@@ -18,7 +18,7 @@
 import type { DashboardDailyLog } from "@/lib/supabase/types";
 import type { GoogleHealthDailyMetricForDisplay } from "@/lib/googleHealth/displayMetrics";
 import type { ReadinessMetrics } from "./calcReadiness";
-import type { DataQualityReport } from "./calcDataQuality";
+import { pendingMealNotice, type DataQualityReport } from "./calcDataQuality";
 import type { BulkWeeklyPlanPace } from "./bulkWeeklyPlanPace";
 import { addDaysStr, dateRangeStr, toJstDateStr } from "./date";
 import { DAY_TAG_LABELS } from "./dayTags";
@@ -176,6 +176,7 @@ export interface WeeklyReviewData {
     score: number;
     weightMissingDays: number;
     caloriesMissingDays: number;
+    pendingNutrition?: { title: string; detail: string };
     warnings?: { title: string; detail: string }[];
   };
   stagnation: StagnationResult;
@@ -394,6 +395,7 @@ function generateFindings(
   }
 
   // ── 4. データ品質 ──
+  if (quality.pendingNutrition) findings.push(`${quality.pendingNutrition.title}。${quality.pendingNutrition.detail}`);
   for (const warning of quality.warnings ?? []) {
     findings.push(`${warning.title}（${warning.detail}）`);
   }
@@ -773,6 +775,8 @@ export function calcWeeklyReview(
     score: qualityReport.period7.score,
     weightMissingDays: qualityReport.period7.weightMissingDays,
     caloriesMissingDays: qualityReport.period7.caloriesMissingDays,
+    pendingNutrition: qualityReport.period7.pendingMeals?.length
+      ? pendingMealNotice(qualityReport.period7.pendingMeals) : undefined,
     warnings: qualityWarnings(qualityReport.period7.anomalies),
   };
 
