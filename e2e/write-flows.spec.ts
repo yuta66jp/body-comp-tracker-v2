@@ -227,4 +227,20 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
   await page.goto("/macro");
   await expect(page.getByText("週平均カロリー", { exact: true }).locator("..")).toContainText("1,910");
   await capture("macro");
+
+  // このテストで開始した減量期を使い、追加の書き込みなしで履歴を確認する。
+  await page.goto("/history");
+  await expect(page.getByRole("heading", { name: "シーズン比較", level: 1 })).toBeVisible();
+  const list = page.getByRole("heading", { name: /シーズン一覧/, level: 2 }).getByRole("button");
+  const monthly = page.getByRole("heading", { name: /月次計画と実績/ });
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+    await expect(list).toHaveAttribute("aria-expanded", "false");
+    await list.click();
+    await expect(list).toHaveAttribute("aria-expanded", "true");
+    await expect(monthly).toBeVisible();
+    await list.press("Enter");
+    await expect(list).toHaveAttribute("aria-expanded", "false");
+    await expect(monthly).toBeHidden();
+  }
 });

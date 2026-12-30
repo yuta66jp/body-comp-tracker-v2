@@ -96,12 +96,24 @@ test("設定ページ: 設定セクションが表示できる", async ({ page }
   await expect(page.getByRole("heading", { name: "目標・身体情報", exact: true })).toBeVisible();
 });
 
-test("シーズン履歴で一覧が表示できる", async ({ page }) => {
+test("PCとスマホのホームからシーズン履歴を開き、一覧を確認して戻れる", async ({ page }) => {
   await login(page);
-  await page.goto("/history");
 
-  await expect(page.getByRole("heading", { name: /^シーズン(履歴|比較)$/, level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "シーズン一覧", exact: true })).toBeVisible();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 960 : 844 });
+    const nav = page.getByRole("navigation", { name: width < 768 ? "モバイルナビゲーション" : "メインナビゲーション" });
+    const home = nav.getByRole("link", { name: "ホーム", exact: true });
+    const seasons = nav.getByRole("link", { name: "シーズン", exact: true });
+    await expect(home).toHaveAttribute("aria-current", "page");
+    await seasons.click();
+    await expect(page).toHaveURL("/history");
+    await expect(seasons).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: /^シーズン(履歴|比較)$/, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /シーズン一覧/, level: 2 })).toBeVisible();
+    await home.click();
+    await expect(page).toHaveURL("/");
+    await expect(home).toHaveAttribute("aria-current", "page");
+  }
 });
 
 test("NavBar リンクからホーム → 設定ページへ遷移できる", async ({ page }) => {
