@@ -94,11 +94,18 @@ const manyRecords = [1, 2, 3, 4, 5, 6, 7].map((id) =>
   record(season(id, `202${id}_Cut`, "Cut", id === 7 ? "active" : "completed"))
 );
 
+function toggleHistory() {
+  fireEvent.click(screen.getByRole("button", { name: "シーズン一覧" }));
+}
+
 describe("SeasonHistoryExplorer", () => {
   it("進行中seasonを既定選択し同じBulkだけを比較する", () => {
     render(<SeasonHistoryExplorer records={records} legacyRecords={[]} unassignedLogCount={0} today="2024-03-01" dailyLogs={[]} />);
 
-    expect(screen.getByRole("heading", { name: "Bulk シーズン比較" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "シーズン比較" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "シーズン一覧" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("2024_Bulk の詳細")).not.toBeVisible();
+    toggleHistory();
     expect(screen.getByText("2024_Bulk の詳細")).toBeInTheDocument();
     const table = screen.getByTestId("comparison-table");
     expect(table).toHaveTextContent("2024_Bulk,2023_Bulk");
@@ -113,9 +120,11 @@ describe("SeasonHistoryExplorer", () => {
   it("Cutを選ぶとCut同士の比較と保存済みsnapshotへ切り替わる", () => {
     render(<SeasonHistoryExplorer records={records} legacyRecords={[]} unassignedLogCount={0} today="2024-03-01" dailyLogs={[]} />);
 
+    toggleHistory();
     fireEvent.click(screen.getByRole("button", { name: /2022_Cut/ }));
 
-    expect(screen.getByRole("heading", { name: "Cut シーズン比較" })).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/全期間の月次計画/));
+    expect(screen.getByText("計画上の増減")).toBeVisible();
     expect(screen.getByText("2022_Cut の詳細")).toBeInTheDocument();
     expect(screen.getByText("2022-06")).toBeInTheDocument();
     const table = screen.getByTestId("comparison-table");
@@ -182,7 +191,7 @@ describe("SeasonHistoryExplorer", () => {
         careerWeights={[{ log_date: "2022-02-20", weight: 68, season_id: 2 }]}
       />
     );
-
+    toggleHistory();
     fireEvent.click(screen.getByRole("button", { name: "シーズン情報を編集" }));
     fireEvent.change(screen.getByLabelText("シーズン名"), { target: { value: "新名称" } });
     fireEvent.change(screen.getByLabelText("終了日"), { target: { value: endDate } });
@@ -206,6 +215,7 @@ describe("SeasonHistoryExplorer", () => {
       />
     );
 
+    toggleHistory();
     fireEvent.click(screen.getByRole("button", { name: /2022_Cut/ }));
     fireEvent.click(screen.getByRole("button", { name: "シーズン情報を編集" }));
     fireEvent.change(screen.getByLabelText("シーズン名"), { target: { value: "2022_Bulk" } });
@@ -232,6 +242,7 @@ describe("SeasonHistoryExplorer", () => {
       />
     );
 
+    toggleHistory();
     const seasonSection = screen.getByRole("heading", { name: "シーズン一覧" }).closest("section")!;
     expect(within(seasonSection).getAllByRole("button", { name: /202\d_Cut/ })).toHaveLength(4);
     expect(within(seasonSection).queryByRole("button", { name: /2023_Cut/ })).not.toBeInTheDocument();
@@ -253,6 +264,7 @@ describe("SeasonHistoryExplorer", () => {
       />
     );
 
+    toggleHistory();
     const seasonSection = screen.getByRole("heading", { name: "シーズン一覧" }).closest("section")!;
     fireEvent.click(within(seasonSection).getByRole("button", { name: "過去のシーズンを表示（残り3件）" }));
     fireEvent.click(within(seasonSection).getByRole("button", { name: /2021_Cut/ }));
@@ -277,6 +289,7 @@ describe("終了済みシーズンの編集保護", () => {
 
   function openEditor() {
     const view = render(<SeasonHistoryExplorer {...props} />);
+    toggleHistory();
     fireEvent.click(card(/2022_Cut/));
     fireEvent.click(button("シーズン情報を編集"));
     return view;
@@ -285,6 +298,20 @@ describe("終了済みシーズンの編集保護", () => {
   beforeEach(() => {
     jest.mocked(updateCompletedSeason).mockClear();
     mockRefresh.mockClear();
+  });
+
+  it.each(["logsUnavailable", "archiveUnavailable"])("取得失敗時は終了日による影響を0件と誤表示しない（%s）", (flag) => {
+    const { rerender } = openEditor();
+    fireEvent.change(screen.getByLabelText("終了日"), { target: { value: "2022-06-29" } });
+    fireEvent.click(button("変更内容を確認"));
+    expect(button("変更を確定")).toBeEnabled();
+    rerender(<SeasonHistoryExplorer {...props} {...{ [flag]: true }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("影響を確認できません");
+    expect(button("変更内容を確認")).toBeDisabled();
+    expect(screen.queryByText("未所属になる日次ログ")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("終了日"), { target: { value: "2022-06-30" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(updateCompletedSeason).not.toHaveBeenCalled();
   });
 
   it("入力と影響確認を保ち、明示的に破棄した場合だけ別の対象に移動する", () => {
@@ -322,8 +349,10 @@ describe("終了済みシーズンの編集保護", () => {
   it("フェーズ切替の取消で基準・編集入力が変わらない", () => {
     openEditor();
     fireEvent.change(screen.getByLabelText("シーズン名"), { target: { value: "下書き" } });
+    toggleHistory();
     fireEvent.click(screen.getByRole("button", { name: "増量期 2" }));
     fireEvent.click(screen.getByRole("button", { name: "編集を続ける" }));
+    toggleHistory();
     expect(screen.getByLabelText("基準シーズン")).toHaveValue("2");
     expect(screen.getByLabelText("シーズン名")).toHaveValue("下書き");
   });
