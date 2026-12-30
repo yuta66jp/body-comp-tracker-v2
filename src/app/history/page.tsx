@@ -46,6 +46,9 @@ export default async function HistoryPage() {
       </div>
 
       <SeasonHistoryExplorer
+        seasonsUnavailable={seasonsResult.kind === "error"}
+        logsUnavailable={dailyLogsResult.kind === "error"}
+        archiveUnavailable={careerLogsResult.kind === "error"}
         records={history.records}
         legacyRecords={history.legacyRecords}
         unassignedLogCount={history.unassignedLogCount}

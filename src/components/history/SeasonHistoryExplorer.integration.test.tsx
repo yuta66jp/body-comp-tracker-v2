@@ -379,3 +379,29 @@ describe("終了済みシーズンの編集保護", () => {
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 });
+
+it("登録0件の場合だけ設定へ案内し、取得エラーでは登録へ誘導しない", () => {
+  const empty = { records: [], legacyRecords: [], unassignedLogCount: 0, today: "2024-02-21", dailyLogs: [] };
+  const { rerender } = render(<SeasonHistoryExplorer {...empty} />);
+  expect(screen.getByRole("link", { name: /シーズンを開始/ })).toHaveAttribute("href", "/settings");
+  rerender(<SeasonHistoryExplorer {...empty} seasonsUnavailable />);
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(screen.getByText(/履歴を読み込めません/)).toBeInTheDocument();
+});
+
+it("単独の第8週は開始比と月別・最終目標を区別し、今週の欠測を前週で埋めない", () => {
+  const solo = record({ ...season(4, "単独", "Bulk", "active"), targetWeight: 74 });
+  solo.logs = [{ ...solo.logs[0]!, log_date: "2024-02-21", weight: 71.8 }];
+  solo.planEntries = [{ month: "2024-02", targetWeight: 72, source: "manual", requiredDeltaKg: 2, actualWeight: 71.8 }];
+  const page = (today: string) => <SeasonHistoryExplorer records={[solo]} legacyRecords={[]} unassignedLogCount={0} today={today} dailyLogs={[]} />;
+  const { rerender } = render(page("2024-02-21"));
+  expect(screen.getByText(/第8週（52日目）/)).toBeInTheDocument();
+  expect(screen.getByText("+1.8 kg")).toBeInTheDocument();
+  expect(screen.getByText("あと2.2 kg")).toBeInTheDocument();
+  expect(screen.getByText("今月（2024-02）の目標 72.0 kg")).toBeInTheDocument();
+  expect(screen.getByTestId("days-chart")).toHaveTextContent("Bulk:単独");
+  expect(screen.queryByTestId("comparison-table")).not.toBeInTheDocument();
+  rerender(page("2024-03-01"));
+  expect(screen.getByText("記録なし", { selector: "dd" })).toBeInTheDocument();
+  expect(screen.queryByText("+1.8 kg")).not.toBeInTheDocument();
+});

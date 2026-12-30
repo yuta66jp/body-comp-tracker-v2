@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { SoloSeasonProgress } from "./SoloSeasonProgress";
 import { useMemo, useRef, useState } from "react";
 import { SeasonComparisonPicker } from "./SeasonComparisonPicker";
 import { type SeasonSelection, updateSeasonSelection } from "@/lib/utils/seasonSelection";
@@ -26,6 +28,9 @@ interface SeasonHistoryExplorerProps {
   today: string;
   dailyLogs: SeasonHistoryDailyLog[];
   careerWeights?: SeasonHistoryDailyLog[];
+  seasonsUnavailable?: boolean;
+  logsUnavailable?: boolean;
+  archiveUnavailable?: boolean;
 }
 
 function formatWeight(value: number | null): string {
@@ -66,6 +71,9 @@ export function SeasonHistoryExplorer({
   today,
   dailyLogs,
   careerWeights = [],
+  seasonsUnavailable = false,
+  logsUnavailable = false,
+  archiveUnavailable = false,
 }: SeasonHistoryExplorerProps) {
   const [showOlderSeasons, setShowOlderSeasons] = useState(false);
   const editorRef = useRef<CompletedSeasonEditorHandle>(null);
@@ -203,9 +211,16 @@ export function SeasonHistoryExplorer({
           </p>
         </div>
         {records.length === 0 ? (
-          <p className="p-5 text-sm text-slate-400 dark:text-slate-500">
-            シーズン履歴がありません。
-          </p>
+          <div className="p-5 text-sm text-slate-600 dark:text-slate-300">
+            {seasonsUnavailable ? "シーズン履歴を読み込めません。再読み込みしてください。" : (
+              <>
+                <p>シーズン履歴がありません。</p>
+                <Link href="/settings" className="inline-flex min-h-11 items-center font-semibold text-blue-700 underline dark:text-blue-300">
+                  設定からシーズンを開始する
+                </Link>
+              </>
+            )}
+          </div>
         ) : (
           <>
             <div className="grid gap-3 p-4 md:grid-cols-2">
@@ -303,11 +318,6 @@ export function SeasonHistoryExplorer({
 
           <div>
             <h2 className="mb-3 text-base font-bold text-slate-800 dark:text-slate-100">{selected.season.phase} シーズン比較</h2>
-            {comparison.samePhase.length <= 1 ? (
-              <div className="rounded-2xl border border-slate-100 bg-white p-5 text-sm text-slate-400 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500 dark:shadow-none">
-                比較できる同フェーズのシーズンがありません。Bulk と Cut は同じ差分列では比較しません。
-              </div>
-            ) : (
               <div className="space-y-6">
                 {point && (
                   <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
@@ -335,16 +345,21 @@ export function SeasonHistoryExplorer({
                       todayPosition={comparison.timeline.todayPosition}
                       onPosition={(position) => setCursor({ phase: selected.season.phase, position })}
                     />
-                    <TodayWindowComparison metric={metric} seasons={comparison.samePhase.map((r) => r.season)}
-                      entries={point.windows} series={comparison.series}
-                      legend={comparison.legend} label={point.label} hasCommonData={comparison.timeline.hasCommonData} onToggle={toggleSeries} />
+                    {comparison.samePhase.length === 1 ? (
+                      <SoloSeasonProgress record={selected} point={point} metric={metric} today={today} logsUnavailable={logsUnavailable || (archiveUnavailable && selected.season.status === "completed")} />
+                    ) : (
+                      <TodayWindowComparison metric={metric} seasons={comparison.samePhase.map((r) => r.season)}
+                        entries={point.windows} series={comparison.series}
+                        legend={comparison.legend} label={point.label} hasCommonData={comparison.timeline.hasCommonData} onToggle={toggleSeries} />
+                    )}
                   </section>
                 )}
+                {comparison.samePhase.length > 1 && <>
                 <div className="md:hidden"><SeasonComparisonAccordion milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} deadlineLabel={deadlineLabel} /></div>
                 <div className="hidden md:block"><SeasonComparisonTable milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} deadlineLabel={deadlineLabel} /></div>
                 {comparison.seasonMeta.length > 0 && <SeasonLowChart seasons={comparison.seasonMeta} currentSeason={selected.seriesLabel} phase={selected.season.phase} />}
+                </>}
               </div>
-            )}
           </div>
         </>
       )}
