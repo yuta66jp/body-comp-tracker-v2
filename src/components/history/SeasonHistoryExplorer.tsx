@@ -36,7 +36,22 @@ function formatWeight(value: number | null): string {
   return value === null ? "—" : `${value.toFixed(1)} kg`;
 }
 
-function goalStatusLabel(status: SeasonHistoryRecord["goalStatus"]): string {
+function measuredWeight({ season, logs }: SeasonHistoryRecord): string {
+  if (season.status === "completed" && season.endWeight !== null) {
+    return `終了時 ${season.endDate ?? ""} / ${formatWeight(season.endWeight)}`;
+  }
+  const latest = logs.at(-1);
+  return latest ? `最新 ${latest.log_date} / ${formatWeight(latest.weight)}` : "測定記録なし";
+}
+
+function goalStatusLabel({ season, latestWeight, goalStatus: status }: SeasonHistoryRecord): string {
+  if (season.targetWeight === null) return "目標未設定";
+  if (season.status === "active") {
+    if (latestWeight === null) return "進行中";
+    return status === "achieved"
+      ? "目標に到達"
+      : `目標まであと ${formatWeight(Math.abs(latestWeight - season.targetWeight))}`;
+  }
   if (status === "achieved") return "目標達成";
   if (status === "not_achieved") return "未達成";
   return "判定不可";
@@ -142,12 +157,12 @@ export function SeasonHistoryExplorer({
         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
           <div className="col-span-2"><dt className="text-slate-400">期間</dt><dd className="text-slate-600 dark:text-slate-300">{record.season.startDate} 〜 {periodEnd}</dd></div>
           <div><dt className="text-slate-400">開始体重</dt><dd className="font-medium text-slate-700 dark:text-slate-200">{formatWeight(record.season.startWeight)}</dd></div>
-          <div><dt className="text-slate-400">終了・最新体重</dt><dd className="font-medium text-slate-700 dark:text-slate-200">{formatWeight(record.season.endWeight ?? record.latestWeight)}</dd></div>
+          <div><dt className="text-slate-400">体重</dt><dd className="font-medium text-slate-700 dark:text-slate-200">{measuredWeight(record)}</dd></div>
           <div><dt className="text-slate-400">{record.season.phase === "Cut" ? "大会日" : "目標日"}</dt><dd className="text-slate-600 dark:text-slate-300">{record.season.targetDate}</dd></div>
           <div><dt className="text-slate-400">目標</dt><dd className="text-slate-600 dark:text-slate-300">{formatWeight(record.season.targetWeight)}</dd></div>
         </dl>
         <p className="mt-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
-          {goalStatusLabel(record.goalStatus)}
+          {goalStatusLabel(record)}
         </p>
       </button>
     );
@@ -215,7 +230,7 @@ export function SeasonHistoryExplorer({
             <dl className="grid gap-4 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
               <div><dt className="text-xs text-slate-400">フェーズ / 状態</dt><dd className="mt-1 font-semibold text-slate-700 dark:text-slate-200">{selected.season.phase} / {selected.season.status === "active" ? "進行中" : "終了"}</dd></div>
               <div><dt className="text-xs text-slate-400">開始</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{selected.season.startDate} / {formatWeight(selected.season.startWeight)}</dd></div>
-              <div><dt className="text-xs text-slate-400">終了</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{selected.season.endDate ?? "進行中"} / {formatWeight(selected.season.endWeight ?? selected.latestWeight)}</dd></div>
+              <div><dt className="text-xs text-slate-400">体重</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{measuredWeight(selected)}</dd></div>
               <div><dt className="text-xs text-slate-400">{deadlineLabel} / 目標</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{selected.season.targetDate} / {formatWeight(selected.season.targetWeight)}</dd></div>
             </dl>
 

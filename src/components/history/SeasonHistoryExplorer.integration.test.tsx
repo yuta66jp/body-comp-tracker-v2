@@ -104,6 +104,9 @@ describe("SeasonHistoryExplorer", () => {
     const table = screen.getByTestId("comparison-table");
     expect(table).toHaveTextContent("2023_Bulk,2024_Bulk");
     expect(table).not.toHaveTextContent("Cut");
+    expect(screen.getAllByText("最新 2024-01-01 / 70.0 kg")).toHaveLength(2);
+    expect(screen.getByText("目標まであと 5.0 kg")).toBeInTheDocument();
+    expect(screen.queryByText("未達成")).not.toBeInTheDocument();
     expect(screen.getByTestId("days-chart")).toHaveTextContent("目標日");
     expect(screen.queryByRole("button", { name: /過去のシーズンを表示/ })).not.toBeInTheDocument();
   });
