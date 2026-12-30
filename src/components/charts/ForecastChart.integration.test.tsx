@@ -11,7 +11,7 @@
 // @jest-environment jest-environment-jsdom
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 // recharts をモック
 jest.mock("recharts", () => ({
@@ -23,7 +23,6 @@ jest.mock("recharts", () => ({
   YAxis:              () => <div data-testid="recharts-yaxis" />,
   CartesianGrid:      () => <div data-testid="recharts-grid" />,
   Tooltip:            () => <div data-testid="recharts-tooltip" />,
-  Legend:             () => <div data-testid="recharts-legend" />,
   ReferenceLine:      () => <div data-testid="recharts-ref-line" />,
   ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="recharts-container">{children}</div>
@@ -42,6 +41,17 @@ const basePrediction: Prediction = {
   model_version: "neuralprophet-v1",
   created_at: "2025-05-01T00:00:00Z",
 };
+
+it("凡例は描画領域の外に置き、期間に合わせて予測の表示を切り替える", () => {
+  render(<ForecastChart logs={[]} sma7={[]} predictions={[basePrediction]} />);
+  const legend = screen.getByRole("list", { name: "グラフの凡例" });
+  expect(screen.getByTestId("recharts-container")).not.toContainElement(legend);
+  expect(legend).toHaveTextContent("NeuralProphet");
+  for (const name of ["7日", "31日", "60日", "全体"]) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(legend.textContent?.includes("AI予測")).toBe(["全体", "60日"].includes(name));
+  }
+});
 
 const baseProps = {
   logs: [],
