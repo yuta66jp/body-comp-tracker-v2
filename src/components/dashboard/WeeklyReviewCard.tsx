@@ -12,7 +12,7 @@
  *   - 将来の固定週レビュー（確定週レビュー）は別コンポーネントで導入する想定
  *
  * レイアウト:
- *   ヘッダー: タイトル / 期間 / 停滞バッジ
+ *   ヘッダー: タイトル / 期間 / 増量計画との比較
  *   本体 2列: 左=数値統計（体重・カロリー・バランス差のみ）、右=所見カード
  *   フッター: データ品質スコア / ローリング集計の注記
  *
@@ -25,16 +25,12 @@ import {
   TrendingDown,
   TrendingUp,
   Minus,
-  CheckCircle2,
-  CircleDot,
-  AlertTriangle,
-  HelpCircle,
   Flame,
   Beef,
   Moon,
   HeartPulse,
 } from "lucide-react";
-import type { WeeklyReviewData, StagnationLevel } from "@/lib/utils/calcWeeklyReview";
+import type { WeeklyReviewData } from "@/lib/utils/calcWeeklyReview";
 import { formatBulkChange, getBulkPacePresentation } from "./bulkPacePresentation";
 import { DAY_TAG_LABELS, DAY_TAG_BADGE_COLORS } from "@/lib/utils/dayTags";
 import { AnalyticsStatusNote } from "@/components/analytics/AnalyticsStatusNote";
@@ -131,45 +127,6 @@ function calcBwRateStatus(bwRatePct: number): BWRateStatus {
   return "too_fast";
 }
 
-// ─── 停滞バッジ設定 ──────────────────────────────────────────────────────────
-
-const STAGNATION_CONFIG: Record<
-  StagnationLevel,
-  { label: string; color: string; bg: string; icon: typeof CheckCircle2 }
-> = {
-  achieved: {
-    label: "目標範囲内",
-    color: "text-emerald-600 dark:text-emerald-400",
-    bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-700/50",
-    icon: CheckCircle2,
-  },
-  advancing: {
-    label: "順調",
-    color: "text-emerald-600 dark:text-emerald-400",
-    bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-700/50",
-    icon: CheckCircle2,
-  },
-  watching: {
-    label: "要観察",
-    color: "text-amber-700 dark:text-amber-400",
-    bg: "bg-amber-50 border-amber-200 dark:bg-amber-900/30 dark:border-amber-700/50",
-    icon: CircleDot,
-  },
-  suspected: {
-    label: "停滞疑い",
-    color: "text-rose-700 dark:text-rose-400",
-    bg: "bg-rose-50 border-rose-200 dark:bg-rose-900/30 dark:border-rose-700/50",
-    icon: AlertTriangle,
-  },
-  data_insufficient: {
-    label: "データ不足",
-    color: "text-slate-500 dark:text-slate-400",
-    bg: "bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-600",
-    icon: HelpCircle,
-  },
-};
-
-
 // ─── ヘルパー ────────────────────────────────────────────────────────────────
 
 function fmt1(v: number | null): string {
@@ -233,7 +190,7 @@ function StatRow({
 export function WeeklyReviewCard({ data, phase, enrichedAvailability }: Props) {
   const isCut = phase !== "Bulk";
   const bulkPlanPace = isCut ? null : data.bulkPlanPace ?? null;
-  const stCfg = isCut ? STAGNATION_CONFIG[data.stagnation.level] : getBulkPacePresentation(bulkPlanPace);
+  const stCfg = getBulkPacePresentation(bulkPlanPace);
   const statusLabel = stCfg.label;
   const StIcon = stCfg.icon;
 
@@ -290,12 +247,12 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability }: Props) {
           <span className="text-sm font-bold text-slate-700 dark:text-slate-300">直近7日サマリー</span>
           <span className="text-xs text-slate-400 dark:text-slate-500">{data.weekLabel}</span>
         </div>
-        <span
+        {!isCut && <span
           className={`flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${stCfg.color} ${stCfg.bg}`}
         >
           <StIcon size={11} />
           {statusLabel}
-        </span>
+        </span>}
       </div>
 
       {/* ── 本体 ── */}
@@ -308,7 +265,7 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability }: Props) {
               体重
             </SectionLabel>
             <div className="space-y-0.5">
-              <StatRow label="今週平均" value={fmt1(weight.avg)} unit="kg" />
+              <StatRow label="直近7日平均" value={fmt1(weight.avg)} unit="kg" />
               <StatRow
                 label="前週比"
                 value={`${fmtSigned1(bulkPlanPace?.actualChangeKg ?? weight.change)} kg`}

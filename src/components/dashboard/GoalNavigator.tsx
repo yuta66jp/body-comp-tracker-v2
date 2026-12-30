@@ -26,8 +26,9 @@ import {
   CalendarDays,
 } from "lucide-react";
 import type { ReadinessMetrics } from "@/lib/utils/calcReadiness";
-import { isCutGoalAchieved, calcGoalStatus, calcKcalCorrection, PACE_CALC_MIN_DAYS } from "@/lib/utils/calcReadiness";
-import type { MonthlyGoalProgress } from "@/lib/utils/calcMonthlyGoalProgress";
+import { goalPace } from "./homeProgress";
+import { calcKcalCorrection, PACE_CALC_MIN_DAYS } from "@/lib/utils/calcReadiness";
+import { GOAL_TOLERANCE, type MonthlyGoalProgress } from "@/lib/utils/calcMonthlyGoalProgress";
 import type { BulkWeeklyPlanPace } from "@/lib/utils/bulkWeeklyPlanPace";
 import { bulkPaceRecordNote, formatBulkChange, getBulkPacePresentation } from "./bulkPacePresentation";
 import { mealDaysLabel, type MealDays } from "@/lib/utils/nutritionRecord";
@@ -114,7 +115,7 @@ const STATUS_CONFIG = {
 // ─── 今月目標進捗 状態表示マップ ─────────────────────────────────────────────
 
 const MONTHLY_STATE_CONFIG = {
-  achieved:           { label: "今月達成済", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-700/50" },
+  achieved:           { label: "月末目標の範囲内", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-700/50" },
   ahead:              { label: "目標より先行", color: "text-amber-600 dark:text-amber-400",     bg: "bg-amber-50 border-amber-200 dark:bg-amber-900/30 dark:border-amber-700/50"         },
   over_pace:          { label: "増量ペース超過", color: "text-rose-600 dark:text-rose-400",     bg: "bg-rose-50 border-rose-200 dark:bg-rose-900/30 dark:border-rose-700/50"             },
   on_track:           { label: "計画内",     color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-700/50" },
@@ -224,7 +225,7 @@ export function GoalNavigator({
     ? bulkPlanPace.actualChangeKg - bulkPlanPace.plannedChangeKg
     : null;
   const bulkMonthlyLabels: Partial<Record<MonthlyGoalProgress["state"], string>> = {
-    achieved: "今月目標到達",
+    achieved: "月末目標の範囲内",
     ahead: "月末目標を上回る",
     over_pace: "月末目標を超過",
     on_track: "月末目標未到達",
@@ -234,26 +235,13 @@ export function GoalNavigator({
     (!isCut && bulkMonthlyLabels[monthlyGoalProgress.state]) || MONTHLY_STATE_CONFIG[monthlyGoalProgress.state].label;
 
   // ── 基準体重: Cut は到達予定と同じ7日平均。Bulk のみ最新値で補完 ──
-  const refWeight = metrics.weight_7d_avg ?? (isCut ? null : metrics.current_weight);
+  const { refWeight, remainingKg, reached, requiredRateKg2W, status } = goalPace(metrics, goalWeight, isCut);
   const refWeightLabel = isCut || metrics.weight_7d_avg !== null ? "7日平均" : "最新値";
-
-  // ── 7d avg ベースで必要ペース・残りを再計算 (kg/2週) ──
-  const remainingKg =
-    refWeight !== null && goalWeight !== null ? refWeight - goalWeight : null;
-
-  // 必要ペース: calcReadiness の required_rate_kg_per_2weeks を参照
-  // ただし 7d avg ベースで再計算（calcReadiness は current_weight ベース）
   const daysLeft2W = metrics.days_to_contest;
 
   // 大会直前フラグ: PACE_CALC_MIN_DAYS 未満では週次ペースが非現実的な値になるため算出しない
   const isTooCloseToContest =
     daysLeft2W !== null && daysLeft2W >= 0 && daysLeft2W < PACE_CALC_MIN_DAYS;
-
-  const reached = isCut && isCutGoalAchieved(remainingKg);
-  const requiredRateKg2W =
-    !reached && remainingKg !== null && daysLeft2W !== null && daysLeft2W >= PACE_CALC_MIN_DAYS
-      ? (-remainingKg / daysLeft2W) * 14
-      : null;
 
   // ── 実績ペース (kg/2週) ──
   const actualRateKg2W = metrics.weekly_rate_kg_per_2weeks;
@@ -272,14 +260,6 @@ export function GoalNavigator({
     requiredRateKg2W !== null ? requiredRateKg2W / 2 : null;
   // Bulkの前週比は記録日平均の差であり、固定7日間の傾きとしてkcal換算しない。
   const kcalCorrection = isCut && !reached ? calcKcalCorrection(actualRateKgWeek, requiredRateKgWeek) : null;
-
-  // ── ステータス (kg/2週 ベースで統一して渡す) ──
-  const status = calcGoalStatus(
-    actualRateKg2W,
-    requiredRateKg2W,
-    remainingKg,
-    metrics.days_to_contest
-  );
 
   const deadlineLabel = isCut ? "大会日" : "目標日";
 
@@ -453,7 +433,7 @@ export function GoalNavigator({
                 ? "text-emerald-600"
                 : "text-rose-600"
             }
-            note="(14日線形)"
+            note="(直近14日の傾き)"
           />
           <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
           <MetricRow
@@ -563,7 +543,7 @@ export function GoalNavigator({
         <div className="border-t border-slate-100 px-5 py-3 dark:border-slate-700">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
             {/* セクションラベル + 状態バッジ */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
               <SectionLabel icon={<CalendarDays size={12} />} mb="mb-0">
                 {comparisonDate === null ? "月末目標との比較" : isCut ? "月末目標の進捗（最新体重）" : "月末目標との差（最新体重）"}
               </SectionLabel>
@@ -628,6 +608,12 @@ export function GoalNavigator({
                   {monthlyGoalProgress.deltaKg > 0 ? "+" : ""}
                   {monthlyGoalProgress.deltaKg.toFixed(1)} kg
                 </span>
+              </span>
+            )}
+
+            {monthlyGoalProgress.state === "achieved" && (
+              <span className="text-xs text-slate-600 dark:text-slate-300">
+                月末目標の許容幅 {isCut ? "+" : "±"}{GOAL_TOLERANCE} kg 以内
               </span>
             )}
 

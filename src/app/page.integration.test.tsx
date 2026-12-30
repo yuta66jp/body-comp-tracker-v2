@@ -127,7 +127,7 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
     });
     render(await DashboardPage());
     expect(jest.mocked(KpiCards).mock.calls[0]![0].goalReachResult.status).toBe("achieved");
-    expect(screen.getByText("目標範囲内")).toBeVisible();
+    expect(screen.getByText(/大会目標の範囲内/)).toBeVisible();
     expect(screen.queryByText(/停滞疑い|停滞中/)).toBeNull();
   });
 
