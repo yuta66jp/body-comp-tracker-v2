@@ -97,6 +97,9 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await dialog.getByRole("tab", { name: "料理", exact: true }).click();
     await dialog.getByLabel("記録する料理を検索").fill(copiedName);
     await dialog.getByRole("button", { name: `${copiedName}を1食追加` }).click();
+    await expect(dialog.getByRole("button", { name: "追記して保存" })).toBeEnabled();
+    await dialog.getByRole("button", { name: "一日分を置換" }).click();
+    await expect(dialog.getByText(/400 kcal を上書き/)).toBeVisible();
     await expect(dialog.getByRole("button", { name: "食事を置き換えて保存" })).toBeEnabled();
     await dialog.getByRole("button", { name: `${copiedName}をカートから削除` }).click();
     await expect(dialog.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
@@ -108,6 +111,22 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await expect(dialog).toHaveCount(0);
     const { data: afterUndo } = await client.from("daily_logs").select("calories,protein,fat,carbs,note").eq("log_date", date).single();
     expect(afterUndo).toEqual({ ...log, note: "食事合計を保持" });
+
+    for (const action of ["追記して保存", "食事を置き換えて保存"]) {
+      await page.getByRole("button", { name: "食事・体重を記録する" }).click();
+      await dialog.getByLabel("日付", { exact: true }).fill(date);
+      await dialog.getByRole("button", { name: "食品を追加", exact: true }).click();
+      await dialog.getByPlaceholder("食品名で検索...").fill(foodName);
+      await dialog.getByRole("button", { name: `${foodName}を追加`, exact: true }).click();
+      const append = action === "追記して保存";
+      if (!append) await dialog.getByRole("button", { name: "一日分を置換" }).click();
+      const expected = append ? 500 : 100;
+      await expect(dialog.getByRole("row").filter({ hasText: "保存後" })).toContainText(String(expected));
+      await dialog.getByRole("button", { name: action, exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      const { data } = await client.from("daily_logs").select("calories,nutrition_status").eq("log_date", date).single();
+      expect(data).toEqual({ calories: expected, nutrition_status: "draft" });
+    }
 
     // この環境の保存日はすべて未来。保存済みでも栄養分析の実績には含めない。
     await page.goto("/macro");

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { FoodMaster } from "@/lib/supabase/types";
 import { calcRecipeNutrition, NUTRIENT_KEYS, positiveRecipeAmount, recipeCartKey } from "@/lib/recipes";
@@ -29,7 +28,7 @@ export interface TempFoodItem {
  * - kind: "recipe"  — 材料スナップショットを保持する料理。食数を掛けて1行単位で丸める。
  */
 export type CartItem =
-  | { kind: "regular"; food: FoodMaster; grams: number }
+  | { kind: "regular"; food: FoodMaster; grams: number; gramsInput?: string }
   | { kind: "recipe"; recipe: Recipe; servings: number; servingsInput?: string }
   | { kind: "temp"; food: TempFoodItem };
 
@@ -129,49 +128,22 @@ export function normalizeGrams(raw: string, fallback: number): number {
   return Math.max(0, parsed);
 }
 
+export function validGrams(item: Extract<CartItem, { kind: "regular" }>) {
+  const grams = Number(item.gramsInput ?? item.grams);
+  return Number.isFinite(grams) && grams > 0 && grams <= 9999;
+}
+
 export function Cart({ items, onChange }: CartProps) {
   const totals = calcCartTotals(items);
   const sortedItems = sortCartItemEntriesByCalories(items);
 
-  // 編集中の grams を string で一時保持する（food.name → string）。
-  // キーに index ではなく food.name（通常食品は cart 内で一意）を使うことで、
-  // 行削除後の index ずれによる対応崩れを防ぐ。
-  // 一時食品はこの map を使用しない（grams は TempFoodItem 内に固定値として保持）。
-  // onChange では文字列のまま保持し、blur 時に正規化して親へ反映する。
-  const [editingGrams, setEditingGrams] = useState<Record<string, string>>({});
-
-  function handleGramsChange(foodName: string, value: string) {
-    setEditingGrams((prev) => ({ ...prev, [foodName]: value }));
-  }
-
-  function handleGramsBlur(index: number, foodName: string) {
-    const raw = editingGrams[foodName];
-    if (raw === undefined) return; // 未編集ならスキップ
-
-    const item = items[index];
-    if (!item || item.kind !== "regular") return; // 一時食品は grams 編集なし
-
-    const grams = normalizeGrams(raw, item.grams);
-    const next = items.map((it, i) => (i === index ? { ...it, grams } : it));
-    onChange(next);
-
-    setEditingGrams((prev) => {
-      const updated = { ...prev };
-      delete updated[foodName];
-      return updated;
-    });
+  // 入力中の文字列も親で保持し、開閉後の確認表と数量欄を一致させる。
+  function changeGrams(index: number, raw: string) {
+    onChange(items.map((item, i) => i === index && item.kind === "regular"
+      ? { ...item, gramsInput: raw, grams: normalizeGrams(raw, item.grams) } : item));
   }
 
   function remove(index: number) {
-    const item = items[index];
-    if (!item) return;
-    if (item.kind === "regular") {
-      setEditingGrams((prev) => {
-        const updated = { ...prev };
-        delete updated[item.food.name];
-        return updated;
-      });
-    }
     onChange(items.filter((_, i) => i !== index));
   }
 
@@ -235,9 +207,10 @@ export function Cart({ items, onChange }: CartProps) {
                     inputMode="decimal"
                     min={0}
                     max={9999}
-                    value={item.food.name in editingGrams ? editingGrams[item.food.name] : item.grams}
-                    onChange={(e) => handleGramsChange(item.food.name, e.target.value)}
-                    onBlur={() => handleGramsBlur(index, item.food.name)}
+                    aria-label={`${item.food.name}の数量 (g)`}
+                    aria-invalid={!validGrams(item)}
+                    value={item.gramsInput ?? item.grams}
+                    onChange={(e) => changeGrams(index, e.target.value)}
                     className="w-20 rounded border border-gray-200 px-2 py-2.5 text-right text-sm outline-none focus:border-blue-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
                   />
                   <span className="text-xs text-gray-400">g</span>
