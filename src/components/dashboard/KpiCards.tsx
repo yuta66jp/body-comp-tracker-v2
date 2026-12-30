@@ -136,6 +136,7 @@ export function KpiCards({ logs, measuredOn, today, settings, currentWeight, cur
         trendPositive={isCut ? "down" : undefined}
       />
 
+      {settings.currentPhase && <>
       {/* 残り日数 + 残り週数 */}
       <KpiCard
         label="残り日数"
@@ -222,6 +223,7 @@ export function KpiCards({ logs, measuredOn, today, settings, currentWeight, cur
         )}
       </div>
       )}
+      </>}
     </div>
   );
 }

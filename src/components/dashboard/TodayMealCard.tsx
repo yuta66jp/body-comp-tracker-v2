@@ -10,6 +10,8 @@ export type TodayMeal = {
   log: Pick<DailyLog, "log_date" | "calories" | "protein" | "fat" | "carbs" | "nutrition_status"> | null;
   failed: boolean;
   canAppend: boolean;
+  welcome?: { returning: boolean; previous: { date: string; weight: number } | null };
+  suggestSeason?: boolean;
 };
 
 type Props = {
@@ -24,7 +26,34 @@ const macros = [
   ["carbs", "炭水化物", "bg-teal-500"],
 ] as const;
 
+function SeasonLink() {
+  return <Link className="block py-3 text-sm font-medium text-blue-700 dark:text-blue-300" href="/settings">シーズンと目標を設定</Link>;
+}
+
 export function TodayMealCard({ today, goals, onOpen }: Props) {
+  if (today.welcome && !today.failed) {
+    const { returning, previous } = today.welcome;
+    return (
+      <section aria-label="今日の記録" className="rounded-2xl border border-slate-200 bg-white px-4 py-8 text-center dark:border-slate-700 dark:bg-slate-900">
+        <Scale size={26} className="mx-auto mb-3 text-blue-600 dark:text-blue-300" />
+        <h2 className="font-bold text-slate-900 dark:text-white">
+          {returning ? "今日の記録を再開しましょう" : "最初の体重を記録しましょう"}
+        </h2>
+        {previous && <p className="mt-2 text-sm">前回の測定は{previous.date.replaceAll("-", "/")}、{previous.weight.toFixed(1)} kgでした。</p>}
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">体重と食事は同じ画面で入力できます。</p>
+        <button type="button" onClick={event => onOpen(event, false)}
+          className="mx-auto mt-5 flex min-h-12 w-full max-w-xs items-center justify-center gap-1 rounded-xl bg-blue-600 font-semibold text-white hover:bg-blue-700">
+          <Plus size={18} />今日の体重を記録
+        </button>
+        {!goals ? <p className="mt-3 text-sm text-rose-700 dark:text-rose-300">設定目標を取得できませんでした。</p> :
+          Object.values(goals).some(value => value == null) && (
+            <Link className="inline-block py-3 text-sm font-medium text-blue-700 dark:text-blue-300" href="/settings#settings-heading-macro">設定で目標マクロを入力</Link>
+          )}
+        {today.suggestSeason && <SeasonLink />}
+      </section>
+    );
+  }
+
   const log = today.log?.log_date === today.date ? today.log : null;
   const state = getNutritionState(log, today.date);
   const balance = mealBalance(goals, log);
@@ -101,6 +130,7 @@ export function TodayMealCard({ today, goals, onOpen }: Props) {
               Object.values(goals).some(value => value == null) && (
                 <Link href="/settings#settings-heading-macro" className="mt-3 inline-block py-1 text-sm font-medium text-blue-700 underline dark:text-blue-300">設定で目標マクロを入力</Link>
               )}
+            {today.suggestSeason && <SeasonLink />}
           </>
         )}
       </div>

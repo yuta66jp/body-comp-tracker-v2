@@ -42,7 +42,7 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     await page.goto("/");
-    await page.getByRole("button", { name: "体重・体調" }).click();
+    await page.getByRole("button", { name: /体重・体調|今日の体重を記録/ }).click();
     const dialog = page.getByRole("dialog", { name: "食事・体重ログ入力" });
     await expect(dialog.getByRole("button", { name: "食品を追加", exact: true })).toBeInViewport({ ratio: 1 });
     await expect(dialog.getByRole("button", { name: "保存", exact: true })).toBeInViewport({ ratio: 1 });
@@ -100,7 +100,7 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     const { data: unchanged } = await client.from("daily_logs").select("calories,protein,fat,carbs").eq("log_date", date).single();
     expect(unchanged).toEqual(log);
     await page.goto("/");
-    await page.getByRole("button", { name: "体重・体調" }).click();
+    await page.getByRole("button", { name: /体重・体調|今日の体重を記録/ }).click();
     await page.getByLabel("日付", { exact: true }).fill(date);
     await expect(page.getByText("記録済みマクロ:", { exact: true })).toBeVisible();
     await expect(page.getByLabel(`${copiedName}の食数`, { exact: true })).toHaveCount(0);
@@ -125,7 +125,7 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     expect(afterUndo).toEqual({ ...log, note: "食事合計を保持" });
 
     for (const action of ["追記して保存", "食事を置き換えて保存"]) {
-      await page.getByRole("button", { name: "体重・体調" }).click();
+      await page.getByRole("button", { name: /体重・体調|今日の体重を記録/ }).click();
       await dialog.getByLabel("日付", { exact: true }).fill(date);
       await dialog.getByRole("button", { name: "食品を追加", exact: true }).click();
       await dialog.getByPlaceholder("食品名で検索...").fill(foodName);

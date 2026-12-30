@@ -102,6 +102,18 @@ describe("今日の食事", () => {
     expect(screen.queryByText("1,780")).toBeNull();
   });
 
+  it.each([false, true])("初回と再開時は入力を優先する %s", returning => {
+    render(<DashboardQuickActions googleHealthStatus={makeStatus()} goals={{ ...goals, goalCalories: null }}
+      todayMeal={{ ...todayMeal, log: null, welcome: {
+        returning, previous: returning ? { date: "2026-11-14", weight: 71 } : null,
+      } }} />);
+    expect(screen.getByText(returning ? "今日の記録を再開しましょう" : "最初の体重を記録しましょう")).toBeVisible();
+    if (returning) expect(screen.getByText(/2026\/11\/14、71.0 kg/)).toBeVisible();
+    expect(screen.queryByText("未入力")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "今日の体重を記録" }));
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
   it("日付が変わったら前日のカードから別日の食事を操作しない", () => {
     render(<DashboardQuickActions todayMeal={todayMeal} goals={goals} googleHealthStatus={makeStatus()} />);
     jest.setSystemTime(new Date("2026-12-29T15:00:00Z"));
