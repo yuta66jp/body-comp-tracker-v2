@@ -16,7 +16,7 @@ import { makeTooltipFormatter } from "@/lib/utils/rechartsFormatter";
 import { toJstDateStr, addDaysStr, dateRangeStr } from "@/lib/utils/date";
 import type { MonthlyGoalEntry } from "@/lib/utils/monthlyGoalPlan";
 import { buildMonthlyGoalDateMap } from "@/lib/utils/monthlyGoalVisualization";
-import { buildForecastMap, calcEwLinearForecast, buildYAxisConfig } from "@/lib/utils/forecastUtils";
+import { buildForecastMap, calcEwLinearForecast, buildYAxisConfig, weightZoomAxis } from "@/lib/utils/forecastUtils";
 import type { RangeTab } from "@/lib/utils/forecastUtils";
 import { useIsDark } from "@/lib/hooks/useIsDark";
 import { buildTooltipStyle } from "@/lib/utils/rechartsFormatter";
@@ -59,6 +59,7 @@ export function ForecastChart({
   monthlyGoalEntries,
 }: ForecastChartProps) {
   const [rangeTab, setRangeTab] = useState<RangeTab>("default");
+  const [zoomed, setZoomed] = useState(false);
   const isDark = useIsDark();
   const chartColors = {
     axis:     isDark ? "#94a3b8" : "#64748b",
@@ -126,7 +127,7 @@ export function ForecastChart({
     date,
     actual: actualMap.get(date),
     sma7: sma7Map.get(date),
-    // forecast/ewTrend は 全体・90日ビューで表示（7d/31d は実測期間のみのため非表示）
+    // forecast/ewTrend は 全体・60日ビューで表示（7d/31d は実測期間のみのため非表示）
     forecast: rangeTab === "default" || rangeTab === "60d" ? forecastMap.get(date) : undefined,
     ewTrend: rangeTab === "default" || rangeTab === "60d" ? ewTrendMap.get(date) : undefined,
     monthlyGoalTarget: monthlyGoalDateMap.get(date),
@@ -156,6 +157,9 @@ export function ForecastChart({
     ...visibleMonthlyGoalTargets,
     ...(goalWeight && showFutureSeries ? [goalWeight] : []),
   ];
+
+  const zoom = weightZoomAxis([...rangeWeights, ...data.map(point => point.sma7)]);
+  const activeZoom = zoomed ? zoom : null;
 
   // タブごとのパディング（7日は±1.5kg、31日は±2.5kg、全体/60日は広め）
   const yPad = rangeTab === "7d" ? 1.5 : rangeTab === "31d" ? 2.5 : 1;
@@ -200,6 +204,18 @@ export function ForecastChart({
         </div>
       ) : null}
 
+      {predictions.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-1 text-xs">
+          <span className="tabular-nums text-slate-600 dark:text-slate-300">
+            {viewStartStr.replaceAll("-", "/")}〜{viewEndStr.replaceAll("-", "/")}
+          </span>
+          <button type="button" disabled={!zoom} onClick={() => setZoomed(value => !value)}
+            aria-pressed={!!activeZoom}
+            className="min-h-11 rounded-lg px-2 font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:text-slate-500 dark:text-blue-300 dark:hover:bg-slate-800">
+            {activeZoom ? "縦軸を拡大中 ・ 元に戻す" : "縦軸を拡大"}
+          </button>
+        </div>
+      )}
       {predictions.length > 0 && <ResponsiveContainer width="100%" height={350}>
         <ComposedChart data={data} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
@@ -211,10 +227,10 @@ export function ForecastChart({
             stroke={chartColors.axis}
           />
           <YAxis
-            domain={[yMin, yMax]}
+            domain={activeZoom ? [activeZoom.min, activeZoom.max] : [yMin, yMax]}
             tick={{ fontSize: 11, fill: chartColors.tickText }}
             tickFormatter={yTickFormatter}
-            ticks={yTicks}
+            ticks={activeZoom?.ticks ?? yTicks}
             width={52}
             stroke={chartColors.axis}
           />
@@ -233,7 +249,7 @@ export function ForecastChart({
             {...tooltipStyle}
           />
 
-          {/* 参照線（全体・90日ビュー） */}
+          {/* 参照線（全体・60日ビュー） */}
           {showFutureSeries && goalWeight && (
             <ReferenceLine
               y={goalWeight}
@@ -281,7 +297,7 @@ export function ForecastChart({
             dot={false}
             connectNulls
           />
-          {/* AI予測（全体・90日ビュー） */}
+          {/* AI予測（全体・60日ビュー） */}
           {showFutureSeries && (
             <Line
               type="monotone"

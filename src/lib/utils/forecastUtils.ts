@@ -129,6 +129,23 @@ export function buildYAxisConfig(
   return { ticks, formatter };
 }
 
+/** 表示中の有効値に合わせた目盛。小さな振れにも上下の余白を残す。 */
+export function weightZoomAxis(values: (number | null | undefined)[]) {
+  const weights = values.filter((v): v is number => v != null && Number.isFinite(v) && v > 0);
+  if (!weights.length) return null;
+  const low = Math.min(...weights);
+  const high = Math.max(...weights);
+  const padding = Math.max(0.2, (high - low) * 0.1);
+  // 1, 2, 5 の系列に切り上げ、kg単位で最大9目盛に収める。
+  const target = Math.max(0.1, (high - low + 2 * padding) / 6);
+  const base = 10 ** Math.floor(Math.log10(target));
+  const step = [1, 2, 5, 10].map(scale => base * scale).find(s => s >= target) ?? base * 10;
+  const start = Math.floor((low - padding) / step);
+  const end = Math.ceil((high + padding) / step);
+  const ticks = Array.from({ length: end - start + 1 }, (_, i) => Math.round((start + i) * step * 10) / 10);
+  return { min: ticks[0]!, max: ticks.at(-1)!, ticks };
+}
+
 export function buildForecastMap(
   predictions: Array<{ ds: string; yhat: number }>,
   latestLogDate: string
