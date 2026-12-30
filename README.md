@@ -184,6 +184,7 @@ ForecastChart（`src/components/charts/ForecastChart.tsx`）は 3 タブ（7日 
 | 項目 | 内容 |
 |---|---|
 | 保存安全性 | daily_logs の部分更新安全化（未操作フィールドを上書きしない） |
+| 食事の確定状態 | `daily_logs.nutrition_status` は入力中を `draft`、本人の確定を `confirmed` とする。NULL は正の kcal なら旧記録、食事なしなら未記録。日合計と状態は `save_daily_log_with_status` で一括保存する。未来日は入力中で保持し、当日以降も自動確定しない。 |
 | atomic 保存 | `saveDailyLog` が `save_daily_log_partial` RPC を呼ぶ atomic upsert に移行。fetch-then-upsert の競合を排除 |
 | log_date 検証 | `parseLocalDateStr` による厳密バリデーション。不正フォーマットを保存前に拒否 |
 | had_bowel_movement 三状態 | DB を `BOOLEAN DEFAULT NULL` に移行。null=未記録 / false=便通なし / true=便通あり の意味論を保存から分析まで貫通 |

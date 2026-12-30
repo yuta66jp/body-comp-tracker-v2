@@ -20,6 +20,7 @@ export function buildUpdatePayload(
   const nutrition = normalizeNutritionFields(input);
 
   // 既存フィールド
+  if (input.nutrition_status !== undefined) payload.nutrition_status = input.nutrition_status;
   if (input.weight !== undefined)        payload.weight        = input.weight;
   if (nutrition.calories !== undefined)  payload.calories      = nutrition.calories;
   if (nutrition.protein !== undefined)   payload.protein       = nutrition.protein;
