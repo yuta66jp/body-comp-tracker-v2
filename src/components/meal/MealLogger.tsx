@@ -221,6 +221,16 @@ export function MealLogger({ ref, legacyNutrition, sidebar = false, showHeader =
   const weight = weightTouched ? weightInput : String(hydratedLog?.weight ?? "");
   const weightValue = !weightTouched ? undefined : weight === null ? null : parseStrictNumber(weight) ?? NaN;
   const weightError = dailyLogNumberError({ weight: weightValue });
+  const newDate = logReady && !hydratedLog;
+  const needsWeight = newDate && (weightValue == null || !!weightError);
+  function focusWeight() {
+    if (weight === null) {
+      markEdited();
+      setWeight("");
+      setWeightTouched(false);
+    }
+    requestAnimationFrame(() => document.getElementById("meal-log-weight")?.focus());
+  }
   const note = noteTouched ? noteInput : hydratedLog?.note ?? "";
   const hadBowelMovement = hadBowelMovementTouched ? bowelInput : hydratedLog?.had_bowel_movement ?? null;
   const trainingType = trainingTypeTouched ? trainingInput : hydratedLog?.training_type ?? null;
@@ -366,7 +376,7 @@ export function MealLogger({ ref, legacyNutrition, sidebar = false, showHeader =
   const hasInvalidRecipeAmount = cartItems.some((item) => item.kind === "recipe" && !isValidRecipeCartItem(item));
 
   const totals = calcCartTotals(cartItems);
-  const recordedNutrition = hydratedLog ? nutritionSummary(hydratedLog) : "";
+  const recordedNutrition = hydratedLog && isRecordedCalories(hydratedLog.calories) ? nutritionSummary(hydratedLog) : "";
   const replacingNutrition = cartItems.length > 0;
   const changingNutrition = !!recordedNutrition && (replacingNutrition || clearingNutrition);
   const invalidTotal = replacingNutrition && !isRecordedCalories(totals.calories);
@@ -378,7 +388,7 @@ export function MealLogger({ ref, legacyNutrition, sidebar = false, showHeader =
   }
 
   async function handleSave() {
-    if (!logReady || saving || weightError || invalidCart || !hasContent) return;
+    if (!logReady || saving || needsWeight || weightError || invalidCart || !hasContent) return;
 
     const version = editVersion.current;
     setSaving(true);
@@ -517,7 +527,8 @@ export function MealLogger({ ref, legacyNutrition, sidebar = false, showHeader =
               <input type="number" disabled placeholder="削除予定" className={inputClearedCls} />
             ) : (
               <input id="meal-log-weight" type="number" inputMode="decimal" step="0.1" min="0" max="300" placeholder="70.5"
-                aria-invalid={!!weightError} aria-describedby={weightError ? "meal-log-weight-error" : undefined} value={weight}
+                required={newDate} aria-invalid={!!weightError}
+                aria-describedby={weightError ? "meal-log-weight-error" : newDate ? "meal-weight-required" : undefined} value={weight}
                 onChange={(e) => { markEdited(); setWeight(e.target.value); setWeightTouched(true); }}
                 className={`${inputCls} ${weight !== "" ? "pr-8" : ""}`} />
             )}
@@ -531,6 +542,11 @@ export function MealLogger({ ref, legacyNutrition, sidebar = false, showHeader =
               </button>
             )}
           </div>
+          {newDate && (
+            <p id="meal-weight-required" className="mt-1 text-xs text-blue-700 dark:text-blue-300">
+              新しい日付の登録には体重が必要です。
+            </p>
+          )}
           {weightError && (
             <p id="meal-log-weight-error" role="alert" className="mt-1 text-xs text-rose-500">
               {weightError}。
@@ -786,11 +802,17 @@ export function MealLogger({ ref, legacyNutrition, sidebar = false, showHeader =
         )
       )}
 
+      {needsWeight && hasContent && (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 rounded-xl bg-amber-50 px-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <span>新規登録のため、体重を{weightError ? "修正" : "入力"}してください。</span>
+          <button type="button" className="min-h-11 font-medium underline" onClick={focusWeight}>体重欄へ移動</button>
+        </div>
+      )}
       {/* 保存ボタン */}
       <div className="flex items-center justify-end">
         <button
           onClick={handleSave}
-          disabled={saving || !!weightError || !hasContent || !logReady || invalidCart}
+          disabled={saving || needsWeight || !!weightError || !hasContent || !logReady || invalidCart}
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md disabled:opacity-40"
         >
           {saving
