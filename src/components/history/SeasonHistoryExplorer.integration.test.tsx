@@ -24,9 +24,6 @@ jest.mock("./SeasonComparisonAccordion", () => ({
 jest.mock("./SeasonLowChart", () => ({
   SeasonLowChart: ({ phase }: { phase: string }) => <div data-testid="low-chart">{phase}</div>,
 }));
-jest.mock("./TodayWindowComparison", () => ({
-  TodayWindowComparison: () => <div data-testid="today-comparison" />,
-}));
 
 import { SeasonHistoryExplorer } from "./SeasonHistoryExplorer";
 
