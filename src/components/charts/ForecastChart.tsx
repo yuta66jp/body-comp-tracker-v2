@@ -8,7 +8,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   ReferenceLine,
 } from "recharts";
@@ -174,7 +173,7 @@ export function ForecastChart({
   return (
     <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
       {/* ヘッダー + タブ */}
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">体重推移・予測</h2>
         <div role="group" aria-label="表示期間" className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-600 dark:bg-slate-800">
           {RANGE_TABS.map(({ key, label }) => (
@@ -182,7 +181,7 @@ export function ForecastChart({
               key={key}
               onClick={() => setRangeTab(key)}
               aria-pressed={rangeTab === key}
-              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+              className={`min-h-11 rounded-md px-3 py-1 text-xs sm:min-h-9 font-medium transition-colors ${
                 rangeTab === key
                   ? "bg-white text-slate-800 shadow-sm dark:bg-slate-700 dark:text-slate-100"
                   : "text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
@@ -201,7 +200,7 @@ export function ForecastChart({
         </div>
       ) : null}
 
-      {predictions.length > 0 && <ResponsiveContainer width="100%" height={380}>
+      {predictions.length > 0 && <ResponsiveContainer width="100%" height={350}>
         <ComposedChart data={data} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
           <XAxis
@@ -232,18 +231,6 @@ export function ForecastChart({
             )}
             labelFormatter={(label: unknown) => String(label)}
             {...tooltipStyle}
-          />
-          <Legend
-            formatter={(value: string) => {
-              const labels: Record<string, string> = {
-                actual:             "実測",
-                sma7:               "7日平均",
-                forecast:           "AI予測 (NeuralProphet)",
-                ewTrend:            "直近トレンド予測",
-                monthlyGoalTarget:  "月次目標",
-              };
-              return labels[value] ?? value;
-            }}
           />
 
           {/* 参照線（全体・90日ビュー） */}
@@ -336,6 +323,29 @@ export function ForecastChart({
           )}
         </ComposedChart>
       </ResponsiveContainer>}
+      {predictions.length > 0 && (
+        <ul aria-label="グラフの凡例" className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-slate-700 dark:text-slate-200">
+          <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-sky-400" />実測</li>
+          <li className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-sky-400" />7日平均</li>
+          {showFutureSeries && (
+            <li className="flex items-center gap-1.5"><span className="w-4 border-t-[3px] border-orange-500" />AI予測
+              <span className="hidden sm:inline">（NeuralProphet）</span>
+            </li>
+          )}
+          {showFutureSeries && ewForecastPoints.length > 0 && (
+            <li className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-emerald-500" />直近トレンド予測</li>
+          )}
+          {monthlyGoalDateMap.size > 0 && (
+            <li className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-violet-500" />月次目標</li>
+          )}
+        </ul>
+      )}
+      {predictions.length > 0 && showFutureSeries && (
+        <details className="mt-2 text-xs text-slate-600 sm:hidden dark:text-slate-300">
+          <summary className="py-3">AI予測について</summary>
+          体重の予測には NeuralProphet を使用しています。
+        </details>
+      )}
     </div>
   );
 }
