@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from "react";
 import { SeasonComparisonPicker } from "./SeasonComparisonPicker";
 import { type SeasonSelection, updateSeasonSelection } from "@/lib/utils/seasonSelection";
-import { SeasonLegend } from "./SeasonLegend";
 import { DaysOutChart } from "@/components/history/DaysOutChart";
 import { SeasonComparisonAccordion } from "@/components/history/SeasonComparisonAccordion";
 import { SeasonComparisonTable } from "@/components/history/SeasonComparisonTable";
@@ -317,15 +316,8 @@ export function SeasonHistoryExplorer({
                       todayPosition={comparison.timeline.todayPosition}
                       onPosition={(position) => setCursor({ phase: selected.season.phase, position })}
                     />
-                    <div role="group" aria-label="グラフの凡例" className="grid grid-cols-2 gap-x-3 sm:grid-cols-3">
-                      {comparison.legend.map((series) => {
-                        const checked = selection.visibleIds.includes(series.id);
-                        const base = selected.season.id === series.id;
-                        return <SeasonLegend key={series.id} series={series} base={base} checked={checked}
-                          locked={base || (checked && selection.visibleIds.length <= 2)} onToggle={toggleSeries} />;
-                      })}
-                    </div>
-                    <TodayWindowComparison entries={point.windows} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} label={point.label} />
+                    <TodayWindowComparison entries={point.windows} series={comparison.series}
+                      legend={comparison.legend} label={point.label} hasCommonData={comparison.timeline.hasCommonData} onToggle={toggleSeries} />
                   </section>
                 )}
                 <div className="md:hidden"><SeasonComparisonAccordion milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} deadlineLabel={deadlineLabel} /></div>

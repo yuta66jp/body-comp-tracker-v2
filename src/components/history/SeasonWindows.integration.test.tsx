@@ -11,16 +11,19 @@ const entries: SeasonWindow[] = [1, 2].map((seasonId) => ({
   seasonId, status: "ok", targetDate: "2026-05-01", dateFrom: "2026-04-25", dateTo: "2026-05-01",
   count: seasonId === 1 ? 6 : 7, avgWeight: 70.3, lastMeasuredDate: "2026-05-01",
 }));
+const series = [{ id: 2, name: "今季", index: 0 }, { id: 1, name: "過去", index: 1 }];
+const table = { series, legend: series, onToggle: jest.fn() };
 const props = { currentSeason: "今季", seasons: ["過去", "今季"], isCut: true,
   deadlineLabel: "大会日", seasonMeta: [], milestoneRows: [{ label: "30日前", windows: entries }] };
 
 it("同じ時点の体重と差が要約と両方の表で揃う", () => {
   render(<>
-    <TodayWindowComparison {...props} entries={entries} label="今日" />
+    <TodayWindowComparison {...table} entries={[...entries].reverse()} label="今日" />
     <SeasonComparisonTable {...props} />
     <SeasonComparisonAccordion {...props} />
   </>);
-  expect(screen.getAllByText("70.3 kg")).toHaveLength(6);
+  expect(screen.getAllByText("70.3 kg")).toHaveLength(4);
+  expect(screen.getAllByText("70.3")).toHaveLength(2);
   expect(screen.getAllByText("0.0 kg")).toHaveLength(3);
   expect(screen.getByText(/測定 6日/)).toBeInTheDocument();
   expect(screen.getByText(/測定 7日/)).toBeInTheDocument();
@@ -28,8 +31,8 @@ it("同じ時点の体重と差が要約と両方の表で揃う", () => {
 });
 
 it("比較先が未到来なら平均と差を作らない", () => {
-  render(<TodayWindowComparison {...props} label="今日"
-    entries={[{ ...entries[0]!, count: 0, avgWeight: null, status: "future" }, entries[1]!]} />);
-  expect(within(screen.getByText("過去", { selector: "span" }).parentElement!).getByText("未到来")).toBeInTheDocument();
+  render(<TodayWindowComparison {...table} label="今日"
+    entries={[entries[1]!, { ...entries[0]!, count: 0, avgWeight: null, status: "future" }]} />);
+  expect(within(screen.getByRole("button", { name: /過去/ }).closest("tr")!).getByText("未到来")).toBeInTheDocument();
   expect(screen.getByText("—")).toBeInTheDocument();
 });
