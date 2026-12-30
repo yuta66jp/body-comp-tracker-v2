@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useImperativeHandle, type Ref } from "react";
 import { Loader2, PenLine, X, Undo2, ChevronDown, Plus } from "lucide-react";
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -123,7 +123,12 @@ export function buildNoteSaveValue(
   return note;
 }
 
+export interface MealLoggerHandle {
+  hasUnsavedChanges: boolean;
+}
+
 interface MealLoggerProps {
+  ref?: Ref<MealLoggerHandle>;
   sidebar?: boolean; // サイドバーモード: 常時展開・縦レイアウト
   /** サイドバーモード時のみ有効。false にすると内部ヘッダー行を非表示にする */
   showHeader?: boolean;
@@ -136,7 +141,7 @@ interface MealLoggerProps {
   onSaveSuccess?: () => void;
 }
 
-export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }: MealLoggerProps) {
+export function MealLogger({ ref, sidebar = false, showHeader = true, onSaveSuccess }: MealLoggerProps) {
   const { data: logs, error: logsError, isValidating: checkingLogs, mutate: mutateLogs, invalidateDate } = useDailyLogs();
 
   // ── 既存フィールド ──
@@ -232,6 +237,9 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
     (trainingTypeTouched && trainingType !== (hydratedLog?.training_type ?? null)) ||
     (workModeTouched && workMode !== (hydratedLog?.work_mode ?? null)) ||
     DAY_TAGS.some(tag => touchedTags.has(tag) && tags[tag] !== (hydratedLog?.[tag] ?? false));
+
+  // シートから手動で閉じる瞬間にも、日付変更と同じ判定を参照する。
+  useImperativeHandle(ref, () => ({ hasUnsavedChanges }), [hasUnsavedChanges]);
 
   function resetEdits() {
     setPendingDate(null);

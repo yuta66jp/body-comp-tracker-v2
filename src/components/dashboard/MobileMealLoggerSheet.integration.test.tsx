@@ -81,6 +81,17 @@ describe("MobileMealLoggerSheet", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("未編集で×を押すと確認なしで閉じ、元のスクロール設定へ戻す", () => {
+    document.body.style.overflow = "auto";
+    render(<MobileMealLoggerSheet />);
+    const trigger = screen.getByRole("button", { name: "食事・体重を記録する" });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByLabelText("食事ログを閉じる"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.body.style.overflow).toBe("auto");
+    expect(trigger).toHaveFocus();
+  });
+
   it("保存成功で閉じると起動ボタンへフォーカスを戻す", () => {
     render(<MobileMealLoggerSheet />);
 
