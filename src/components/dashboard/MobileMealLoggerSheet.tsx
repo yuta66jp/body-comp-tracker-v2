@@ -39,6 +39,7 @@ export function MobileMealLoggerSheet() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === "Escape") {
         closeSheet();
         return;

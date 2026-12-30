@@ -1,14 +1,21 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 
 interface ConfirmDialogProps {
   message: string;
+  label?: string;
+  cancelLabel?: string;
+  confirmLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export function ConfirmDialog({ message, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  message, onConfirm, onCancel,
+  label = "削除の確認", cancelLabel = "キャンセル", confirmLabel = "削除",
+}: ConfirmDialogProps) {
+  const messageId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
@@ -26,6 +33,7 @@ export function ConfirmDialog({ message, onConfirm, onCancel }: ConfirmDialogPro
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
+        e.preventDefault();
         onCancel();
         return;
       }
@@ -42,8 +50,9 @@ export function ConfirmDialog({ message, onConfirm, onCancel }: ConfirmDialogPro
         e.preventDefault();
       }
     }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    // 親の入力シートより先に Esc / Tab を処理する。
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => document.removeEventListener("keydown", handleKeyDown, true);
   }, [onCancel]);
 
   return (
@@ -54,25 +63,28 @@ export function ConfirmDialog({ message, onConfirm, onCancel }: ConfirmDialogPro
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="削除の確認"
+        aria-label={label}
+        aria-describedby={messageId}
         className="mx-4 w-full max-w-sm rounded-2xl bg-white dark:bg-slate-800 p-5 shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
-        <p className="text-sm text-slate-700 dark:text-slate-200">{message}</p>
-        <div className="mt-4 flex justify-end gap-2">
+        <p id={messageId} className="text-sm text-slate-700 dark:text-slate-200">{message}</p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button
+            type="button"
             ref={cancelRef}
             onClick={onCancel}
             className="rounded-lg border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300 px-4 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-600"
           >
-            キャンセル
+            {cancelLabel}
           </button>
           <button
+            type="button"
             ref={confirmRef}
             onClick={onConfirm}
             className="rounded-lg bg-rose-500 px-4 py-1.5 text-sm font-semibold text-white hover:bg-rose-600"
           >
-            削除
+            {confirmLabel}
           </button>
         </div>
       </div>

@@ -52,6 +52,8 @@ it("不正食数は保存を防ぎ、開閉や並び替えでも入力を保持�
   fireEvent.change(screen.getByLabelText(`${TEST_RECIPE.name}の食数`), { target: { value: "" } });
   expect(screen.getByRole("button", { name: "食事を置き換えて保存" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "食品を追加" }));
+  fireEvent.click(screen.getByRole("button", { name: "日付をクリア" }));
+  fireEvent.click(screen.getByRole("button", { name: "編集を続ける" }));
   expect(screen.getByLabelText(`${TEST_RECIPE.name}の食数`)).toHaveValue(null);
   expect(screen.getByRole("button", { name: "食事を置き換えて保存" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText(`${TEST_RECIPE.name}の食数`), { target: { value: "0.5" } });
