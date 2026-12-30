@@ -86,11 +86,28 @@ describe("今日の食事", () => {
   it("一部の目標や実績が不明なとき他の残量を維持し、旧DBでは追記を案内しない", () => {
     render(<DashboardQuickActions todayMeal={{ ...todayMeal, canAppend: false, log: { ...log, fat: null, nutrition_status: null } }}
       goals={{ ...goals, proteinTarget: null }} googleHealthStatus={makeStatus()} />);
+    fireEvent.click(screen.getByText("PFC内訳"));
     expect(screen.getByText("22 g / 未設定")).toBeVisible();
     expect(screen.getByText("不明 / 60 g")).toBeVisible();
     expect(screen.getByText("残り 198 g")).toBeVisible();
     expect(screen.getByRole("link", { name: "設定で目標マクロを入力" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "食事を追記" })).toBeNull();
+  });
+
+  it("設定目標と摂取量を開閉し、超過・達成・置換後の残りを区別する", () => {
+    const card = (calories: number) => <DashboardQuickActions todayMeal={{ ...todayMeal, log: { ...log, calories } }}
+      goals={goals} googleHealthStatus={makeStatus()} />;
+    const view = render(card(2300));
+    expect(screen.getByText("超過")).toBeVisible();
+    expect(screen.getByText("22 g / 152 g")).not.toBeVisible();
+    fireEvent.click(screen.getByText("PFC内訳"));
+    expect(screen.getByText("22 g / 152 g")).toBeVisible();
+    expect(screen.getByText("8 g / 60 g")).toBeVisible();
+    expect(screen.getByText("65 g / 263 g")).toBeVisible();
+    view.rerender(card(2200));
+    expect(screen.getByText("達成")).toBeVisible();
+    view.rerender(card(350));
+    expect(screen.getByText("1,850")).toBeVisible();
   });
 
   it("ログや設定の取得失敗を未設定と取り違えない", () => {
