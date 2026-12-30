@@ -63,7 +63,7 @@ function setupLimitChain(result: ChainResult) {
 describe("fetchDashboardDailyLogs", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("所属IDと未所属のnullを含む17列を取得し、日付昇順で返す", async () => {
+  it("所属IDと未所属のnullを含む18列を取得し、日付昇順で返す", async () => {
     const rows = [
       { log_date: "2026-06-01", weight: 70, season_id: 6 },
       { log_date: "2026-08-24", weight: 70, season_id: null },
@@ -75,7 +75,7 @@ describe("fetchDashboardDailyLogs", () => {
       "log_date, weight, calories, protein, fat, carbs, " +
       "is_cheat_day, is_refeed_day, is_eating_out, is_travel_day, " +
       "is_tanning_day, is_posing_day, " +
-      "had_bowel_movement, training_type, work_mode, updated_at, season_id", { count: "exact" }
+      "had_bowel_movement, training_type, work_mode, updated_at, season_id, nutrition_status", { count: "exact" }
     );
     expect(mockOrder).toHaveBeenCalledWith("log_date", { ascending: true });
   });
@@ -124,7 +124,7 @@ describe("fetchMacroDailyLogs", () => {
     ];
     setupLimitChain({ data: rows, error: null });
     const result = await fetchMacroDailyLogs(60, "2026-03-02");
-    expect(mockSelect).toHaveBeenCalledWith("log_date, weight, calories, protein, fat, carbs, season_id");
+    expect(mockSelect).toHaveBeenCalledWith("log_date, weight, calories, protein, fat, carbs, season_id, nutrition_status");
     expect(mockLte).toHaveBeenCalledWith("log_date", "2026-03-02");
     expect(mockOrder).toHaveBeenCalledWith("log_date", { ascending: false });
     expect(mockLimit).toHaveBeenCalledWith(60);
@@ -400,5 +400,27 @@ describe("fetchPredictions", () => {
     setupPredictions({ data: null, error: { message: "DB error" } });
     const result = await fetchPredictions();
     expect(result).toEqual([]);
+  });
+});
+describe("食事状態の投影", () => {
+  beforeEach(() => jest.clearAllMocks());
+  it.each(["draft", "confirmed", null] as const)("同じ日の状態 %s を各画面へ渡す", async (nutrition_status) => {
+    const data = [{ log_date: "2026-12-30", calories: 420, nutrition_status }];
+    setupChain({ data, error: null });
+    expect(await fetchDashboardDailyLogs()).toEqual({ kind: "ok", data });
+    expect(await fetchDailyLogsForSettings()).toEqual({ kind: "ok", data });
+    setupLimitChain({ data, error: null });
+    expect(await fetchMacroDailyLogs(60, "2026-12-30")).toEqual({ kind: "ok", data });
+    for (const [projection] of mockSelect.mock.calls) expect(projection).toContain("nutrition_status");
+  });
+
+  it("旧DBの列未定義だけ旧投影を使う", async () => {
+    setupLimitChain({ data: [], error: null });
+    mockLimit.mockResolvedValueOnce({ data: null, error: { code: "42703", message: "daily_logs.nutrition_status does not exist" } });
+    expect(await fetchMacroDailyLogs()).toEqual({ kind: "ok", data: [] });
+    expect(mockSelect.mock.calls[1][0]).not.toContain("nutrition_status");
+    mockLimit.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "nutrition_status" } });
+    expect((await fetchMacroDailyLogs()).kind).toBe("error");
+    expect(mockSelect).toHaveBeenCalledTimes(3);
   });
 });

@@ -1,4 +1,6 @@
 import {
+  getNutritionState,
+  nutritionUsage,
   isAllZeroNutrition,
   isRecordedCalories,
   normalizeNutritionFields,
@@ -58,5 +60,27 @@ describe("nutrition normalization", () => {
       fat: null,
       carbs: null,
     });
+  });
+});
+describe("食事の記録状態", () => {
+  const day = "2027-01-01";
+  const draft = { log_date: day, calories: 420, nutrition_status: "draft" } as const;
+
+  it("年越し前は予定、当日からは入力中のまま日合計に使う", () => {
+    expect(getNutritionState(draft, "2026-12-31")).toBe("planned");
+    expect(getNutritionState(draft, day)).toBe("draft");
+    expect(getNutritionState(draft, "2027-01-02")).toBe("draft");
+    expect(nutritionUsage("planned")).toEqual({ daily: false, weekly: false, confirmed: false });
+    expect(nutritionUsage("draft")).toEqual({ daily: true, weekly: false, confirmed: false });
+  });
+
+  it("体重のみ、旧記録、確定を区別し、確定数には旧記録を含めない", () => {
+    expect(getNutritionState(null, day)).toBe("missing");
+    expect(getNutritionState({ ...draft, calories: 0 }, day)).toBe("missing");
+    expect(getNutritionState({ ...draft, calories: null }, day)).toBe("missing");
+    expect(getNutritionState({ ...draft, nutrition_status: null }, day)).toBe("legacy");
+    expect(getNutritionState({ ...draft, nutrition_status: "confirmed" }, day)).toBe("confirmed");
+    expect(nutritionUsage("legacy")).toEqual({ daily: true, weekly: true, confirmed: false });
+    expect(nutritionUsage("confirmed")).toEqual({ daily: true, weekly: true, confirmed: true });
   });
 });

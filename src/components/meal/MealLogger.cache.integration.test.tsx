@@ -1,9 +1,10 @@
 /** @jest-environment jsdom */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { saveDailyLog } from "@/app/actions/saveDailyLog";
 import { fetchClientData } from "@/lib/clientData/fetchJson";
 import { toJstDateStr } from "@/lib/utils/date";
+import { useDailyLogs, useDailyLogByDate } from "@/lib/hooks/useDailyLogs";
 import { MealLogger } from "./MealLogger";
 
 jest.mock("@/app/actions/saveDailyLog", () => ({ saveDailyLog: jest.fn() }));
@@ -115,4 +116,21 @@ it("保存の応答前に別日へ移動しても保存した日だけを再取�
   discard();
   await flush();
   expect(weight()).toHaveValue(69);
+});
+it("カロリーを変えずに状態だけを保存しても一覧と日付別の両キャッシュを更新する", async () => {
+  let status = "draft";
+  (fetchClientData as jest.Mock).mockImplementation(async (url: string) => {
+    const row = { log_date: past, calories: 420, nutrition_status: status };
+    return url.includes("&date=") ? row : [row];
+  });
+  const cache = new Map();
+  const { result } = renderHook(() => ({ list: useDailyLogs(), day: useDailyLogByDate(past, true) }), {
+    wrapper: ({ children }) => <SWRConfig value={{ provider: () => cache }}>{children}</SWRConfig>,
+  });
+  await flush();
+  expect(result.current.day.data?.nutrition_status).toBe("draft");
+  status = "confirmed";
+  await act(async () => { await Promise.all([result.current.list.mutate(), result.current.list.invalidateDate(past)]); });
+  expect(result.current.day.data?.nutrition_status).toBe("confirmed");
+  expect(result.current.list.data?.[0]?.nutrition_status).toBe("confirmed");
 });

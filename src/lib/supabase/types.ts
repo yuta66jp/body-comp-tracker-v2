@@ -892,7 +892,7 @@ export type DashboardDailyLog = Omit<DailyLog, "note" | "leg_flag">;
  * 除外列: is_* フラグ / had_bowel_movement / training_type / work_mode /
  *         note / leg_flag / updated_at — Macro 計算で不要なため除外。
  */
-export type MacroDailyLog = Pick<DailyLog, "log_date" | "weight" | "calories" | "protein" | "fat" | "carbs" | "season_id">;
+export type MacroDailyLog = Pick<DailyLog, "log_date" | "weight" | "calories" | "protein" | "fat" | "carbs" | "season_id" | "nutrition_status">;
 
 /**
  * TDEE ページ専用の daily_logs projection 型。

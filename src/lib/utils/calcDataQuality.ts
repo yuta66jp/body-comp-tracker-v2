@@ -37,6 +37,7 @@ export type DataQualityLog = Pick<
   | "log_date"
   | "weight"
   | "calories"
+  | "nutrition_status"
   | "had_bowel_movement"
   | "work_mode"
   | "training_type"
