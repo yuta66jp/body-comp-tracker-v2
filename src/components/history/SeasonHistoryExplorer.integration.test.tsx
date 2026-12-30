@@ -7,8 +7,8 @@ import type { Season } from "@/lib/domain/season";
 import type { SeasonHistoryRecord } from "@/lib/utils/seasonHistory";
 
 jest.mock("./DaysOutChart", () => ({
-  DaysOutChart: ({ seasons, deadlineLabel }: { seasons: string[]; deadlineLabel: string }) => (
-    <div data-testid="days-chart">{deadlineLabel}:{seasons.join(",")}</div>
+  DaysOutChart: ({ series, phase }: { series: { name: string }[]; phase: string }) => (
+    <div data-testid="days-chart">{phase}:{series.map((s) => s.name).join(",")}</div>
   ),
 }));
 jest.mock("./SeasonComparisonTable", () => ({
@@ -104,12 +104,12 @@ describe("SeasonHistoryExplorer", () => {
     expect(screen.getByRole("heading", { name: "Bulk シーズン比較" })).toBeInTheDocument();
     expect(screen.getByText("2024_Bulk の詳細")).toBeInTheDocument();
     const table = screen.getByTestId("comparison-table");
-    expect(table).toHaveTextContent("2023_Bulk,2024_Bulk");
+    expect(table).toHaveTextContent("2024_Bulk,2023_Bulk");
     expect(table).not.toHaveTextContent("Cut");
     expect(screen.getAllByText("最新 2024-01-01 / 70.0 kg")).toHaveLength(2);
     expect(screen.getByText("目標まであと 5.0 kg")).toBeInTheDocument();
     expect(screen.queryByText("未達成")).not.toBeInTheDocument();
-    expect(screen.getByTestId("days-chart")).toHaveTextContent("目標日");
+    expect(screen.getByTestId("days-chart")).toHaveTextContent("Bulk");
     expect(screen.queryByRole("button", { name: /過去のシーズンを表示/ })).not.toBeInTheDocument();
   });
 
@@ -122,7 +122,7 @@ describe("SeasonHistoryExplorer", () => {
     expect(screen.getByText("2022_Cut の詳細")).toBeInTheDocument();
     expect(screen.getByText("2022-06")).toBeInTheDocument();
     const table = screen.getByTestId("comparison-table");
-    expect(table).toHaveTextContent("2021_Cut,2022_Cut");
+    expect(table).toHaveTextContent("2022_Cut,2021_Cut");
     expect(table).not.toHaveTextContent("Bulk");
     expect(screen.getByRole("button", { name: "シーズン情報を編集" })).toBeInTheDocument();
   });
@@ -131,13 +131,13 @@ describe("SeasonHistoryExplorer", () => {
     render(<SeasonHistoryExplorer records={manyRecords} legacyRecords={[]} unassignedLogCount={0} today="2027-03-01" dailyLogs={[]} />);
     const chart = screen.getByTestId("days-chart");
     const table = screen.getByTestId("comparison-table");
-    expect(table).toHaveTextContent(/^2026_Cut,2027_Cut$/);
+    expect(table).toHaveTextContent(/^2027_Cut,2026_Cut$/);
     fireEvent.click(screen.getByRole("button", { name: "全7件" }));
     expect(table).toHaveTextContent("2021_Cut");
     expect(chart).toHaveTextContent(table.textContent!);
     fireEvent.click(screen.getByRole("button", { name: "複数選択" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "2025_Cut" }));
-    expect(table).toHaveTextContent(/^2024_Cut,2026_Cut,2027_Cut$/);
+    expect(table).toHaveTextContent(/^2027_Cut,2026_Cut,2024_Cut$/);
     expect(chart).toHaveTextContent(table.textContent!);
   });
 
