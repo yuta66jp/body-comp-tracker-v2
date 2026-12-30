@@ -274,7 +274,7 @@ export function GoogleHealthSyncButton({ initialStatus }: GoogleHealthSyncButton
           <span className="flex-1 text-left text-xs font-semibold sm:text-sm">
             {getSettingsLinkLabel(status.status)}
           </span>
-          <ChevronRight size={14} className="flex-shrink-0 text-slate-300 dark:text-slate-600" />
+          <ChevronRight size={14} className="hidden shrink-0 text-slate-500 sm:block dark:text-slate-300" />
         </a>
       )}
 

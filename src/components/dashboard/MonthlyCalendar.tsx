@@ -7,14 +7,14 @@
  * カスタム描画する。
  *
  * レイアウト仕様:
- *   セル高さ: h-24（モバイル）/ sm:h-32（PC）固定。
+ *   セル高さ: 表示内容に応じて伸縮。
  *
  *   情報の縦方向優先順位:
  *     1. 日付（補助・小・左上）
  *     2. 体重 + 前日差分（近接表示: 71.2kg (+0.3)）
  *     3. カロリー + 差分（近接表示: 1984k (+65)）
  *     3b. 就寝 / 起床時刻（sm 以上）
- *     3c. 睡眠（sm 以上・text-[11px]）
+ *     3c. 睡眠（sm 以上）
  *     4. 特殊日タグ（優先順位順で最大 2 件 + "+n"。sm 以上）
  *     4m. トレーニング部位（モバイルのみ）
  *     5. コンディションタグ（sm 以上）
@@ -28,7 +28,7 @@
  *   - 土曜: 日付テキスト text-sky-600 / セル bg-sky-50
  *   - 日曜・祝日: 日付テキスト text-rose-600 / セル bg-rose-50
  *   - 祝日判定: japanese-holidays パッケージを使用
- *   - 祝日名: 日付行の右端に text-[9px] で補助表示（省略あり）
+ *   - 祝日名: 日付行の右端に 補助表示（省略あり）
  *
  * 開始曜日: 日曜始まり（weekStartsOn={0}）
  *
@@ -67,7 +67,7 @@ const CalendarContext = createContext<CalendarCtx>({
 });
 
 // ── セル高さ定数 ─────────────────────────────────────────────────────────────
-const CELL_H = "h-24 sm:h-32";
+const CELL_H = "min-h-20 sm:min-h-32";
 
 // ── 特殊日タグ表示優先順位 ────────────────────────────────────────────────────
 const DAY_TAG_DISPLAY_PRIORITY = [
@@ -122,9 +122,9 @@ const CELL_BG: Record<WeekdayType, string> = {
 };
 
 const DATE_NUM_COLOR: Record<WeekdayType, string> = {
-  weekday:          "text-slate-500",
-  saturday:         "text-sky-600 font-semibold",
-  "sunday-holiday": "text-rose-600 font-semibold",
+  weekday:          "text-slate-700 dark:text-slate-200",
+  saturday:         "text-sky-700 font-semibold dark:text-sky-300",
+  "sunday-holiday": "text-rose-700 font-semibold dark:text-rose-300",
 };
 
 // ── カスタム Day コンポーネント ─────────────────────────────────────────────
@@ -161,7 +161,7 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
     ? "text-blue-600 font-bold"
     : DATE_NUM_COLOR[weekdayType];
 
-  const innerCls = `${CELL_H} overflow-hidden flex flex-col p-1 sm:p-1.5`;
+  const innerCls = `${CELL_H} flex flex-col gap-1 px-px py-1 tracking-tight min-[420px]:px-0.5 min-[420px]:tracking-normal sm:p-1.5 [overflow-wrap:anywhere]`;
 
   const mobileTrainingLabel = data
     ? getMobileTrainingLabel(data.log.training_type)
@@ -182,15 +182,15 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
         aria-pressed={isSelected}
         onClick={() => onSelectDay(dateKey)}
       >
-        {isSelected && <span aria-hidden className="absolute right-0 top-0 rounded-bl bg-blue-700 px-1 text-xs text-white">✓</span>}
+        {isSelected && <span aria-hidden className="absolute right-0 top-0 rounded-bl bg-blue-700 px-0.5 text-xs text-white sm:px-1">✓</span>}
       </button>
       <div className={innerCls}>
 
         {/* ① 日付（左）+ 祝日名（右・補助） */}
         <div className="flex items-baseline justify-between gap-0.5 leading-none">
-          <span className={`text-[10px] leading-none ${dateNumCls}`}>{dayNum}</span>
+          <span className={`text-xs leading-none ${dateNumCls}`}>{dayNum}</span>
           {holidayName && (
-            <span className="min-w-0 flex-1 truncate text-right text-[8px] leading-none text-rose-400 ml-0.5">
+            <span className="min-w-0 flex-1 truncate text-right text-xs leading-none text-rose-700 dark:text-rose-300 ml-0.5">
               {holidayName}
             </span>
           )}
@@ -203,39 +203,28 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
               <span className="text-xs sm:text-sm font-bold text-slate-800 leading-none dark:text-slate-200">
                 {data.log.weight.toFixed(1)}
               </span>
-              <span className="text-[9px] text-slate-400 dark:text-slate-500">kg</span>
+              <span className="hidden text-xs text-slate-600 sm:inline dark:text-slate-300">kg</span>
               {data?.weightDelta != null && (
-                <span className={`text-[9px] font-medium leading-none ${
-                  data.weightDelta > 0
-                    ? "text-rose-500"
-                    : data.weightDelta < 0
-                    ? "text-blue-500"
-                    : "text-slate-300"
-                }`}>
+                <span className="hidden text-xs font-medium leading-none text-slate-600 sm:inline dark:text-slate-300">
                   ({data.weightDelta > 0 ? "+" : ""}{data.weightDelta.toFixed(1)})
                 </span>
               )}
             </>
           ) : (
-            <span className="text-[10px] leading-none text-slate-200 dark:text-slate-700">—</span>
+            <span className="text-xs leading-none text-slate-600 dark:text-slate-300">—</span>
           )}
         </div>
 
         {/* ③ カロリー + 差分 */}
         {isRecordedCalories(data?.log.calories) && (
           <div className="mt-0.5 flex items-baseline gap-0.5 leading-none flex-wrap">
-            <span className="text-[10px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
-              {data.log.calories.toLocaleString()}
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span className="min-[420px]:hidden">{data.log.calories}</span>
+              <span className="hidden min-[420px]:inline">{data.log.calories.toLocaleString("ja-JP")}</span>
             </span>
-            <span className="text-[8px] sm:text-[9px] text-slate-400 dark:text-slate-500">k</span>
+            <span className="hidden text-xs text-slate-600 sm:inline dark:text-slate-300">kcal</span>
             {data?.calDelta != null && (
-              <span className={`text-[9px] sm:text-[10px] font-medium leading-none ${
-                data.calDelta > 0
-                  ? "text-blue-400"
-                  : data.calDelta < 0
-                  ? "text-rose-400"
-                  : "text-slate-300"
-              }`}>
+              <span className="hidden text-xs font-medium leading-none text-slate-600 sm:inline dark:text-slate-300">
                 ({data.calDelta > 0 ? "+" : ""}{data.calDelta})
               </span>
             )}
@@ -251,14 +240,14 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
             <div className="mt-0.5 hidden sm:flex items-baseline gap-1.5 leading-none flex-wrap">
               {bedHHMM && (
                 <span className="inline-flex items-baseline gap-0.5">
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">就寝</span>
-                  <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">{bedHHMM}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">就寝</span>
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{bedHHMM}</span>
                 </span>
               )}
               {wakeHHMM && (
                 <span className="inline-flex items-baseline gap-0.5">
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">起床</span>
-                  <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">{wakeHHMM}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">起床</span>
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{wakeHHMM}</span>
                 </span>
               )}
             </div>
@@ -269,11 +258,11 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
         {data?.sleep_hours != null && (
           <div className="mt-0.5 hidden sm:flex items-baseline gap-1.5 leading-none flex-wrap">
             <span className="inline-flex items-baseline gap-0.5">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">睡眠</span>
-              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              <span className="text-xs text-slate-500 dark:text-slate-400">睡眠</span>
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                 {data.sleep_hours % 1 === 0 ? data.sleep_hours.toFixed(0) : data.sleep_hours.toFixed(1)}
               </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">h</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">h</span>
             </span>
           </div>
         )}
@@ -284,13 +273,13 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
             {displayTags.map((tag) => (
               <span
                 key={tag.key}
-                className={`rounded-full px-1.5 py-0.5 text-[9px] sm:text-[10px] font-semibold leading-none ${tag.colorClass}`}
+                className={`rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none ${tag.colorClass}`}
               >
                 {tag.label}
               </span>
             ))}
             {moreCount > 0 && (
-              <span className="text-[9px] font-medium text-slate-400 dark:text-slate-500">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                 +{moreCount}
               </span>
             )}
@@ -300,7 +289,7 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
         {/* ④-mobile トレーニング部位（モバイルのみ）*/}
         {mobileTrainingLabel && (
           <div className="mt-0.5 sm:hidden">
-            <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none ${mobileTrainingLabel.colorClass}`}>
+            <span className={`rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none ${mobileTrainingLabel.colorClass}`}>
               {mobileTrainingLabel.label}
             </span>
           </div>
@@ -334,7 +323,7 @@ function DetailRow({ label, value }: { label: string; value: string | null | und
   return (
     <div className="flex items-baseline gap-1.5">
       <span className="w-12 shrink-0 text-xs text-slate-600 dark:text-slate-300">{label}</span>
-      <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{value ?? "—"}</span>
+      <span className="text-balance text-sm font-medium text-slate-700 dark:text-slate-300">{value ?? "—"}</span>
     </div>
   );
 }
@@ -377,10 +366,10 @@ function DayDetailPanel({
     <div role="region" aria-label={dateLabel + "の記録"} className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
 
       {/* ヘッダー */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-700">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-700">
         <h3 ref={heading} tabIndex={-1} className="text-sm font-semibold text-slate-700 dark:text-slate-300">{dateLabel}</h3>
         {holidayName && (
-          <span className="text-xs text-rose-400">{holidayName}</span>
+          <span className="text-xs text-rose-700 dark:text-rose-300">{holidayName}</span>
         )}
         <button
           onClick={onClose}
@@ -397,7 +386,7 @@ function DayDetailPanel({
         <p className="p-3 text-sm">Google Health　{formatGoogleHealthDailyMetricLine(metric)}</p>
       )}
       {!data ? (
-        <p className="px-3 py-3 text-sm text-slate-400 dark:text-slate-500">この日の体重・食事の記録はありません</p>
+        <p className="px-3 py-3 text-sm text-slate-600 dark:text-slate-300">この日の体重・食事の記録はありません</p>
       ) : (
         <div className="divide-y divide-slate-100 dark:divide-slate-700">
 
@@ -408,9 +397,17 @@ function DayDetailPanel({
               nutritionStateLabels[getNutritionState(data.log, today)],
             ].filter(Boolean).join(" ・ ")} />
           </div>
+          {(data.weightDelta != null || data.calDelta != null) && (
+            <p className="px-3 py-2 text-xs text-slate-600 sm:hidden dark:text-slate-300">
+              前回比　{[
+                data.weightDelta !== null && `体重 ${data.weightDelta > 0 ? "+" : ""}${data.weightDelta.toFixed(1)} kg`,
+                data.calDelta !== null && `食事 ${data.calDelta > 0 ? "+" : ""}${data.calDelta} kcal`,
+              ].filter(Boolean).join(" ・ ")}
+            </p>
+          )}
           {/* 睡眠・時刻セクション */}
           {hasSleepData && (
-            <div className="px-3 py-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5">
+            <div className="px-3 py-2.5 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
               <DetailRow label="就寝" value={bedHHMM} />
               <DetailRow label="起床" value={wakeHHMM} />
               <DetailRow
@@ -429,11 +426,11 @@ function DayDetailPanel({
               {/* 特殊日タグ（全件） */}
               {data.dayTags.length > 0 && (
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">特殊日</span>
+                  <span className="shrink-0 text-xs text-slate-600 dark:text-slate-300">特殊日</span>
                   {data.dayTags.map((tag) => (
                     <span
                       key={tag.key}
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none ${tag.colorClass}`}
+                      className={`rounded-full px-2 py-0.5 text-xs font-semibold leading-none ${tag.colorClass}`}
                     >
                       {tag.label}
                     </span>
@@ -444,8 +441,8 @@ function DayDetailPanel({
               {/* トレーニング */}
               {trainingTag && (
                 <div className="flex items-center gap-1.5">
-                  <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">トレーニング</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none ${trainingTag.colorClass}`}>
+                  <span className="shrink-0 text-xs text-slate-600 dark:text-slate-300">トレーニング</span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold leading-none ${trainingTag.colorClass}`}>
                     {trainingTag.label}
                   </span>
                 </div>
@@ -454,8 +451,8 @@ function DayDetailPanel({
               {/* 排便 */}
               {bowelTag && (
                 <div className="flex items-center gap-1.5">
-                  <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">排便</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none ${bowelTag.colorClass}`}>
+                  <span className="shrink-0 text-xs text-slate-600 dark:text-slate-300">排便</span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold leading-none ${bowelTag.colorClass}`}>
                     {bowelTag.label}
                   </span>
                 </div>
@@ -464,8 +461,8 @@ function DayDetailPanel({
               {/* 勤務 */}
               {workTag && (
                 <div className="flex items-center gap-1.5">
-                  <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">勤務</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none ${workTag.colorClass}`}>
+                  <span className="shrink-0 text-xs text-slate-600 dark:text-slate-300">勤務</span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold leading-none ${workTag.colorClass}`}>
                     {workTag.label}
                   </span>
                 </div>
@@ -559,7 +556,9 @@ export function MonthlyCalendar({ logs, googleHealthMetrics = [], today: todayKe
           handleMonthChange(new Date(next.getFullYear(), next.getMonth(), 1));
         }
       }}>
+        <p className="mb-2 text-xs text-slate-600 sm:hidden dark:text-slate-300">体重（kg）と食事（kcal）。日付を選ぶと詳細を表示します。</p>
         <DayPicker
+          navLayout="after"
           labels={{ labelPrevious: () => "前月", labelNext: () => "翌月" }}
           month={month}
           onMonthChange={handleMonthChange}
@@ -570,22 +569,22 @@ export function MonthlyCalendar({ logs, googleHealthMetrics = [], today: todayKe
           classNames={{
             root:          "w-full",
             months:        "w-full",
-            month:         "w-full",
-            month_caption: "flex items-center justify-between mb-3 px-1",
+            month:         "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2",
+            month_caption: "px-1",
             caption_label: "text-sm font-semibold text-slate-700 dark:text-slate-300",
             nav:           "flex items-center gap-1",
             button_previous:
-              "flex size-11 items-center justify-center rounded-lg border border-slate-200 text-slate-400 " +
+              "flex size-11 items-center justify-center rounded-lg border border-slate-200 text-slate-600 " +
               "hover:border-slate-300 hover:text-slate-600 transition-colors " +
-              "dark:border-slate-600 dark:text-slate-500 dark:hover:border-slate-500 dark:hover:text-slate-300",
+              "dark:border-slate-600 dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white",
             button_next:
-              "flex size-11 items-center justify-center rounded-lg border border-slate-200 text-slate-400 " +
+              "flex size-11 items-center justify-center rounded-lg border border-slate-200 text-slate-600 " +
               "hover:border-slate-300 hover:text-slate-600 transition-colors " +
-              "dark:border-slate-600 dark:text-slate-500 dark:hover:border-slate-500 dark:hover:text-slate-300",
-            chevron:       "h-3.5 w-3.5",
-            month_grid:    "w-full border-collapse table-fixed",
+              "dark:border-slate-600 dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white",
+            chevron:       "size-4 fill-current",
+            month_grid:    "col-span-full w-full border-collapse table-fixed",
             weekdays:      "",
-            weekday:       "py-2 text-[11px] font-semibold text-slate-400 text-center dark:text-slate-500",
+            weekday:       "py-2 text-center text-xs font-semibold text-slate-600 dark:text-slate-300",
             weeks:         "",
             week:          "",
             day:           "",

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, CircleCheck, Pencil, Plus, Scale, Utensils } from "lucide-react";
+import { ChevronRight, CircleCheck, Pencil, Plus, Scale } from "lucide-react";
 import type { MouseEvent } from "react";
 import { mealBalance, type MealGoals } from "@/lib/utils/mealBalance";
 import { getNutritionState, nutritionStateLabels } from "@/lib/utils/nutritionRecord";
@@ -66,11 +66,10 @@ export function TodayMealCard({ today, goals, onOpen }: Props) {
     <section aria-label="今日の食事" className="contents">
       <div className="grid min-w-0 content-center gap-y-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm min-[375px]:p-4 sm:gap-y-3 sm:p-5 dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex size-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300"><Utensils size={17} /></span>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">今日の食事</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">今日の食事</h2>
           {!today.failed && (
             <button type="button" onClick={event => onOpen(event, false)} aria-label={`${nutritionStateLabels[state]}の食事を確認`}
-              className={`inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ${done
+              className={`ml-auto inline-flex min-h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ${done
                 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200"
                 : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200"}`}>
               <Icon size={13} />{nutritionStateLabels[state]}<ChevronRight size={13} />
@@ -101,7 +100,7 @@ export function TodayMealCard({ today, goals, onOpen }: Props) {
                       )}
                     </div>
                   </div>
-                  <p className="text-center text-[11px] tabular-nums text-slate-600 sm:text-xs dark:text-slate-300">
+                  <p className="text-center text-xs tabular-nums text-slate-600 dark:text-slate-300">
                     <span className="sr-only">摂取済み </span>{energy.total.replace(" kcal", "")}
                     {" / "}<span className="sr-only">設定目標 </span>{energy.target.endsWith(" kcal") ? energy.target : energy.target + "（kcal）"}
                   </p>
@@ -124,7 +123,7 @@ export function TodayMealCard({ today, goals, onOpen }: Props) {
                     );
                   })}
                   <details className="group/macros">
-                    <summary className="flex min-h-8 cursor-pointer list-none items-center justify-end gap-1 rounded-lg text-xs font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 [&::-webkit-details-marker]:hidden">
+                    <summary className="flex min-h-10 cursor-pointer list-none items-center justify-end gap-1 rounded-lg text-xs font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 [&::-webkit-details-marker]:hidden">
                       PFC内訳 <ChevronRight aria-hidden size={14} className="group-open/macros:rotate-90" />
                     </summary>
                     <dl className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
@@ -147,13 +146,13 @@ export function TodayMealCard({ today, goals, onOpen }: Props) {
           )}
         </div>
       </div>
-      <div className="grid grid-cols-[1fr_1.12fr] gap-2 sm:flex sm:justify-end lg:col-start-2 lg:row-start-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] gap-2 sm:flex sm:justify-end lg:col-start-2 lg:row-start-1">
         <button type="button" onClick={event => onOpen(event, false)}
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:px-4 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800">
+          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-slate-200 px-1 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:px-4 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800">
           <Scale size={16} />体重・体調
         </button>
         <button type="button" onClick={event => onOpen(event, true)}
-          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl bg-blue-600 px-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 sm:px-5">
+          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl bg-blue-600 px-1 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 sm:px-5">
           <Plus size={17} />{canAdd ? "食事を追記" : "食事を記録"}
         </button>
       </div>

@@ -176,7 +176,7 @@ export function MobileBottomNav() {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`flex flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 ${
+                className={`flex flex-auto flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-xs min-[360px]:flex-1 font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 ${
                   active
                     ? "text-blue-700 dark:text-blue-300"
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
@@ -199,7 +199,7 @@ export function MobileBottomNav() {
             aria-haspopup="dialog"
             aria-label="その他のナビゲーションを開く"
             onClick={() => setMoreOpen((prev) => !prev)}
-            className={`flex flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 ${
+            className={`flex flex-auto flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-xs min-[360px]:flex-1 font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 ${
               moreActive || moreOpen
                 ? "text-blue-700 dark:text-blue-300"
                 : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"

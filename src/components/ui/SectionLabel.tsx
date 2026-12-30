@@ -10,6 +10,7 @@
  *
  * ## スタイルルール
  *   - テキスト: text-[11px] font-bold uppercase tracking-widest text-slate-400
+ *   - emphasized: 詳細内の見出しは text-xs、ライト / ダークで文字色を変更
  *   - 下マージン: mb-2 (デフォルト)
  *   - アイコン: オプション。左端に text-slate-400 で表示
  *
@@ -25,15 +26,18 @@ interface SectionLabelProps {
   children: React.ReactNode;
   /** 左端に表示するアイコン (lucide コンポーネントの <Icon size={12} /> など) */
   icon?: React.ReactNode;
+  /** 詳細表示で小見出しを読みやすくする。 */
+  emphasized?: boolean;
   /** 下マージンのクラス。デフォルトは "mb-2" */
   mb?: string;
 }
 
-export function SectionLabel({ children, icon, mb = "mb-2" }: SectionLabelProps) {
+export function SectionLabel({ children, icon, emphasized, mb = "mb-2" }: SectionLabelProps) {
+  const color = emphasized ? "text-slate-600 dark:text-slate-300" : "text-slate-400";
   return (
     <div className={`flex items-center gap-1.5 ${mb}`}>
-      {icon && <span className="shrink-0 text-slate-400">{icon}</span>}
-      <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
+      {icon && <span className={`shrink-0 ${color}`}>{icon}</span>}
+      <span className={`${emphasized ? "text-xs" : "text-[11px]"} font-bold uppercase tracking-widest ${color}`}>
         {children}
       </span>
     </div>

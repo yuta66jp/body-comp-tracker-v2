@@ -413,30 +413,32 @@ export default async function DashboardPage() {
               qualityMode={separateSeasonQuality ? "season" : "shared"}
             />
           </WeeklySummary>
-          <DataQualityBadge report={qualityReport} />
-          {forecast.kind === "error" ? (
-            <p role="status" className="px-3 text-sm text-amber-800 dark:text-amber-300">
-              体重予測を取得できませんでした。時間をおいてページを再読み込みしてください。
-            </p>
-          ) : forecast.data.length > 0 ? (
-            <ForecastDetails>
-              <ForecastChart
-                logs={logs}
-                predictions={forecast.data}
-                sma7={sma7}
-                goalWeight={goalWeight}
-                contestDate={contestDate}
-                phase={phase}
-                monthlyGoalEntries={
-                  monthlyGoalPlan?.isValid && monthlyGoalPlan.entries.length > 0
-                    ? monthlyGoalPlan.entries
-                    : undefined
-                }
-              />
-            </ForecastDetails>
-          ) : (
-            <p className="px-3 text-sm text-slate-600 dark:text-slate-300">現在表示できる体重予測はありません。</p>
-          )}
+          <div className="grid min-w-0 items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-4">
+            <DataQualityBadge report={qualityReport} />
+            {forecast.kind === "error" ? (
+              <p role="status" className="px-3 text-sm text-amber-800 dark:text-amber-300">
+                体重予測を取得できませんでした。時間をおいてページを再読み込みしてください。
+              </p>
+            ) : forecast.data.length > 0 ? (
+              <ForecastDetails>
+                <ForecastChart
+                  logs={logs}
+                  predictions={forecast.data}
+                  sma7={sma7}
+                  goalWeight={goalWeight}
+                  contestDate={contestDate}
+                  phase={phase}
+                  monthlyGoalEntries={
+                    monthlyGoalPlan?.isValid && monthlyGoalPlan.entries.length > 0
+                      ? monthlyGoalPlan.entries
+                      : undefined
+                  }
+                />
+              </ForecastDetails>
+            ) : (
+              <p className="px-3 text-sm text-slate-600 dark:text-slate-300">現在表示できる体重予測はありません。</p>
+            )}
+          </div>
         </>
       )}
       <LogsAndSummaryTabs

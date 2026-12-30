@@ -78,26 +78,26 @@ export function KpiCards({ logs, average, change, measuredOn, today, settings, c
     : `${change > 0 ? "+" : ""}${change.toFixed(1)} kg`;
 
   return (
-    <section aria-label="体重と目標" className="min-w-0 rounded-2xl border border-slate-200 bg-white px-4 pt-3 shadow-sm sm:px-5 sm:pt-4 dark:border-slate-700 dark:bg-slate-900">
+    <section aria-label="体重と目標" className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white px-4 pt-3 shadow-sm sm:px-5 sm:pt-4 dark:border-slate-700 dark:bg-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <div>
-          <h2 className="text-xs font-medium text-slate-600 dark:text-slate-300">{weightLabel}</h2>
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{weightLabel}</h2>
           {currentWeight === null ? <p className="font-semibold">未測定</p> : (
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              <strong className="text-3xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{currentWeight.toFixed(1)}</strong> kg
+              <strong className="text-3xl font-bold sm:text-[2rem] tracking-tight tabular-nums text-slate-900 dark:text-white">{currentWeight.toFixed(1)}</strong> kg
             </p>
           )}
         </div>
         {settings.currentPhase && (
           <div className="text-right text-xs text-slate-600 dark:text-slate-300">
-            <p className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">{deadline}</p>
+            <p className="mb-1 text-sm font-semibold sm:text-base text-slate-900 dark:text-white">{deadline}</p>
             {goalWeight !== null ? `目標 ${goalWeight.toFixed(1)} kg` : "目標体重未設定"}
           </div>
         )}
       </div>
       <WeightHistory days={days} />
       <details className="group/weight mt-1 border-t border-slate-100 dark:border-slate-700">
-        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-1 rounded-lg text-xs text-slate-600 focus-visible:outline-2 focus-visible:outline-blue-500 [&::-webkit-details-marker]:hidden dark:text-slate-300">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-1 rounded-lg text-xs text-slate-600 sm:text-sm focus-visible:outline-2 focus-visible:outline-blue-500 [&::-webkit-details-marker]:hidden dark:text-slate-300">
           <span>7日平均 <b className="text-slate-900 dark:text-white">{average === null ? "未測定" : average.toFixed(1) + " kg"}</b></span>
           <span>前週比 <b className="text-slate-900 dark:text-white">{difference}</b></span>
           <span className="sr-only">体重の詳細</span>

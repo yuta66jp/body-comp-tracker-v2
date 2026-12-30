@@ -43,11 +43,11 @@ export function RecentLogsCards({ rows, ascending, today, googleHealthMetrics = 
         return (
           <li key={date + "-" + index}>
             <details className="group/log">
-              <summary className="grid min-h-14 cursor-pointer list-none grid-cols-[auto_auto_1fr_1rem] items-center gap-x-2 gap-y-0.5 rounded-lg py-2 text-xs tabular-nums hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-500 sm:grid-cols-[1fr_1fr_1fr_1fr_1rem] sm:gap-3 sm:text-sm dark:hover:bg-slate-800 [&::-webkit-details-marker]:hidden">
+              <summary className="grid min-h-14 cursor-pointer list-none grid-cols-[minmax(0,auto)_minmax(0,auto)_minmax(0,1fr)_1rem] [overflow-wrap:anywhere] items-center gap-x-2 gap-y-0.5 rounded-lg py-2 text-xs tabular-nums hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-500 sm:grid-cols-[1fr_1fr_1fr_1fr_1rem] sm:gap-3 sm:text-sm dark:hover:bg-slate-800 [&::-webkit-details-marker]:hidden">
                 <time dateTime={date} className="row-span-2 font-semibold sm:row-auto">
                   {date.slice(date.slice(0, 4) === today.slice(0, 4) ? 5 : 0).replaceAll("-", "/")}
                 </time>
-                <span className="row-span-2 font-bold sm:row-auto">{log.weight?.toFixed(1)} kg</span>
+                <span className="row-span-2 font-semibold sm:row-auto">{log.weight?.toFixed(1)} kg</span>
                 <span className="text-right font-medium sm:text-left">
                   {state !== "missing" ? log.calories?.toLocaleString("ja-JP") + " kcal" : "—"}
                 </span>
@@ -56,7 +56,7 @@ export function RecentLogsCards({ rows, ascending, today, googleHealthMetrics = 
                 </span>
                 <ChevronDown size={16} aria-hidden className="col-start-4 row-span-2 row-start-1 text-slate-500 group-open/log:rotate-180 sm:col-auto sm:row-auto" />
               </summary>
-              <div className="mb-2 space-y-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <div className="mb-2 space-y-2 rounded-xl bg-slate-50 p-3 text-sm [overflow-wrap:anywhere] text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                 <p className="break-words font-semibold"><span>{date}</span>{season && <> ・ <span>{season}</span></>}</p>
                 {previous && delta !== null && (
                   <p>体重の前回比（{previous.log_date}）{delta > 0 ? "+" : ""}{delta.toFixed(1)} kg</p>
