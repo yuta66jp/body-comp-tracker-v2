@@ -883,6 +883,7 @@ export type DailyLog = Omit<OptionalUserId<DailyLogRow>, "season_id" | "nutritio
  * Dashboard 専用の daily_logs projection 型。
  * fetchDashboardDailyLogs() が取得する列に対応する（#577 で is_tanning_day / is_posing_day 追加、#710 で旧歩数・睡眠・断食列を削除）。
  * #765 で月別の所属表示用に season_id を取得列へ追加。
+ * ホームでは食事の状態と追記可否の判定に nutrition_status と nutrition_revision を使う。
  *
  * 除外列:
  *   - note     : Dashboard のいずれの関数・コンポーネントでも参照されない
@@ -891,11 +892,11 @@ export type DailyLog = Omit<OptionalUserId<DailyLogRow>, "season_id" | "nutritio
  * DailyLog は DashboardDailyLog の全プロパティを含む（plus note / leg_flag）ため、
  * DailyLog[] は DashboardDailyLog[] を受け入れる関数に渡せる（後方互換）。
  */
-export type DashboardDailyLog = Omit<DailyLog, "note" | "leg_flag" | "nutrition_revision">;
+export type DashboardDailyLog = Omit<DailyLog, "note" | "leg_flag">;
 
 /**
  * Macro ページ専用の daily_logs projection 型。
- * fetchMacroDailyLogs() が取得する 7 列に対応する。
+ * fetchMacroDailyLogs() が取得する 8 列に対応する。
  *
  * 除外列: is_* フラグ / had_bowel_movement / training_type / work_mode /
  *         note / leg_flag / updated_at — Macro 計算で不要なため除外。

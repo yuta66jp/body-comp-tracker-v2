@@ -133,6 +133,8 @@ export interface MealLoggerHandle {
 }
 
 interface MealLoggerProps {
+  foodEntry?: boolean;
+  initialDate?: string;
   legacyNutrition?: boolean;
   goals?: MealGoals | null;
   ref?: Ref<MealLoggerHandle>;
@@ -148,11 +150,11 @@ interface MealLoggerProps {
   onSaveSuccess?: () => void;
 }
 
-export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showHeader = true, onSaveSuccess }: MealLoggerProps) {
+export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry = false, sidebar = false, showHeader = true, onSaveSuccess }: MealLoggerProps) {
   const { data: logs, error: logsError, isValidating: checkingLogs, mutate: mutateLogs, invalidateDate } = useDailyLogs();
 
   // ── 既存フィールド ──
-  const [date, setDate] = useState(todayStr);
+  const [date, setDate] = useState(() => initialDate ?? todayStr());
   // 空文字は日付のクリア、null は確認待ちなし。
   const [pendingDate, setPendingDate] = useState<string | null>(null);
   // string | null: "" = 未入力, "70.5" = 入力値, null = 明示的クリア予定（null 送信）
@@ -206,7 +208,7 @@ export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showH
   const [workModeTouched, setWorkModeTouched] = useState(false);
 
   // 食品を追加セクションの開閉状態（初期: 非表示）
-  const [foodPickerOpen, setFoodPickerOpen] = useState(false);
+  const [foodPickerOpen, setFoodPickerOpen] = useState(foodEntry);
 
   const cachedDailyLog = useMemo(
     () => logs?.find((l) => l.log_date === date) ?? null,

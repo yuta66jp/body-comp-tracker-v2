@@ -102,6 +102,7 @@ export default async function DashboardPage() {
   const activeSeason = activeSeasonResult.kind === "ok" ? activeSeasonResult.data : null;
 
   // 予定入力は履歴に残し、実績集計だけを日本時間の今日までに限定する。
+  const todayLog = logs.find(log => log.log_date === today);
   const actualLogs = logs.filter((log) => log.log_date <= today);
   const firstLogDate = actualLogs.at(0)?.log_date ?? null;
   const googleHealthMetricsResult = firstLogDate
@@ -305,6 +306,15 @@ export default async function DashboardPage() {
     <DashboardLayout
       googleHealthStatus={googleHealthStatus}
       legacyNutrition={logsResult.legacyNutrition}
+      todayMeal={{
+        date: today,
+        failed: logsResult.kind === "error",
+        canAppend: !!todayLog?.nutrition_revision,
+        log: todayLog ? {
+          log_date: today, calories: todayLog.calories, protein: todayLog.protein, fat: todayLog.fat,
+          carbs: todayLog.carbs, nutrition_status: todayLog.nutrition_status,
+        } : null,
+      }}
       goals={settingsResult.kind === "ok" ? mealGoals(settings) : null}
       header={
         <>

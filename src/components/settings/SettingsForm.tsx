@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Save, CheckCircle2, AlertCircle, Loader2, ChevronDown } from "lucide-react";
 import { saveSettings } from "@/app/settings/actions";
 import type { Setting } from "@/lib/supabase/types";
@@ -173,6 +173,14 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
 
   // シーズン操作は専用セクションへ分離し、通常設定は身体情報を初期表示する。
   const [openSections, setOpenSections] = useState(() => new Set(["body"]));
+  useEffect(() => {
+    if (window.location.hash !== "#settings-heading-macro") return;
+    const frame = requestAnimationFrame(() => {
+      setOpenSections(prev => new Set([...prev, "macro"]));
+      document.getElementById("settings-heading-macro")?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   function toggleSection(id: string) {
     setOpenSections((prev) => {

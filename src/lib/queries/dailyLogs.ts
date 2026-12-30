@@ -22,7 +22,7 @@
  *
  * | 関数 | 取得列 | 用途 | 戻り値型 |
  * |---|---|---|---|
- * | fetchDashboardDailyLogs()   | 18列（season_id含む）       | Dashboard 専用 (#165, #765)          | QueryResult |
+ * | fetchDashboardDailyLogs()   | 19列（season_id含む）       | Dashboard 専用 (#165, #765)          | QueryResult |
  * | fetchMacroDailyLogs(days, today) | 8列・当日以前・DESC LIMIT days         | Macro 専用 (#166)                    | QueryResult |
  * | fetchTdeeDailyLogs(limit)   | 3列・DESC LIMIT limit        | TDEE raw fallback 専用 (#166)        | QueryResult |
  * | fetchLatestUpdatedAt()      | updated_at 1行               | TDEE stale 判定用                    | 0件は null、失敗は undefined |
@@ -41,8 +41,12 @@ import type { QueryResult } from "./queryResult";
 // 段階リリース中、列が未導入の場合だけ旧投影で再取得する。権限や通信エラーは隠さない。
 async function withNutritionStatus<T extends { error: { message: string; code: string } | null }>(
   read: (suffix: string) => PromiseLike<T>,
+  includeRevision = false,
 ): Promise<T> {
-  const result = await read(", nutrition_status");
+  let result = await read(includeRevision ? ", nutrition_status, nutrition_revision" : ", nutrition_status");
+  if (includeRevision && result.error?.code === "42703" && result.error.message.includes("nutrition_revision")) {
+    result = await read(", nutrition_status");
+  }
   if (result.error?.code === "42703" && result.error.message.includes("nutrition_status")) {
     return read("");
   }
@@ -50,24 +54,25 @@ async function withNutritionStatus<T extends { error: { message: string; code: s
 }
 
 /**
- * Dashboard 専用: daily_logs を 18 列・全期間・日付昇順で取得する。
+ * Dashboard 専用: daily_logs を 19 列・全期間・日付昇順で取得する。
  *
  * ## 取得列と除外列の根拠（#165 棚卸し済み、#710 で旧歩数・睡眠・断食列を削除）
  *
- * 取得列 (18列、#765 で season_id 追加):
+ * 取得列 (19列、#765 で season_id 追加):
  *   log_date, weight, calories, protein, fat, carbs,
  *   is_cheat_day, is_refeed_day, is_eating_out, is_travel_day,
  *   is_tanning_day, is_posing_day,
- *   had_bowel_movement, training_type, work_mode, updated_at, season_id, nutrition_status
+ *   had_bowel_movement, training_type, work_mode, updated_at, season_id, nutrition_status, nutrition_revision
  *
- * 除外列 (4列):
+ * 除外列:
  *   - note          : Dashboard のいずれの関数・コンポーネントでも参照されない
  *   - leg_flag      : Dashboard では参照されない（training_type から導出される派生値）
  *   - step_count / sleep_hours / last_meal_end_time : #710 で daily_logs から削除
  *
  * ## 用途別の列対応
+ *   - TodayMealCard          : log_date, calories, protein, fat, carbs, nutrition_status, nutrition_revision（追記可否）
  *   - calcReadiness          : log_date, weight
- *   - calcWeeklyReview       : log_date, calories, protein, fat, carbs,
+ *   - calcWeeklyReview       : log_date, calories, protein, fat, carbs, nutrition_status,
  *                              is_cheat_day, is_refeed_day, is_eating_out, is_travel_day
  *   - calcDataQuality        : log_date, weight, calories
  *   - monthlyGoalVisualization: log_date, weight
@@ -108,7 +113,7 @@ export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDa
       .order("log_date", { ascending: true })
       .range(from, to)
     );
-  });
+  }, true);
   if (error) {
     console.error("[fetchDashboardDailyLogs] daily_logs fetch error:", error.message, { code: error.code });
     return { kind: "error", message: error.message };
