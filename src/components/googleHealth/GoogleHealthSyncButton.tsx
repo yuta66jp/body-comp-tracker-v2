@@ -143,7 +143,7 @@ function getSettingsLinkLabel(status: GoogleHealthStatusSnapshot["status"]): str
   if (status === "scope_missing" || status === "reauthorization_required") {
     return "Google Health 再認可";
   }
-  if (status === "error") return "設定で確認";
+  if (status === "error") return "Google Health 取得失敗";
   return "Google Health 設定";
 }
 
@@ -237,10 +237,10 @@ export function GoogleHealthSyncButton({ initialStatus }: GoogleHealthSyncButton
   }
 
   const buttonClassName =
-    "flex w-full items-center gap-2.5 rounded-xl border px-3.5 py-2.5 shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-60 sm:min-w-56 sm:w-auto lg:max-w-xs";
+    "inline-flex min-h-11 max-w-full items-center gap-1 rounded-xl border px-2 py-1 transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:gap-2 sm:px-3";
 
   return (
-    <div className="w-full sm:w-auto">
+    <div className="min-w-0 max-w-full">
       {status.status === "connected" ? (
         <button
           type="button"
@@ -248,14 +248,14 @@ export function GoogleHealthSyncButton({ initialStatus }: GoogleHealthSyncButton
           disabled={syncing}
           className={`${buttonClassName} border-slate-100 bg-white text-slate-700 hover:bg-slate-50 hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:shadow-none dark:hover:bg-slate-800/60`}
         >
-          <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
+          <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
             {syncing ? (
               <Loader2 size={15} className="animate-spin" aria-hidden="true" />
             ) : (
               <RefreshCw size={15} aria-hidden="true" />
             )}
           </div>
-          <span className="flex-1 text-left text-sm font-semibold">
+          <span className="flex-1 text-left text-xs font-semibold sm:text-sm">
             {syncing ? "同期中..." : "Google Health 同期"}
           </span>
         </button>
@@ -264,21 +264,21 @@ export function GoogleHealthSyncButton({ initialStatus }: GoogleHealthSyncButton
           href={SETTINGS_URL}
           className={`${buttonClassName} border-amber-100 bg-white text-slate-700 hover:bg-amber-50 hover:shadow-md dark:border-amber-700/50 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-amber-900/20`}
         >
-          <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
+          <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
             {status.status === "error" ? (
               <AlertCircle size={15} aria-hidden="true" />
             ) : (
               <Settings size={15} aria-hidden="true" />
             )}
           </div>
-          <span className="flex-1 text-left text-sm font-semibold">
+          <span className="flex-1 text-left text-xs font-semibold sm:text-sm">
             {getSettingsLinkLabel(status.status)}
           </span>
           <ChevronRight size={14} className="flex-shrink-0 text-slate-300 dark:text-slate-600" />
         </a>
       )}
 
-      <div aria-live="polite" className="mt-2 space-y-2">
+      <div aria-live="polite" className="mt-2 space-y-2 empty:hidden">
         {message && (
           <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:border-emerald-700/50 dark:bg-emerald-900/20 dark:text-emerald-300">
             {message}

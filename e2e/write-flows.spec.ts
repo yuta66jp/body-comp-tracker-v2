@@ -131,11 +131,26 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
   const openWeek = async () => {
     if (!(await page.getByText("調整後の試算").isVisible())) await week.click();
   };
-  for (const width of [320, 360, 768, 1440, 390]) {
-    await page.setViewportSize({ width, height: width === 1440 ? 960 : 844 });
+  for (const width of [320, 360, 768, 1024, 1440, 390]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 960 : width === 320 ? 680 : 844 });
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect(trigger).toBeInViewport({ ratio: 1 });
     await expect(card.getByText("1,780")).toBeInViewport();
+    await expect(card.getByRole("button", { name: "体重・体調" })).toBeInViewport({ ratio: 1 });
+    const weight = page.getByRole("region", { name: "体重と目標" });
+    if (width >= 1024) {
+      const top = await card.getByRole("heading", { name: "今日の食事" }).locator("../..").boundingBox();
+      const right = await weight.boundingBox();
+      expect(top!.y).toBeCloseTo(right!.y, 0);
+      expect(top!.x + top!.width).toBeLessThan(right!.x);
+      expect((await trigger.boundingBox())!.y).toBeLessThan(top!.y);
+    }
+    if (width === 390 || width >= 1024) {
+      await expect(week).toBeInViewport({ ratio: 1 });
+      const bottom = await page.locator("nav:visible").evaluateAll(nodes => Math.min(innerHeight,
+        ...nodes.filter(n => getComputedStyle(n).position === "fixed").map(n => n.getBoundingClientRect().top)));
+      expect(await week.evaluate(node => node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(bottom);
+    }
     await capture("home-" + width);
     await expect(card.getByText("残り 130 g")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

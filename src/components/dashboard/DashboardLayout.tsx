@@ -17,6 +17,7 @@ import { DashboardQuickActions } from "./DashboardQuickActions";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
+  weightCard?: React.ReactNode;
   /** 左右カラムの上に全幅で表示するコンテンツ（シーズンバッジ・エラーバナーなど） */
   header?: React.ReactNode;
   googleHealthStatus: GoogleHealthStatusSnapshot;
@@ -25,16 +26,16 @@ interface DashboardLayoutProps {
   todayMeal?: TodayMeal;
 }
 
-export function DashboardLayout({ children, header, googleHealthStatus, legacyNutrition, goals, todayMeal }: DashboardLayoutProps) {
+export function DashboardLayout({ children, header, weightCard, googleHealthStatus, legacyNutrition, goals, todayMeal }: DashboardLayoutProps) {
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50 py-6 gap-2 dark:bg-slate-950">
+    <div className="flex min-h-screen flex-col gap-2 bg-slate-50 py-2 sm:py-4 dark:bg-slate-950">
       {/* 全幅ヘッダー（シーズンバッジ・エラーバナーなど） */}
-      {header && <div>{header}</div>}
+      {header && <div className="space-y-2 empty:hidden">{header}</div>}
 
       {/* メインコンテンツ（full-width） */}
-      <main className="flex flex-col gap-6">
+      <main className="flex min-w-0 flex-col gap-3 sm:gap-4">
         {/* 記録・Google Health 同期の主要アクション */}
-        <DashboardQuickActions todayMeal={todayMeal} goals={goals} legacyNutrition={legacyNutrition} googleHealthStatus={googleHealthStatus} />
+        <DashboardQuickActions weightCard={weightCard} todayMeal={todayMeal} goals={goals} legacyNutrition={legacyNutrition} googleHealthStatus={googleHealthStatus} />
 
         {children}
       </main>
