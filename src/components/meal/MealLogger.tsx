@@ -2,6 +2,8 @@
 
 import { useState, useMemo, useRef, useEffect } from "react";
 import { Loader2, PenLine, X, Undo2, ChevronDown, Plus } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toast } from "@/components/ui/Toast";
 import { saveDailyLog } from "@/app/actions/saveDailyLog";
 import { FoodPicker } from "./FoodPicker";
@@ -139,6 +141,8 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
 
   // ── 既存フィールド ──
   const [date, setDate] = useState(todayStr);
+  // 空文字は日付のクリア、null は確認待ちなし。
+  const [pendingDate, setPendingDate] = useState<string | null>(null);
   // string | null: "" = 未入力, "70.5" = 入力値, null = 明示的クリア予定（null 送信）
   const [weightInput, setWeight] = useState<string | null>("");
   // weightTouched=true → ユーザーが weight を操作した（hydrate のみでは false）
@@ -219,7 +223,18 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
     if (!touchedTags.has(tag)) tags[tag] = hydratedLog?.[tag] ?? false;
   }
 
+  // 保存可否とは分け、入力途中やエラー時も保護する。初期値に戻した変更は除く。
+  const hasUnsavedChanges =
+    clearingNutrition || cartItems.length > 0 ||
+    (weightTouched && weightValue !== (hydratedLog?.weight ?? null)) ||
+    (noteTouched && (note ?? "") !== (hydratedLog?.note ?? "")) ||
+    (hadBowelMovementTouched && hadBowelMovement !== (hydratedLog?.had_bowel_movement ?? null)) ||
+    (trainingTypeTouched && trainingType !== (hydratedLog?.training_type ?? null)) ||
+    (workModeTouched && workMode !== (hydratedLog?.work_mode ?? null)) ||
+    DAY_TAGS.some(tag => touchedTags.has(tag) && tags[tag] !== (hydratedLog?.[tag] ?? false));
+
   function resetEdits() {
+    setPendingDate(null);
     setWeightTouched(false);
     setNoteTouched(false);
     setHadBowelMovementTouched(false);
@@ -231,6 +246,15 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
   }
 
   function handleDateChange(newDate: string) {
+    if (newDate === date) return;
+    if (hasUnsavedChanges) {
+      setPendingDate(newDate);
+      return;
+    }
+    changeDate(newDate);
+  }
+
+  function changeDate(newDate: string) {
     markEdited();
     setDate(newDate);
     resetEdits();
@@ -721,6 +745,20 @@ export function MealLogger({ sidebar = false, showHeader = true, onSaveSuccess }
               : "保存"}
         </button>
       </div>
+
+      {pendingDate !== null && createPortal(
+        <ConfirmDialog
+          label="未保存の入力の確認"
+          message={pendingDate
+            ? `未保存の入力を破棄して、${pendingDate} に変更しますか？`
+            : "未保存の入力を破棄して、日付をクリアしますか？"}
+          cancelLabel="編集を続ける"
+          confirmLabel={pendingDate ? "破棄して日付を変更" : "破棄して日付をクリア"}
+          onCancel={() => setPendingDate(null)}
+          onConfirm={() => changeDate(pendingDate)}
+        />,
+        document.body,
+      )}
 
       {/* Toast 通知（fixed 配置・保存成功/失敗） */}
       {notice && <Toast type={notice.type} message={notice.message} visible />}

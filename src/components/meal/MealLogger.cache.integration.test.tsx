@@ -14,6 +14,7 @@ const today = toJstDateStr();
 const weight = () => screen.getByLabelText("体重 (kg)");
 const edit = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const save = () => fireEvent.click(screen.getByRole("button", { name: "保存" }));
+const discard = () => fireEvent.click(screen.getByRole("button", { name: "破棄して日付を変更" }));
 const flush = async () => { await act(async () => { jest.advanceTimersByTime(20); }); };
 
 function setup() {
@@ -86,6 +87,8 @@ it("一覧内・新規日・明示的消去を反映し、失敗時はキャッ�
   save();
   await flush();
   edit("日付", today);
+  expect(weight()).toHaveValue(63);
+  discard();
   edit("日付", past);
   await flush();
   expect(weight()).toHaveValue(71);
@@ -103,11 +106,13 @@ it("保存の応答前に別日へ移動しても保存した日だけを再取�
   edit("体重 (kg)", "69");
   save();
   edit("日付", today);
+  discard();
   edit("メモ", "編集中");
   finish();
   await flush();
   expect(screen.getByLabelText("メモ")).toHaveValue("編集中");
   edit("日付", past);
+  discard();
   await flush();
   expect(weight()).toHaveValue(69);
 });

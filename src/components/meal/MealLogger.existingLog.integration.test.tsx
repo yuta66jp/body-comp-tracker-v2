@@ -84,12 +84,85 @@ it.each(["一覧", "日付指定"])("%s取得に失敗したら保存を止め�
   expect(button("保存")).toBeEnabled();
 });
 
+describe("未保存の入力があるときの日付変更", () => {
+  beforeEach(() => {
+    mockList.data = [existing];
+    mockDay.data = null;
+  });
+
+  it.each(["変更", "クリア"])("%sの確認中は元の日付のままで、続行と破棄を選べる", (action) => {
+    render(<MealLogger sidebar />);
+    edit("メモ", "入力中");
+    fireEvent.click(button("食品を追加"));
+    fireEvent.click(button("テスト食品を追加"));
+    const request = () => action === "変更" ? edit("日付", "2020-01-01") : fireEvent.click(button("日付をクリア"));
+    request();
+    expect(screen.getByLabelText("日付")).toHaveValue(existing.log_date);
+    expect(mockByDate).not.toHaveBeenCalledWith("2020-01-01", true);
+    expect(button("編集を続ける")).toHaveFocus();
+    fireEvent.click(button("編集を続ける"));
+    expect(screen.getByLabelText("メモ")).toHaveValue("入力中");
+    expect(button("食事を置き換えて保存")).toBeEnabled();
+    request();
+    fireEvent.click(button(`破棄して日付を${action}`));
+    expect(screen.getByLabelText("日付")).toHaveValue(action === "変更" ? "2020-01-01" : "");
+    expect(screen.getByLabelText("メモ")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "削除" })).not.toBeInTheDocument();
+    expect(button("保存")).toBeDisabled();
+    expect(saveDailyLog).not.toHaveBeenCalled();
+  });
+
+  it.each(["チートデイ", "なし", "胸", "在宅", "体重を削除予定にする", "メモを削除予定にする", "食事合計を消去する"])(
+    "%s の変更を保護し、Escで確認だけを閉じる", (name) => {
+      render(<MealLogger sidebar />);
+      fireEvent.click(button(name));
+      edit("日付", "2020-01-01");
+      expect(button("編集を続ける")).toBeVisible();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("日付")).toHaveValue(existing.log_date);
+      edit("日付", "2020-01-01");
+      fireEvent.click(button("破棄して日付を変更"));
+      expect(button("保存")).toBeDisabled();
+    },
+  );
+
+  it("値を戻したときや食品検索のみでは確認しない", () => {
+    render(<MealLogger sidebar />);
+    edit("体重 (kg)", "71");
+    edit("体重 (kg)", "70.0");
+    edit("メモ", "別のメモ");
+    edit("メモ", "元のメモ");
+    for (const name of ["チートデイ", "あり", "四頭", "出社"]) {
+      fireEvent.click(button(name));
+      fireEvent.click(button(name));
+    }
+    fireEvent.click(button("食品を追加"));
+    fireEvent.change(screen.getByPlaceholderText("食品名で検索..."), { target: { value: "テスト" } });
+    fireEvent.click(button("テスト食品を追加"));
+    fireEvent.click(button("削除"));
+    edit("日付", "2020-01-01");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("日付")).toHaveValue("2020-01-01");
+  });
+
+  it("体重の不正値で保存できなくても入力は保護する", () => {
+    render(<MealLogger sidebar />);
+    edit("体重 (kg)", "301");
+    expect(button("保存")).toBeDisabled();
+    edit("日付", "2020-01-01");
+    fireEvent.click(button("編集を続ける"));
+    expect(screen.getByLabelText("体重 (kg)")).toHaveValue(301);
+  });
+});
+
 it("一覧外の日付の応答前に変更した欄を守り、別日の応答や空の日付では保存させない", () => {
   mockList.data = [existing];
   const view = render(<MealLogger sidebar />);
   fireEvent.click(button("チートデイ"));
   expect(button("チートデイ")).toHaveAttribute("aria-pressed", "false");
   edit("日付", "2020-01-02");
+  fireEvent.click(button("破棄して日付を変更"));
   expect(mockByDate).toHaveBeenLastCalledWith("2020-01-02", true);
   edit("メモ", "過去の入力");
   expect(button("保存")).toBeDisabled();
@@ -100,6 +173,7 @@ it("一覧外の日付の応答前に変更した欄を守り、別日の応答�
   expect(button("保存")).toBeEnabled();
 
   edit("日付", "2020-01-01");
+  fireEvent.click(button("破棄して日付を変更"));
   expect(screen.getByLabelText("メモ")).toHaveValue("");
   expect(screen.getByLabelText("体重 (kg)")).toHaveValue(null);
   edit("メモ", "新しい日");
@@ -109,6 +183,7 @@ it("一覧外の日付の応答前に変更した欄を守り、別日の応答�
   expect(screen.getByText("新規入力")).toBeVisible();
   expect(button("保存")).toBeEnabled();
   fireEvent.click(button("日付をクリア"));
+  fireEvent.click(button("破棄して日付をクリア"));
   edit("メモ", "日付未設定");
   expect(button("保存")).toBeDisabled();
 });
@@ -197,6 +272,7 @@ describe("保存応答と次の編集", () => {
     edit("メモ", "保存対象");
     fireEvent.click(button("保存"));
     edit("日付", date);
+    if (date !== existing.log_date) fireEvent.click(button("破棄して日付を変更"));
     edit("メモ", "次の編集");
     await finish();
     act(() => jest.advanceTimersByTime(2000));
