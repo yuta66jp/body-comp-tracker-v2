@@ -349,6 +349,8 @@ export default async function DashboardPage() {
             goalWeight={goalWeight ?? null}
             contestDate={contestDate ?? null}
             avgCalories={weeklyReview.nutrition.avgCalories}
+            goalCalories={settingsResult.kind === "ok" ? settings.goalCalories : undefined}
+            intakePeriod={{ label: weeklyReview.weekLabel, days: weeklyReview.nutrition.daysLogged, mealDays: weeklyReview.nutrition.mealDays }}
             monthlyGoalProgress={monthlyGoalProgress}
             currentMonthMinWeight={currentMonthMinWeight}
             bulkPlanPace={bulkPlanPace}

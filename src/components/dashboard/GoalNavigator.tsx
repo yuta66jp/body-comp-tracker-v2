@@ -30,6 +30,7 @@ import { isCutGoalAchieved, calcGoalStatus, calcKcalCorrection, PACE_CALC_MIN_DA
 import type { MonthlyGoalProgress } from "@/lib/utils/calcMonthlyGoalProgress";
 import type { BulkWeeklyPlanPace } from "@/lib/utils/bulkWeeklyPlanPace";
 import { bulkPaceRecordNote, formatBulkChange, getBulkPacePresentation } from "./bulkPacePresentation";
+import { mealDaysLabel, type MealDays } from "@/lib/utils/nutritionRecord";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 
 interface GoalNavigatorProps {
@@ -38,8 +39,11 @@ interface GoalNavigatorProps {
   phase: string;
   goalWeight: number | null;
   contestDate: string | null;
-  /** 直近 7 暦日の平均摂取カロリー (kcal/日). 目標摂取の算出基準 */
+  /** 直近 7 暦日の平均摂取カロリー (kcal/日). 試算の算出基準 */
   avgCalories: number | null;
+  /** 未登録は null、取得できなかった場合は undefined */
+  goalCalories?: number | null;
+  intakePeriod?: { label: string; days: number; mealDays?: MealDays };
   /** 今月目標に対する進捗 (calcMonthlyGoalProgress の結果) */
   monthlyGoalProgress: MonthlyGoalProgress;
   /** 当月内の最小実測体重 (kg) */
@@ -160,7 +164,7 @@ function MetricRow({
   note?: string;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-2">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
       <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{label}</span>
       <span className={`text-right font-semibold tabular-nums ${valueColor ?? "text-slate-800 dark:text-slate-300"}`}>
         {value}
@@ -205,6 +209,8 @@ export function GoalNavigator({
   phase,
   goalWeight,
   avgCalories,
+  goalCalories,
+  intakePeriod,
   monthlyGoalProgress,
   currentMonthMinWeight,
   bulkPlanPace,
@@ -300,7 +306,10 @@ export function GoalNavigator({
   const missingGoal = goalWeight === null;
 
   // ── kcal 表示の補足 ──
-  // 現在の平均摂取カロリー + 推奨調整 で目標摂取を算出
+  // 現在の平均摂取カロリー + 推奨調整 で試算。設定値は変更しない
+  const showIntake = isCut && !reached && !["deadline_today", "deadline_ended", "no_contest"].includes(status);
+  const configured = goalCalories === undefined ? "取得失敗"
+    : goalCalories !== null && goalCalories > 0 ? `${goalCalories.toLocaleString("ja-JP")} kcal/日` : "未設定";
   const recommendedIntake =
     avgCalories !== null && kcalCorrection !== null
       ? Math.round(avgCalories + kcalCorrection)
@@ -473,6 +482,7 @@ export function GoalNavigator({
         {/* ─── 列3: 調整提案 ─── */}
         <div className="flex flex-col gap-1.5 border-t border-slate-100 p-5 sm:border-t-0 dark:border-slate-700">
           <SectionLabel icon={<Utensils size={11} />}>調整提案</SectionLabel>
+          {showIntake && <MetricRow label="設定中の目標" value={configured} />}
 
           {!isCut ? (
             <>
@@ -498,49 +508,37 @@ export function GoalNavigator({
             </>
           ) : recommendedIntake !== null && recommendedIntake <= 0 ? (
             <p className="text-sm leading-relaxed text-amber-700 dark:text-amber-400">
-              現在の条件では目標摂取量を提案できません。大会日と目標体重を見直してください。
+              現在の条件では摂取量を試算できません。大会日と目標体重を見直してください。
             </p>
           ) : avgCalories === null && kcalCorrection !== null ? (
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              摂取カロリーを記録すると、平均摂取量に基づく調整案を表示します。
+              集計対象の食事がありません。摂取カロリーを記録して一日分を確定すると、試算を表示します。
             </p>
           ) : (
           <>
-          {kcalCorrection !== null && Math.abs(kcalCorrection) >= 50 && (
+          {kcalCorrection !== null && recommendedIntake !== null && avgCalories !== null && (
             <>
               <MetricRow
                 label="推奨調整"
-                value={fmtKcal(kcalCorrection)}
+                value={Math.abs(kcalCorrection) < 50 ? "現状維持" : fmtKcal(kcalCorrection)}
                 valueColor={kcalCorrection < 0 ? "text-rose-600" : "text-emerald-600"}
               />
-              {recommendedIntake !== null && (
-                <MetricRow
-                  label="目標摂取"
-                  value={`${recommendedIntake.toLocaleString()} kcal/日`}
-                  valueColor="text-slate-700 dark:text-slate-300"
-                />
-              )}
-            </>
-          )}
-          {kcalCorrection !== null && Math.abs(kcalCorrection) < 50 && (
-            <>
-              <MetricRow
-                label="推奨調整"
-                value="現状維持"
-                valueColor="text-emerald-600"
-              />
-              {recommendedIntake !== null && (
-                <MetricRow
-                  label="目標摂取"
-                  value={`${recommendedIntake.toLocaleString()} kcal/日`}
-                  valueColor="text-slate-700 dark:text-slate-300"
-                />
-              )}
+              <div className="rounded-xl bg-blue-50 p-3 dark:bg-blue-950/40">
+                <MetricRow label="調整後の試算" value={`${recommendedIntake.toLocaleString()} kcal/日`}
+                  valueColor="text-blue-700 dark:text-blue-300" />
+                <div className="mt-1 space-y-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {intakePeriod && (
+                    <p>{intakePeriod.label}<br />{mealDaysLabel(intakePeriod.days, intakePeriod.mealDays)}</p>
+                  )}
+                  <p>平均 {Math.round(avgCalories).toLocaleString()} kcal/日 ・ 補正 {fmtKcal(kcalCorrection || 0)}</p>
+                  <p>設定中の目標には自動反映されません。</p>
+                </div>
+              </div>
             </>
           )}
           {kcalCorrection === null && !missingGoal && (
             <p className="text-xs text-slate-400 dark:text-slate-500">
-              ペースデータが蓄積されると表示されます
+              ペースを計算できるようになると試算を表示します
             </p>
           )}
           {missingGoal && (
