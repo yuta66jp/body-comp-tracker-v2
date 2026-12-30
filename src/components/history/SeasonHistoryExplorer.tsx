@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { SeasonComparisonPicker } from "./SeasonComparisonPicker";
+import { type SeasonSelection, updateSeasonSelection } from "@/lib/utils/seasonSelection";
 import { DaysOutChart } from "@/components/history/DaysOutChart";
 import { SeasonComparisonAccordion } from "@/components/history/SeasonComparisonAccordion";
 import { SeasonComparisonTable } from "@/components/history/SeasonComparisonTable";
@@ -68,10 +70,9 @@ export function SeasonHistoryExplorer({
 }: SeasonHistoryExplorerProps) {
   const [showOlderSeasons, setShowOlderSeasons] = useState(false);
   const editorRef = useRef<CompletedSeasonEditorHandle>(null);
-  const defaultRecord =
-    records.find((record) => record.season.status === "active") ?? records.at(-1) ?? null;
-  const [selectedId, setSelectedId] = useState<number | null>(defaultRecord?.season.id ?? null);
-  const selected = records.find((record) => record.season.id === selectedId) ?? defaultRecord;
+  const [choice, setChoice] = useState<SeasonSelection>();
+  const selection = useMemo(() => updateSeasonSelection(records, choice), [records, choice]);
+  const selected = records.find((record) => record.season.id === selection.baseId);
   const sortedRecords = useMemo(
     () => [...records].sort((a, b) =>
       b.season.startDate.localeCompare(a.season.startDate) || b.season.id - a.season.id
@@ -87,7 +88,7 @@ export function SeasonHistoryExplorer({
   const comparison = useMemo(() => {
     if (!selected) return null;
     const samePhase = records.filter(
-      (record) => record.season.phase === selected.season.phase
+      (record) => selection.visibleIds.includes(record.season.id)
     );
     const calendars = samePhase.map((record) => buildSeasonCalendar(record, today));
     const atDay = (day: number) => calendars.map((calendar) =>
@@ -115,7 +116,7 @@ export function SeasonHistoryExplorer({
         selected.season.phase
       ),
     };
-  }, [records, selected, today]);
+  }, [records, selected, selection, today]);
 
   const deadlineLabel = selected?.season.phase === "Bulk" ? "目標日" : "大会日";
   const nextSeasonStartDate = selected
@@ -133,6 +134,10 @@ export function SeasonHistoryExplorer({
     }
   }
 
+  function handleSelection(next: SeasonSelection) {
+    if (next.baseId !== null) requestSelection(next.baseId, () => setChoice(next));
+  }
+
   function renderSeasonCard(record: SeasonHistoryRecord) {
     const isSelected = record.season.id === selected?.season.id;
     const periodEnd = record.season.endDate ?? "進行中";
@@ -141,7 +146,7 @@ export function SeasonHistoryExplorer({
         key={record.season.id}
         type="button"
         aria-pressed={isSelected}
-        onClick={() => requestSelection(record.season.id, () => setSelectedId(record.season.id))}
+        onClick={() => handleSelection(updateSeasonSelection(records, selection, { type: "base", id: record.season.id }))}
         className={`rounded-xl border p-4 text-left transition-colors ${
           isSelected
             ? "border-blue-400 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-950/30"
@@ -173,6 +178,7 @@ export function SeasonHistoryExplorer({
 
   return (
     <div className="space-y-6">
+      <SeasonComparisonPicker records={records} selection={selection} onChange={handleSelection} />
       {unassignedLogCount > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:border-amber-700/50 dark:bg-amber-900/30 dark:text-amber-300">
           シーズン未所属の日次ログが {unassignedLogCount} 件あります。所属が確定するまでシーズン比較には含めていません。
