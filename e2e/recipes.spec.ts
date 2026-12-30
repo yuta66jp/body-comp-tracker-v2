@@ -45,7 +45,23 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await page.getByRole("button", { name: "食事・体重を記録する" }).click();
     const dialog = page.getByRole("dialog", { name: "食事・体重ログ入力" });
     await dialog.getByLabel("日付", { exact: true }).fill(date);
-    await dialog.getByLabel("体重 (kg)", { exact: true }).fill("70");
+    const weight = dialog.getByLabel("体重 (kg)", { exact: true });
+    await weight.fill("70");
+    const confirm = page.getByRole("dialog", { name: "未保存の入力の確認" });
+    for (const requestClose of [
+      () => page.mouse.click(5, 5),
+      () => dialog.getByRole("button", { name: "食事ログを閉じる" }).click(),
+      () => page.keyboard.press("Escape"),
+    ]) {
+      await requestClose();
+      await expect(confirm.getByRole("button", { name: "編集を続ける" })).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(confirm.getByRole("button", { name: "破棄して閉じる" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(confirm).toHaveCount(0);
+      await expect(weight).toBeFocused();
+      await expect(weight).toHaveValue("70");
+    }
     await dialog.getByRole("button", { name: "食品を追加", exact: true }).click();
     await dialog.getByRole("tab", { name: "料理", exact: true }).click();
     await dialog.getByLabel("記録する料理を検索").fill(copiedName);

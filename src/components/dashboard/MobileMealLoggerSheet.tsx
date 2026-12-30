@@ -17,23 +17,36 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { PenLine, X, ChevronRight } from "lucide-react";
-import { MealLogger } from "@/components/meal/MealLogger";
+import { MealLogger, type MealLoggerHandle } from "@/components/meal/MealLogger";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 export function MobileMealLoggerSheet() {
   const [open, setOpen] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const formRef = useRef<MealLoggerHandle>(null);
+  const lastFormFocus = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const closeSheet = useCallback(() => {
+    lastFormFocus.current = null;
+    setConfirmClose(false);
     setOpen(false);
     triggerRef.current?.focus();
   }, []);
 
+  const requestClose = useCallback(() => {
+    if (formRef.current?.hasUnsavedChanges) setConfirmClose(true);
+    else closeSheet();
+  }, [closeSheet]);
+
   useEffect(() => {
-    if (!open) return;
-    closeButtonRef.current?.focus();
-  }, [open]);
+    if (!open || confirmClose) return;
+    const last = lastFormFocus.current;
+    if (last?.isConnected && !last.matches(":disabled")) last.focus();
+    else closeButtonRef.current?.focus();
+  }, [open, confirmClose]);
 
   // Escape キーで閉じる / Tab フォーカスをダイアログ内に閉じ込める
   useEffect(() => {
@@ -41,7 +54,7 @@ export function MobileMealLoggerSheet() {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (e.key === "Escape") {
-        closeSheet();
+        requestClose();
         return;
       }
 
@@ -84,13 +97,15 @@ export function MobileMealLoggerSheet() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, closeSheet]);
+  }, [open, requestClose]);
 
   // sheet / modal open 中は body スクロールを抑制
   useEffect(() => {
-    document.body.style.overflow = open ? "hidden" : "";
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      document.body.style.overflow = "";
+      document.body.style.overflow = previous;
     };
   }, [open]);
 
@@ -117,7 +132,7 @@ export function MobileMealLoggerSheet() {
         <div
           className="fixed inset-0 z-50 bg-black/40"
           aria-hidden="true"
-          onClick={closeSheet}
+          onClick={requestClose}
         />
       )}
 
@@ -154,7 +169,7 @@ export function MobileMealLoggerSheet() {
             <button
               ref={closeButtonRef}
               type="button"
-              onClick={closeSheet}
+              onClick={requestClose}
               aria-label="食事ログを閉じる"
               className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
             >
@@ -170,11 +185,27 @@ export function MobileMealLoggerSheet() {
             className="overflow-y-auto"
             style={{ maxHeight: "calc(min(88svh, 85vh) - 56px)" }}
           >
-            <div className="px-5 py-4 overflow-hidden">
-              <MealLogger sidebar showHeader={false} onSaveSuccess={closeSheet} />
+            <div
+              className="px-5 py-4 overflow-hidden"
+              onFocusCapture={(event) => {
+                // 日付確認はポータルなので、フォーム内の実要素だけを記憶する。
+                if (event.currentTarget.contains(event.target)) lastFormFocus.current = event.target;
+              }}
+            >
+              <MealLogger ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
             </div>
           </div>
         </div>
+      )}
+      {confirmClose && (
+        <ConfirmDialog
+          label="未保存の入力の確認"
+          message="未保存の入力を破棄して、記録画面を閉じますか？"
+          cancelLabel="編集を続ける"
+          confirmLabel="破棄して閉じる"
+          onCancel={() => setConfirmClose(false)}
+          onConfirm={closeSheet}
+        />
       )}
     </div>
   );

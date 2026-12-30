@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MealLogger } from "./MealLogger";
+import { MobileMealLoggerSheet } from "@/components/dashboard/MobileMealLoggerSheet";
 import { saveDailyLog } from "@/app/actions/saveDailyLog";
 import { toJstDateStr } from "@/lib/utils/date";
 import type { DailyLog } from "@/lib/supabase/types";
@@ -246,6 +247,82 @@ it("未登録と確定した日は通常の保存ができる", async () => {
   await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ weight: 68 })));
 });
 
+describe("記録画面の手動クローズ", () => {
+  const open = () => {
+    mockList.data = [existing];
+    render(<MobileMealLoggerSheet />);
+    const trigger = button("食事・体重を記録する");
+    fireEvent.click(trigger);
+    return trigger;
+  };
+  const esc = () => fireEvent.keyDown(document, { key: "Escape" });
+  const close = () => fireEvent.click(button("食事ログを閉じる"));
+
+  it.each(["背景", "×", "Esc"])("%s から編集を続けると入力とフォーカスを保ち、破棄で閉じる", (method) => {
+    const trigger = open();
+    const request = () => {
+      if (method === "Esc") return esc();
+      if (method === "×") return close();
+      fireEvent.click(screen.getByRole("dialog").previousElementSibling!);
+    };
+    fireEvent.click(button("食品を追加"));
+    fireEvent.click(button("テスト食品を追加"));
+    const memo = screen.getByLabelText("メモ");
+    memo.focus();
+    edit("メモ", "入力を保持");
+    request();
+    expect(button("編集を続ける")).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(button("破棄して閉じる")).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(button("編集を続ける")).toHaveFocus();
+    esc();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(memo).toHaveFocus();
+    request();
+    fireEvent.click(button("編集を続ける"));
+    expect(memo).toHaveValue("入力を保持");
+    expect(screen.getByLabelText("日付")).toHaveValue(existing.log_date);
+    expect(button("食事を置き換えて保存")).toBeEnabled();
+    request();
+    fireEvent.click(button("破棄して閉じる"));
+    expect(trigger).toHaveFocus();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(saveDailyLog).not.toHaveBeenCalled();
+  });
+
+  it("検索のみならすぐ閉じ、日付の確認からEscで戻った後も未保存の体重を保護する", () => {
+    const trigger = open();
+    fireEvent.click(button("食品を追加"));
+    fireEvent.change(screen.getByPlaceholderText("食品名で検索..."), { target: { value: "食品" } });
+    close();
+    expect(trigger).toHaveFocus();
+    fireEvent.click(trigger);
+    edit("体重 (kg)", "301");
+    fireEvent.click(button("日付をクリア"));
+    esc();
+    expect(screen.getByLabelText("体重 (kg)")).toHaveValue(301);
+    close();
+    expect(button("破棄して閉じる")).toBeVisible();
+  });
+
+  it("保存失敗後は確認し、再送成功後は確認なしで自動的に閉じる", async () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    (saveDailyLog as jest.Mock).mockResolvedValueOnce({ ok: false, message: "保存エラー" });
+    const trigger = open();
+    edit("体重 (kg)", "69");
+    fireEvent.click(button("保存"));
+    await screen.findByText("保存エラー");
+    error.mockRestore();
+    close();
+    fireEvent.click(button("編集を続ける"));
+    expect(screen.getByLabelText("体重 (kg)")).toHaveValue(69);
+    fireEvent.click(button("保存"));
+    await waitFor(() => expect(trigger).toHaveFocus(), { timeout: 2000 });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
 describe("保存応答と次の編集", () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -281,6 +358,21 @@ describe("保存応答と次の編集", () => {
     expect(close).not.toHaveBeenCalled();
     expect(mockList.mutate).toHaveBeenCalledTimes(1);
     expect(mockList.invalidateDate).toHaveBeenCalledWith(existing.log_date);
+  });
+
+  it("保存応答を待つ間に始めた編集も、手動クローズ時に破棄を確認する", async () => {
+    const finish = delaySave();
+    render(<MobileMealLoggerSheet />);
+    fireEvent.click(button("食事・体重を記録する"));
+    edit("メモ", "保存対象");
+    fireEvent.click(button("保存"));
+    edit("メモ", "次の編集");
+    await finish();
+    act(() => jest.advanceTimersByTime(2000));
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(button("編集を続ける"));
+    expect(screen.getByLabelText("メモ")).toHaveValue("次の編集");
+    expect(saveDailyLog).toHaveBeenCalledTimes(1);
   });
 
   it("保存通知後に再表示した画面を古いタイマーで閉じない", async () => {
