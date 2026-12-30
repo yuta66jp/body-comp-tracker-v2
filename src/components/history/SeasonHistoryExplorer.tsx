@@ -7,9 +7,7 @@ import { useMemo, useRef, useState } from "react";
 import { SeasonComparisonPicker } from "./SeasonComparisonPicker";
 import { type SeasonSelection, updateSeasonSelection } from "@/lib/utils/seasonSelection";
 import { DaysOutChart } from "@/components/history/DaysOutChart";
-import { SeasonComparisonAccordion } from "@/components/history/SeasonComparisonAccordion";
-import { SeasonComparisonTable } from "@/components/history/SeasonComparisonTable";
-import { SeasonLowChart } from "@/components/history/SeasonLowChart";
+import { SeasonResults } from "./SeasonResults";
 import { TodayWindowComparison } from "@/components/history/TodayWindowComparison";
 import { CompletedSeasonEditor, type CompletedSeasonEditorHandle } from "@/components/history/CompletedSeasonEditor";
 import type { SeasonHistoryDailyLog } from "@/lib/queries/dailyLogs";
@@ -17,7 +15,6 @@ import type {
   LegacySeasonHistoryRecord,
   SeasonHistoryRecord,
 } from "@/lib/utils/seasonHistory";
-import { calcSeasonMeta } from "@/lib/utils/calcSeason";
 import { seasonMetrics, type SeasonMetric } from "@/lib/utils/seasonMetrics";
 import { buildSeasonCalendar } from "@/lib/utils/seasonComparison";
 import { buildSeasonTimeline, CUT_MILESTONES } from "@/lib/utils/seasonTimeline";
@@ -114,7 +111,7 @@ export function SeasonHistoryExplorer({
       samePhase, series, legend, seasonLabels, timeline,
       milestoneRows: timeline.points.filter(({ position }) => !isCut ||
         CUT_MILESTONES.some((day) => position === day)),
-      seasonMeta: calcSeasonMeta(samePhase.flatMap((record) => record.logs), selected.season.phase),
+      calendars,
     };
   }, [records, selected, selection, today, sortedRecords, keepLegend]);
 
@@ -241,13 +238,8 @@ export function SeasonHistoryExplorer({
         </section>
       )}
 
-      {selected && comparison && comparison.samePhase.length > 1 && (
-        <details className="rounded-2xl border border-slate-200 bg-white px-4 dark:border-slate-700 dark:bg-slate-900">
-          <summary className="cursor-pointer py-4 text-sm font-semibold">時点別の比較とシーズン結果</summary>
-          <div className="md:hidden"><SeasonComparisonAccordion milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} deadlineLabel={deadlineLabel} /></div>
-          <div className="hidden md:block"><SeasonComparisonTable milestoneRows={comparison.milestoneRows} seasonMeta={comparison.seasonMeta} seasons={comparison.seasonLabels} currentSeason={selected.seriesLabel} isCut={selected.season.phase === "Cut"} deadlineLabel={deadlineLabel} /></div>
-          {comparison.seasonMeta.length > 0 && <SeasonLowChart seasons={comparison.seasonMeta} currentSeason={selected.seriesLabel} phase={selected.season.phase} />}
-        </details>
+      {comparison && (
+        <SeasonResults calendars={comparison.calendars} seasons={comparison.seasonLabels} milestoneRows={comparison.milestoneRows} />
       )}
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">

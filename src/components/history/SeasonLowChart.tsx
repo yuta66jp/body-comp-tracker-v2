@@ -1,164 +1,70 @@
-"use client";
-
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Cell,
-  LabelList,
-  ResponsiveContainer,
-} from "recharts";
-import type { TooltipValueType, RenderableText } from "recharts";
-import type { SeasonMeta } from "@/lib/utils/calcSeason";
-import { useIsDark } from "@/lib/hooks/useIsDark";
-import { buildTooltipStyle } from "@/lib/utils/rechartsFormatter";
 import type { SeasonPhase } from "@/lib/domain/season";
+import { formatMetric, metricDifference } from "@/lib/utils/seasonMetrics";
+import type { SeasonResult } from "@/lib/utils/seasonResults";
 
-interface SeasonLowTooltipEntry {
-  payload?: {
-    delta?: number | null;
-    isCurrent?: boolean;
-    peakDate?: string | null;
-  };
-}
-
-interface SeasonLowChartProps {
-  seasons: SeasonMeta[];       // 同フェーズのシーズン集計
-  currentSeason?: string;      // 選択中シーズンのラベル
-  phase?: SeasonPhase;
-}
-
-// 過去シーズン: 古→新 でグレー系（薄→濃）、現在シーズン: 青
-const PAST_COLORS = ["#d1d5db", "#9ca3af", "#6b7280", "#4b5563", "#334155"];
-const CURRENT_COLOR = "#3b82f6";
-
-export function SeasonLowChart({ seasons, currentSeason, phase = "Cut" }: SeasonLowChartProps) {
-  const isDark = useIsDark();
-  const gridColor = isDark ? "#334155" : "#f0f0f0";
-  const tickColor = isDark ? "#94a3b8" : "#64748b";
-  const tooltipStyle = buildTooltipStyle(isDark);
-  const isCut = phase === "Cut";
-  const peakLabel = isCut ? "仕上がり体重" : "最高体重";
-  const deadlineLabel = isCut ? "大会日" : "目標日";
-
-  const data = seasons.map((s, i) => {
-    const prev = seasons[i - 1];
-    const delta = prev ? s.peakWeight - prev.peakWeight : null;
-    const isCurrent = s.season === currentSeason;
-    return {
-      season: s.season.replace(/_/g, " "),
-      rawSeason: s.season,
-      weight: s.peakWeight,
-      peakDate: s.peakDate,
-      targetDate: s.targetDate,
-      delta,
-      isCurrent,
-    };
-  });
-
-  const allWeights = data.map((d) => d.weight);
-  const minW = Math.min(...allWeights);
-  const maxW = Math.max(...allWeights);
-
-  // 過去シーズンのインデックス（色の割り当てに使う）
-  let pastIdx = 0;
+/** 表示対象の開始日順で比べる。未測定の季を飛ばして別の相手との差は作らない。 */
+export function SeasonLowChart({ results, phase }: {
+  results: SeasonResult[];
+  phase: SeasonPhase;
+}) {
+  const ordered = [...results].sort((a, b) => a.startDate.localeCompare(b.startDate) || a.id - b.id);
+  const label = phase === "Cut" ? "最低体重" : "最高体重";
+  const max = ordered.reduce((n, r) => Math.max(n, r.peak?.weight ?? 0), 0);
+  const scale = Math.ceil(max / 5) * 5;
 
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <h2 className="mb-1 text-base font-semibold text-gray-700 dark:text-slate-200">シーズン別 {peakLabel}（Season {isCut ? "Low" : "High"}）</h2>
-      <p className="mb-4 text-xs text-gray-400 dark:text-slate-500">各シーズンの{isCut ? "最小" : "最大"}体重を同フェーズで比較します</p>
-      <ResponsiveContainer width="100%" height={260}>
-        <BarChart data={data} margin={{ top: 24, right: 8, bottom: 4, left: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-          <XAxis dataKey="season" tick={{ fontSize: 10, fill: tickColor }} />
-          <YAxis
-            domain={[Math.floor(minW) - 1, Math.ceil(maxW) + 1]}
-            tick={{ fontSize: 11, fill: tickColor }}
-            width={44}
-            tickFormatter={(v: number) => `${v}kg`}
-          />
-          <Tooltip
-            {...tooltipStyle}
-            formatter={(v: TooltipValueType | undefined, _: number | string | undefined, entry: SeasonLowTooltipEntry) => {
-              const { delta, isCurrent, peakDate } = entry?.payload ?? {};
-              const deltaStr = delta !== null && delta !== undefined
-                ? ` (前年比 ${delta > 0 ? "+" : ""}${delta.toFixed(1)}kg)`
-                : "";
-              const tag = isCurrent ? " [選択中]" : "";
-              const dateStr = peakDate ? ` / ${peakDate}` : "";
-              return [`${Number(v).toFixed(1)} kg${deltaStr}${dateStr}${tag}`, peakLabel];
-            }}
-          />
-          <Bar dataKey="weight" radius={[6, 6, 0, 0]}>
-            {data.map((entry) => {
-              let color: string;
-              if (entry.isCurrent) {
-                color = CURRENT_COLOR;
-              } else {
-                color = PAST_COLORS[pastIdx % PAST_COLORS.length]!;
-                pastIdx++;
-              }
-              return <Cell key={entry.season} fill={color} />;
-            })}
-            <LabelList
-              dataKey="weight"
-              position="top"
-              fontSize={12}
-              fill={tickColor}
-              formatter={(v: RenderableText) => typeof v === "number" ? `${v.toFixed(1)}kg` : ""}
-            />
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-
-      {/* 前年差分テーブル */}
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-100 text-left text-xs text-gray-500 dark:border-slate-700 dark:text-slate-400">
-              <th className="pb-2 pr-4 font-medium">シーズン</th>
-              <th className="pb-2 pr-4 font-medium text-right">{deadlineLabel}</th>
-              <th className="pb-2 pr-4 font-medium text-right">{peakLabel}</th>
-              <th className="pb-2 font-medium text-right">前年差</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((row) => (
-              <tr
-                key={row.season}
-                className={`border-b border-gray-50 hover:bg-gray-50 dark:border-slate-700/60 dark:hover:bg-slate-800 ${row.isCurrent ? "font-semibold" : ""}`}
-              >
-                <td className="py-2 pr-4 text-gray-800 dark:text-slate-200">
-                  {row.season}
-                  {row.isCurrent && (
-                    <span className="ml-1.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
-                      選択中
-                    </span>
-                  )}
-                </td>
-                <td className="py-2 pr-4 text-right text-gray-500 dark:text-slate-400">{row.targetDate}</td>
-                <td className="py-2 pr-4 text-right font-semibold text-gray-800 dark:text-slate-200">
-                  {row.weight.toFixed(1)} kg
-                </td>
-                <td className={`py-2 text-right text-sm font-medium ${
-                  row.delta === null
-                    ? "text-gray-300 dark:text-slate-600"
-                    : (isCut ? row.delta < 0 : row.delta > 0)
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-rose-500 dark:text-rose-400"
-                }`}>
-                  {row.delta !== null
-                    ? `${row.delta > 0 ? "+" : ""}${row.delta.toFixed(1)} kg`
-                    : "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <section className="border-t border-slate-200 pt-4 dark:border-slate-700">
+      <h3 className="font-semibold">シーズン別の{label}の推移</h3>
+      {ordered.length > 1 && (
+        <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+          表示中のシーズンを開始日順に並べています。前シーズン差は各シーズンの{label}から直前の行の{label}を引いた値です。
+        </p>
+      )}
+      {max > 0 && (
+        <div className="mt-3 flex justify-between text-xs tabular-nums text-slate-500 dark:text-slate-400" aria-hidden="true">
+          <span>0 kg</span><span>{scale} kg</span>
+        </div>
+      )}
+      <ol className="divide-y divide-slate-100 text-sm tabular-nums dark:divide-slate-800">
+        {ordered.map((row, index) => {
+          const previous = ordered[index - 1];
+          const diff = row.active || previous?.active ? null
+            : metricDifference(row.peak?.weight ?? null, previous?.peak?.weight ?? null);
+          const base = results.length > 1 && row.id === results[0]?.id;
+          return (
+            <li key={row.id} className="space-y-1.5 py-3 [overflow-wrap:anywhere]">
+              <div className="flex flex-wrap items-baseline justify-between gap-1">
+                <h4 className="font-semibold">
+                  {row.name}
+                  {base && <span className="ml-1 text-xs text-blue-700 dark:text-blue-300">基準</span>}
+                </h4>
+                <span className="text-xs text-slate-600 dark:text-slate-300">
+                  {row.startDate} 〜 {row.active ? "進行中" : row.endDate ?? "終了日未設定"}
+                </span>
+              </div>
+              {row.peak && (
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+                  <div
+                    className={`h-full rounded-full ${base ? "bg-blue-600 dark:bg-blue-300" : "bg-slate-400 dark:bg-slate-500"}`}
+                    style={{ width: `${row.peak.weight / scale * 100}%` }}
+                  />
+                </div>
+              )}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                {row.peak ? (
+                  <span>
+                    <strong className="text-sm text-slate-800 dark:text-slate-100">{formatMetric(row.peak.weight)} kg</strong>
+                    {row.active && "（暫定）"}　測定日 {row.peak.date}
+                  </span>
+                ) : <span>未測定</span>}
+                {previous && diff !== null && (
+                  <span>前シーズン差 {formatMetric(diff, true)} kg（{row.name} − {previous.name}）</span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
