@@ -49,9 +49,11 @@ export function TodayWindowComparison({ metric, seasons, entries, series, legend
   const title = { weight: "平均体重", change: "開始比", left: "目標まで" }[metric];
   const peer = entries.length === 2 ? entries[1] : null;
   const pairDiff = peer ? diff(1) : null;
+  // 狭い画面では時点ボタンの直下に要約を置き、時点の見出しは明細表の直前に残す。
+  const divider = pairDiff === null ? "border-t pt-3" : "min-[24rem]:border-t min-[24rem]:pt-3";
   return (
-    <div className="flex min-w-0 flex-col border-t border-slate-100 pt-3 text-sm text-slate-800 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 dark:border-slate-800 dark:text-slate-100">
-      <div className="order-first mb-2 flex flex-wrap items-center justify-between gap-1">
+    <div className={`flex min-w-0 flex-col ${divider} border-slate-100 text-sm text-slate-800 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 dark:border-slate-800 dark:text-slate-100`}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-1 min-[24rem]:order-first">
         <h3 className="font-bold" aria-live="polite">{label}</h3>
         <span className="text-xs text-slate-600 dark:text-slate-300">{entries.length}シーズン・kg</span>
       </div>
@@ -102,7 +104,7 @@ export function TodayWindowComparison({ metric, seasons, entries, series, legend
         差 ＝ 基準（{series[0].name}）− {peer ? series[1]?.name : "各シーズン"}
       </p>
       {pairDiff !== null && (
-        <div className="order-first mb-2 rounded-xl bg-blue-50 px-3 py-2 lg:order-none lg:mb-0 lg:mt-2 lg:py-3 dark:bg-blue-950/60">
+        <div className="order-first mb-2 rounded-xl bg-blue-50 px-3 py-1 min-[24rem]:py-2 lg:order-none lg:mb-0 lg:mt-2 lg:py-3 dark:bg-blue-950/60">
           <dl aria-label="2シーズンの比較要約" className="grid grid-cols-2 items-end gap-x-2 text-center tabular-nums lg:block lg:text-left">
             <div className="lg:hidden">
               <dt className="text-xs">基準</dt>
