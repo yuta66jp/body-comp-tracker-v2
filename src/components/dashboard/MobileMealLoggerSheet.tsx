@@ -50,6 +50,31 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals }: { legacyNutrit
     else closeButtonRef.current?.focus();
   }, [open, confirmClose]);
 
+  // ソフトウェアキーボードで可視領域が縮んだ場合も、保存欄を画面内に残す。
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const panel = panelRef.current;
+    if (!open || !viewport || !panel) return;
+    let previousHeight = viewport.height;
+    function resize() {
+      if (!panel || !viewport) return;
+      panel.style.setProperty("--meal-height", `${viewport.height}px`);
+      panel.style.setProperty("--meal-bottom", `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`);
+      const input = document.activeElement;
+      if (viewport.height < previousHeight && input instanceof HTMLInputElement && panel.contains(input)) {
+        input.scrollIntoView({ block: "nearest" });
+      }
+      previousHeight = viewport.height;
+    }
+    resize();
+    viewport.addEventListener("resize", resize);
+    viewport.addEventListener("scroll", resize);
+    return () => {
+      viewport.removeEventListener("resize", resize);
+      viewport.removeEventListener("scroll", resize);
+    };
+  }, [open]);
+
   // Escape キーで閉じる / Tab フォーカスをダイアログ内に閉じ込める
   useEffect(() => {
     if (!open) return;
@@ -76,7 +101,7 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals }: { legacyNutrit
             "[tabindex]:not([tabindex='-1'])",
           ].join(",")
         )
-      ).filter((element) => element.tabIndex !== -1);
+      ).filter((element) => element.tabIndex !== -1 && !element.matches(":disabled"));
 
       if (focusable.length === 0) return;
 
@@ -150,18 +175,18 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals }: { legacyNutrit
           aria-label="食事・体重ログ入力"
           className={[
             // 共通
-            "fixed z-50 overflow-hidden bg-white shadow-2xl dark:bg-slate-900",
-            // モバイル: bottom sheet（left-3 right-3 で両端に余白を確保）
-            "bottom-0 left-3 right-3 max-h-[88svh] rounded-t-2xl",
+            "fixed z-50 flex min-h-0 flex-col overflow-hidden bg-white shadow-2xl dark:bg-slate-900",
+            // モバイルは端末下部の安全領域を含む可視範囲に収める。
+            "bottom-[var(--meal-bottom,0px)] left-0 right-0 h-[min(91dvh,var(--meal-height,100dvh))] rounded-t-2xl",
             // PC (lg+): centered modal — bottom/right をリセットして中央配置
             "lg:bottom-auto lg:right-auto",
             "lg:top-1/2 lg:left-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2",
-            "lg:w-[520px] lg:max-h-[85vh] lg:rounded-2xl",
+            "lg:w-[534px] lg:h-[min(88dvh,840px)] lg:rounded-2xl",
           ].join(" ")}
           style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
         >
           {/* Panel ヘッダー */}
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3 dark:border-slate-700">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-1.5 dark:border-slate-700">
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-blue-50">
                 <PenLine size={14} className="text-blue-600" />
@@ -173,29 +198,20 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals }: { legacyNutrit
               type="button"
               onClick={requestClose}
               aria-label="食事ログを閉じる"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+              className="flex size-11 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
             >
               <X size={18} />
             </button>
           </div>
 
-          {/* Panel コンテンツ（スクロール可能）
-              overflow-y: auto + padding の WebKit バグ対策:
-              スクロール層とパディング層を分離することで、子要素の width:100% が
-              padding を無視して計算される iOS Chrome/Safari の既知問題を回避する */}
           <div
-            className="overflow-y-auto"
-            style={{ maxHeight: "calc(min(88svh, 85vh) - 56px)" }}
+            className="flex min-h-0 flex-1 flex-col"
+            onFocusCapture={(event) => {
+              // 日付確認はポータルなので、フォーム内の実要素だけを記憶する。
+              if (event.currentTarget.contains(event.target)) lastFormFocus.current = event.target;
+            }}
           >
-            <div
-              className="px-5 py-4 overflow-hidden"
-              onFocusCapture={(event) => {
-                // 日付確認はポータルなので、フォーム内の実要素だけを記憶する。
-                if (event.currentTarget.contains(event.target)) lastFormFocus.current = event.target;
-              }}
-            >
-              <MealLogger goals={goals} legacyNutrition={legacyNutrition} ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
-            </div>
+            <MealLogger goals={goals} legacyNutrition={legacyNutrition} ref={formRef} sidebar showHeader={false} onSaveSuccess={closeSheet} />
           </div>
         </div>
       )}
