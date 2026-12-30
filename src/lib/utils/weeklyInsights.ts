@@ -326,6 +326,9 @@ export function deriveWeeklyInsightItems(
 
   // ── 7. データ品質警告 ────────────────────────────────────────────────────
   {
+    for (const warning of quality.warnings ?? []) {
+      items.push({ status: "caution", ...warning });
+    }
     const missing: string[] = [];
     if (quality.weightMissingDays > 0) {
       missing.push(`体重 ${quality.weightMissingDays} 日`);

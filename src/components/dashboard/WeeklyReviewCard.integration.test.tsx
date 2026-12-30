@@ -102,6 +102,18 @@ function makeData(overrides: Partial<WeeklyReviewData> = {}): WeeklyReviewData {
 }
 
 describe("WeeklyReviewCard", () => {
+  it("品質警告を原因ごとに1回ずつ表示する", () => {
+    const data = makeData();
+    data.quality.warnings = [
+      { title: "食事記録を確認してください", detail: "2026-04-02　420 kcal" },
+      { title: "体重の急変があります", detail: "2026-04-02　+3.5 kg" },
+    ];
+    render(<WeeklyReviewCard data={data} phase="Cut" />);
+    expect(screen.getByText(/2026-04-02.*420 kcal/)).toBeInTheDocument();
+    expect(screen.getByText(/2026-04-02.*\+3\.5 kg/)).toBeInTheDocument();
+    expect(screen.getByText(/体重の急変/)).toBeInTheDocument();
+  });
+
   it("Bulkの品質は対象0日を100点ではなく未評価と表示する", () => {
     render(<WeeklyReviewCard data={makeData({
       quality: { totalDays: 0, score: 100, weightMissingDays: 0, caloriesMissingDays: 0 },

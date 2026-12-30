@@ -2,7 +2,7 @@ import { calcWeeklyReview } from "./calcWeeklyReview";
 import type { DashboardDailyLog } from "@/lib/supabase/types";
 import type { GoogleHealthDailyMetricForDisplay } from "@/lib/googleHealth/displayMetrics";
 import type { ReadinessMetrics } from "./calcReadiness";
-import type { DataQualityReport } from "./calcDataQuality";
+import { calcDataQuality, type DataQualityReport } from "./calcDataQuality";
 
 function makeLog(
   log_date: string,
@@ -96,6 +96,41 @@ function makeGoogleHealthMetric(
 }
 
 describe("calcWeeklyReview", () => {
+  const today = "2026-04-14";
+  const fortnight = Array.from({ length: 14 }, (_, i) => makeLog(`2026-04-${String(i + 1).padStart(2, "0")}`));
+
+  it.each([[420, "低い"], [8001, "高い"]] as const)("食事 %d kcalだけでは体重の警告を出さない", (calories, label) => {
+    const logs = [...fortnight.slice(0, -1), makeLog(today, { calories })];
+    const report = calcDataQuality(logs, today);
+    expect(report.period7.score).toBeLessThan(70);
+    const review = calcWeeklyReview(logs, makeMetrics({ weekly_rate_kg: 0 }), report, { today });
+    expect(review.stagnation.level).toBe("suspected");
+    expect(review.stagnation.qualityNote).toBeNull();
+    expect(review.findings.join(" ")).not.toMatch(/体重の急変|体重記録に欠損|体重の記録が/);
+    expect(review.quality.warnings).toEqual([{
+      title: expect.stringContaining(label),
+      detail: expect.stringContaining(`${today}　${calories.toLocaleString("ja-JP")} kcal`),
+    }]);
+  });
+
+  it.each(["Cut", "Bulk"])("%sでペース判定に関係なく食事と体重の両方を一度ずつ案内する", (phase) => {
+    const logs = [...fortnight.slice(0, -1), makeLog(today, { calories: 420, weight: 73.5 })];
+    const report = calcDataQuality(logs, today);
+    for (const rate of [null, phase === "Cut" ? -0.3 : 0.3]) {
+      const review = calcWeeklyReview(logs, makeMetrics({ weekly_rate_kg: rate }), report, { today, phase });
+      expect(review.stagnation.level).toBe(rate === null ? "data_insufficient" : "advancing");
+      expect(review.findings.filter(f => f.includes("体重の急変"))).toEqual([expect.stringMatching(/\+3\.5 kg.*2026-04-14/)]);
+      expect(review.findings.filter(f => f.includes("420 kcal"))).toHaveLength(1);
+    }
+  });
+
+  it("体重の実際の欠損は総合点にかかわらず1回だけ案内する", () => {
+    const logs = fortnight.slice(0, -1);
+    const review = calcWeeklyReview(logs, makeMetrics(), calcDataQuality(logs, today), { today });
+    expect(review.findings.filter(f => f.includes("体重の記録が 1 日未入力"))).toHaveLength(1);
+    expect(review.stagnation.qualityNote).toBeNull();
+  });
+
   it.each([0, 2, 7])("品質レポートの評価対象%d日を画面用データへ渡す", (totalDays) => {
     const report = makeQualityReport();
     report.period7.totalDays = totalDays;
