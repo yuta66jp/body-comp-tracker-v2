@@ -15,9 +15,10 @@ type DashboardQuickActionsProps = {
   legacyNutrition?: boolean;
   goals?: MealGoals | null;
   todayMeal?: TodayMeal;
+  weightCard?: React.ReactNode;
 };
 
-export function DashboardQuickActions({ googleHealthStatus, legacyNutrition, goals, todayMeal }: DashboardQuickActionsProps) {
+export function DashboardQuickActions({ googleHealthStatus, legacyNutrition, goals, todayMeal, weightCard }: DashboardQuickActionsProps) {
   const router = useRouter();
   const date = todayMeal?.date;
   useEffect(() => {
@@ -35,10 +36,10 @@ export function DashboardQuickActions({ googleHealthStatus, legacyNutrition, goa
   }, [date, router]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className={`grid min-w-0 grid-cols-1 gap-2.5 sm:gap-4 ${weightCard ? "lg:grid-cols-2 lg:[reading-flow:grid-rows]" : ""}`}>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 lg:justify-start lg:gap-x-4">
         {date && (
-          <time dateTime={date} className="text-lg font-bold text-slate-800 sm:text-xl dark:text-slate-100">
+          <time dateTime={date} className="text-base font-bold text-slate-800 min-[375px]:text-lg sm:text-xl dark:text-slate-100">
             {new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "long", day: "numeric", weekday: "short" })
               .format(new Date(date + "T00:00:00+09:00"))}
           </time>
@@ -46,6 +47,7 @@ export function DashboardQuickActions({ googleHealthStatus, legacyNutrition, goa
         <GoogleHealthSyncButton initialStatus={googleHealthStatus} />
       </div>
       <MobileMealLoggerSheet todayMeal={todayMeal} goals={goals} legacyNutrition={legacyNutrition} onStale={() => router.refresh()} />
+      {weightCard}
     </div>
   );
 }

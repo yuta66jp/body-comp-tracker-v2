@@ -38,7 +38,7 @@ jest.mock("@/lib/googleHealth/status", () => ({
   getGoogleHealthStatusForUser: jest.fn(async () => ({ status: "not_connected" })),
 }));
 jest.mock("@/components/dashboard/DashboardLayout", () => ({
-  DashboardLayout: ({ children, header }: { children: React.ReactNode; header: React.ReactNode }) => <>{header}{children}</>,
+  DashboardLayout: ({ children, header, weightCard }: { children: React.ReactNode; header: React.ReactNode; weightCard?: React.ReactNode }) => <>{header}{weightCard}{children}</>,
 }));
 jest.mock("@/components/dashboard/KpiCards", () => ({ KpiCards: jest.fn(() => null) }));
 jest.mock("@/components/dashboard/GoalNavigator", () => ({ GoalNavigator: jest.fn(() => null) }));

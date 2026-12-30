@@ -147,7 +147,7 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals, todayMeal, onSta
   }, [open]);
 
   return (
-    <div>
+    <>
       {todayMeal ? (
         <TodayMealCard today={todayMeal} goals={goals ?? null} onOpen={(event, food) => {
           if (todayMeal.date !== toJstDateStr()) {
@@ -246,6 +246,6 @@ export function MobileMealLoggerSheet({ legacyNutrition, goals, todayMeal, onSta
           onConfirm={closeSheet}
         />
       )}
-    </div>
+    </>
   );
 }

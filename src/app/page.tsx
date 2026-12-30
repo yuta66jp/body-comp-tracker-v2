@@ -311,6 +311,21 @@ export default async function DashboardPage() {
 
   return (
     <DashboardLayout
+      weightCard={logsResult.kind === "ok" && logs.length > 0 && !welcome ? (
+        <KpiCards
+          today={today}
+          measuredOn={weeklyReadinessMetrics.current_weight_date}
+          logs={weeklyLogs}
+          settings={dashboardSettings}
+          average={weeklyReview.weight.avg}
+          change={weeklyReview.weight.change}
+          currentWeight={weeklyReadinessMetrics.current_weight}
+          currentSeason={currentSeason}
+          goalReachResult={goalReachResult}
+          bufferDays={bufferDays}
+          bulkPlanPace={bulkPlanPace}
+        />
+      ) : null}
       googleHealthStatus={googleHealthStatus}
       legacyNutrition={logsResult.legacyNutrition}
       todayMeal={{
@@ -370,7 +385,6 @@ export default async function DashboardPage() {
         <>
           {!welcome && (
             <>
-              <KpiCards today={today} measuredOn={weeklyReadinessMetrics.current_weight_date} logs={weeklyLogs} settings={dashboardSettings} average={weeklyReview.weight.avg} change={weeklyReview.weight.change} currentWeight={weeklyReadinessMetrics.current_weight} currentSeason={currentSeason} goalReachResult={goalReachResult} bufferDays={bufferDays} bulkPlanPace={bulkPlanPace} />
               <WeeklySummary
                 data={weeklyReview}
                 progress={homeProgress(weeklyReadinessMetrics, activeSeason?.phase ?? null, goalWeight ?? null, bulkPlanPace)}
