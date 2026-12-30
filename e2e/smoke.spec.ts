@@ -100,7 +100,7 @@ test("シーズン履歴で一覧が表示できる", async ({ page }) => {
   await login(page);
   await page.goto("/history");
 
-  await expect(page.getByRole("heading", { name: "シーズン履歴", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^シーズン(履歴|比較)$/, level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "シーズン一覧", exact: true })).toBeVisible();
 });
 

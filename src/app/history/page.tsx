@@ -25,9 +25,9 @@ export default async function HistoryPage() {
   );
 
   return (
-    <PageShell title="シーズン履歴">
+    <PageShell title={history.records.length === 0 ? "シーズン履歴" : undefined}>
 
-      <div className="mb-4 space-y-3">
+      <div className="mb-4 space-y-3 empty:hidden">
         {seasonsResult.kind === "error" && (
           <StatusNotice status="error">
             シーズン情報を取得できませんでした。移行前のキャリア履歴だけを表示します。

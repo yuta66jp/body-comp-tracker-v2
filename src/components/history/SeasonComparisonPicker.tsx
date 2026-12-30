@@ -21,7 +21,7 @@ interface SeasonComparisonPickerProps {
 }
 
 const group = "flex items-stretch gap-0.5 rounded-xl bg-slate-200/75 p-1 dark:bg-slate-800";
-const button = "min-h-11 flex-1 rounded-lg px-2 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 md:px-4";
+const button = "min-h-11 flex-auto whitespace-nowrap rounded-lg px-1 text-sm font-semibold sm:px-2 focus-visible:outline-2 focus-visible:outline-blue-500 md:px-4";
 const control = "min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-2 text-sm font-medium text-slate-800 focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
 const inactive = "text-slate-600 hover:bg-white/60 dark:text-slate-300 dark:hover:bg-slate-700";
 
@@ -68,7 +68,7 @@ export function SeasonComparisonPicker({ records, selection, onChange }: SeasonC
   return (
     <section
       aria-label="シーズン比較の条件"
-      className="min-w-0 space-y-3 text-slate-800 dark:text-slate-100"
+      className="min-w-0 space-y-2 text-slate-800 md:space-y-3 dark:text-slate-100"
       onKeyDown={(event) => {
         if (event.key === "Escape" && panelOpen) {
           event.preventDefault();
@@ -77,14 +77,14 @@ export function SeasonComparisonPicker({ records, selection, onChange }: SeasonC
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-bold md:text-lg">
+        <h1 className="flex items-center gap-2 text-lg font-bold md:text-xl">
           <ChartNoAxesCombined aria-hidden="true" className="hidden size-7 rounded-lg bg-blue-600 p-1 text-white min-[370px]:block dark:bg-blue-300 dark:text-slate-900" />
           シーズン比較
-        </h2>
+        </h1>
         {phases.length === 1 ? (
           <span className="text-sm font-medium">{phases[0]!.name} {total}件</span>
         ) : (
-          <div role="group" aria-label="比較するフェーズ" className={group}>
+          <div role="group" aria-label="比較するフェーズ" className={`${group} max-w-full`}>
             {phases.map(({ value, count, name }) => (
               <button
                 key={value}
@@ -105,7 +105,7 @@ export function SeasonComparisonPicker({ records, selection, onChange }: SeasonC
       {total > 1 && (
         <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
           {total > 2 && (
-            <div role="group" aria-label="比較モード" className={group}>
+            <div role="group" aria-label="比較モード" className={`${group} max-w-full`}>
               {modes.map(({ name, value }) => (
                 <button
                   key={value}
@@ -131,7 +131,7 @@ export function SeasonComparisonPicker({ records, selection, onChange }: SeasonC
               基準
               <select
                 aria-label="基準シーズン"
-                className={`${control} flex-1`}
+                className={`${control} flex-1 text-ellipsis`}
                 value={baseId}
                 onChange={(event) => change({ type: "base", id: Number(event.target.value) })}
               >
@@ -150,7 +150,7 @@ export function SeasonComparisonPicker({ records, selection, onChange }: SeasonC
                 比較先
                 <select
                   aria-label="比較先"
-                  className={`${control} flex-1`}
+                  className={`${control} flex-1 text-ellipsis`}
                   value={peerId ?? ""}
                   onChange={(event) => change({ type: "peer", id: Number(event.target.value) })}
                 >
