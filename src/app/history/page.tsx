@@ -25,7 +25,7 @@ export default async function HistoryPage() {
   );
 
   return (
-    <PageShell title="履歴">
+    <PageShell title="シーズン履歴">
 
       <div className="mb-4 space-y-3">
         {seasonsResult.kind === "error" && (
