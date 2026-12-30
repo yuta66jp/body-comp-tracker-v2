@@ -616,3 +616,25 @@ describe("保存済みの食事への追記", () => {
     expect(calls[1][0].nutritionOperation.requestId).not.toBe(calls[0][0].nutritionOperation.requestId);
   });
 });
+it("選択した日の保存後の見込みを追記・置換・取り消しに合わせる", () => {
+  mockList.data = [{ ...existing, calories: 420, nutrition_status: "draft", nutrition_revision: "92500000-0000-0000-0000-000000000001" }];
+  mockDay.data = null;
+  const goals = { goalCalories: 2200, proteinTarget: 152, fatTarget: 60, carbsTarget: 263 };
+  render(<MealLogger sidebar goals={goals} />);
+  const panel = () => screen.getByRole("region", { name: "設定目標と残量" });
+  expect(panel()).toHaveTextContent("残り 1,780 kcal");
+  fireEvent.click(button("食品を追加"));
+  fireEvent.click(button("テスト食品を追加"));
+  expect(panel()).toHaveTextContent("保存後の見込み");
+  expect(panel()).toHaveTextContent("残り 1,438 kcal");
+  fireEvent.click(button("一日分を置換"));
+  expect(panel()).toHaveTextContent("残り 1,858 kcal");
+  fireEvent.click(button("削除"));
+  expect(panel()).toHaveTextContent("残り 1,780 kcal");
+  fireEvent.click(button("食事合計を消去する"));
+  expect(panel()).toHaveTextContent("消去");
+  fireEvent.click(button("食事合計を元に戻す"));
+  edit("日付", "2020-01-01");
+  expect(panel()).toHaveTextContent("2020-01-01");
+  expect(panel()).toHaveTextContent("未入力");
+});

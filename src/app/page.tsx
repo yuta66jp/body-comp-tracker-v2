@@ -28,6 +28,7 @@ import { fetchSeasons, selectActiveSeason } from "@/lib/queries/seasons";
 import { fetchGoogleHealthDailyMetricsForRange } from "@/lib/queries/googleHealthDailyMetrics";
 import { fetchSettings } from "@/lib/queries/settings";
 import { fetchEnrichedLogs } from "@/lib/queries/analytics";
+import { mealGoals } from "@/lib/utils/mealBalance";
 import { mapToAppSettings } from "@/lib/domain/settings";
 import type { DashboardDailyLog } from "@/lib/supabase/types";
 import type { MonthStats } from "@/components/history/SeasonSummary";
@@ -304,6 +305,7 @@ export default async function DashboardPage() {
     <DashboardLayout
       googleHealthStatus={googleHealthStatus}
       legacyNutrition={logsResult.legacyNutrition}
+      goals={settingsResult.kind === "ok" ? mealGoals(settings) : null}
       header={
         <>
           {/* Read error banners — graceful degradation: コンテンツはブロックしない */}

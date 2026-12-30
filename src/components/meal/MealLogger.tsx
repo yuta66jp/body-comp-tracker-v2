@@ -1,10 +1,13 @@
 "use client";
 
+import type { MealGoals } from "@/lib/utils/mealBalance";
+
 import { useState, useMemo, useRef, useEffect, useImperativeHandle, type Ref } from "react";
 import { Loader2, PenLine, X, Undo2, ChevronDown, Plus } from "lucide-react";
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toast } from "@/components/ui/Toast";
+import { MealBalancePanel } from "./MealBalancePanel";
 import { afterMeal, MealPreview, type MealMode } from "./MealPreview";
 import { saveDailyLog, type SaveDailyLogInput } from "@/app/actions/saveDailyLog";
 import { FoodPicker } from "./FoodPicker";
@@ -130,6 +133,7 @@ export interface MealLoggerHandle {
 
 interface MealLoggerProps {
   legacyNutrition?: boolean;
+  goals?: MealGoals | null;
   ref?: Ref<MealLoggerHandle>;
   sidebar?: boolean; // サイドバーモード: 常時展開・縦レイアウト
   /** サイドバーモード時のみ有効。false にすると内部ヘッダー行を非表示にする */
@@ -143,7 +147,7 @@ interface MealLoggerProps {
   onSaveSuccess?: () => void;
 }
 
-export function MealLogger({ ref, legacyNutrition, sidebar = false, showHeader = true, onSaveSuccess }: MealLoggerProps) {
+export function MealLogger({ ref, legacyNutrition, goals, sidebar = false, showHeader = true, onSaveSuccess }: MealLoggerProps) {
   const { data: logs, error: logsError, isValidating: checkingLogs, mutate: mutateLogs, invalidateDate } = useDailyLogs();
 
   // ── 既存フィールド ──
@@ -849,6 +853,11 @@ export function MealLogger({ ref, legacyNutrition, sidebar = false, showHeader =
           <p>保存済み　{recordedNutrition}</p>
           <p>保存後　{invalidCart ? "数量を確認してください" : clearingNutrition ? "未記録" : nutritionSummary(totals)}</p>
         </div>
+      )}
+
+      {goals !== undefined && logReady && !invalidCart && !retry && (
+        <MealBalancePanel goals={goals} date={date} preview={hasCart || clearingNutrition}
+          meal={clearingNutrition ? null : hasCart ? after : saved} clearing={clearingNutrition} />
       )}
 
       {logReady && supportsStatus && !clearingNutrition && (hasCart || recordedNutrition) && (
