@@ -18,6 +18,9 @@ jest.mock("@/components/meal/MealLogger", () => ({
   ),
 }));
 
+import { DashboardLayout } from "./DashboardLayout";
+import { LogsAndSummaryTabs } from "./LogsAndSummaryTabs";
+import type { DashboardDailyLog } from "@/lib/supabase/types";
 import { DashboardQuickActions } from "./DashboardQuickActions";
 
 const ACTIVITY_SCOPE = "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly";
@@ -56,6 +59,40 @@ const todayMeal = { date, log, failed: false, canAppend: true };
 describe("今日の食事", () => {
   beforeEach(() => { jest.useFakeTimers().setSystemTime(new Date("2026-12-29T04:00:00Z")); });
   afterEach(() => { jest.useRealTimers(); });
+
+  it("上部の日付とタブは同じカレンダーを使い、年越し・日別の記録と復帰先を保つ", () => {
+    const logs = [log, { ...log, log_date: "2027-01-01" }].map(item => ({
+      ...item, weight: 70.5, training_type: null, work_mode: null, had_bowel_movement: false,
+    } as DashboardDailyLog));
+    render(<DashboardLayout todayMeal={todayMeal} goals={goals} googleHealthStatus={makeStatus()}>
+      <LogsAndSummaryTabs logs={logs} today={date} monthStats={[]} />
+    </DashboardLayout>);
+    const opener = screen.getByRole("button", { name: /カレンダーを開く/ });
+    fireEvent.click(opener);
+    expect(screen.getByRole("tab", { name: "カレンダー" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "カレンダーを閉じる" })).toHaveFocus();
+    const day = screen.getByRole("button", { name: "2026年12月29日" });
+    fireEvent.click(day);
+    expect(day).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("420 kcal ・ 入力中")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "日付の詳細を閉じる" }));
+    expect(day).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "2026年12月30日" }));
+    expect(screen.getByText(/この日の体重・食事の記録はありません/)).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("button", { name: "2026年12月31日" }), { key: "ArrowRight" });
+    const future = screen.getByRole("button", { name: "2027年1月1日" });
+    expect(future).toHaveFocus();
+    fireEvent.click(future);
+    expect(screen.getByText("420 kcal ・ 予定")).toBeVisible();
+    expect(screen.getByText("1,780")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "前月" }));
+    expect(screen.queryByText("420 kcal ・ 予定")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "カレンダーを閉じる" }));
+    expect(opener).toHaveFocus();
+    fireEvent.click(screen.getByRole("tab", { name: "カレンダー" }));
+    fireEvent.click(screen.getByRole("button", { name: "翌月" }));
+    expect(screen.getByRole("button", { name: "2027年1月1日" })).toBeVisible();
+  });
 
   it("当日の設定残量を示し、1操作で記録を開き、閉じると同じボタンに戻る", () => {
     const view = render(<DashboardQuickActions todayMeal={todayMeal} goals={goals} googleHealthStatus={makeStatus()} />);

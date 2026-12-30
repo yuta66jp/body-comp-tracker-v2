@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { CalendarLauncher } from "./DashboardControls";
 import { RecentLogsTable } from "./RecentLogsTable";
 import { RecentLogsCards } from "./RecentLogsCards";
 import { MonthlyCalendar } from "./MonthlyCalendar";
@@ -16,6 +17,8 @@ import type { MonthlyBehaviorStats } from "@/lib/utils/calcMonthlyBehaviorStats"
 interface LogsAndSummaryTabsProps {
   logs: DashboardDailyLog[];
   today: string;
+  failed?: boolean;
+  healthFailed?: boolean;
   googleHealthMetrics?: GoogleHealthDailyMetricForDisplay[];
   monthStats: MonthStats[];
   seasonMap?: Map<string, string>;
@@ -33,11 +36,42 @@ const TAB_LABELS: Record<Tab, string> = {
   monthly:  "月別",
 };
 
-export function LogsAndSummaryTabs({ logs, today, googleHealthMetrics = [], monthStats, seasonMap, monthlyGoalSummaryRows, monthlyBehaviorStats }: LogsAndSummaryTabsProps) {
+export function LogsAndSummaryTabs({ logs, today, failed, healthFailed, googleHealthMetrics = [], monthStats, seasonMap, monthlyGoalSummaryRows, monthlyBehaviorStats }: LogsAndSummaryTabsProps) {
+  const launcher = useContext(CalendarLauncher);
   const [tab, setTab] = useState<Tab>("logs");
+  const [request, setRequest] = useState(0);
+  const origin = useRef<HTMLButtonElement | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const calendarTab = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+
+  useImperativeHandle(launcher, () => ({
+    openFrom(trigger) {
+      origin.current = trigger;
+      setTab("calendar");
+      setRequest(n => n + 1);
+    },
+  }), []);
+
+  useEffect(() => {
+    if (!request) return;
+    close.current?.focus({ preventScroll: true });
+    root.current?.scrollIntoView?.({ block: "start" });
+  }, [request]);
+
+  function closeCalendar() {
+    setTab("logs");
+    (origin.current ?? calendarTab.current)?.focus();
+    origin.current = null;
+  }
+
+  if (!logs.length && tab !== "calendar") return null;
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
+    <div ref={root} className="scroll-mt-16 rounded-2xl border border-slate-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none"
+      onKeyDown={event => {
+        if (tab === "calendar" && event.key === "Escape" && !event.defaultPrevented) closeCalendar();
+      }}>
       <div role="tablist" className="flex border-b border-slate-100 dark:border-slate-700">
         {(["logs", "calendar", "monthly"] as Tab[]).map((t) => (
           <button
@@ -46,7 +80,11 @@ export function LogsAndSummaryTabs({ logs, today, googleHealthMetrics = [], mont
             role="tab"
             aria-selected={tab === t}
             aria-controls={`panel-${t}`}
-            onClick={() => setTab(t)}
+            ref={t === "calendar" ? calendarTab : undefined}
+            onClick={() => {
+              origin.current = null;
+              setTab(t);
+            }}
             className={`flex-1 px-3 py-3.5 text-sm font-semibold transition-colors ${
               tab === t
                 ? "border-b-2 border-blue-600 text-blue-600 dark:text-blue-400"
@@ -72,7 +110,15 @@ export function LogsAndSummaryTabs({ logs, today, googleHealthMetrics = [], mont
         )}
         {tab === "calendar" && (
           <div role="tabpanel" id="panel-calendar" aria-labelledby="tab-calendar">
-            <MonthlyCalendar logs={logs} googleHealthMetrics={googleHealthMetrics} />
+            <div className="mb-2 flex justify-end">
+              <button ref={close} type="button" onClick={closeCalendar}
+                className="min-h-11 rounded-lg px-2 text-sm font-medium text-blue-700 dark:text-blue-300">
+                カレンダーを閉じる
+              </button>
+            </div>
+            {failed ? <p role="alert">記録の取得に失敗しました。再読み込みしてください。</p> : (
+              <MonthlyCalendar key={request} today={today} logs={logs} googleHealthMetrics={googleHealthMetrics} healthFailed={healthFailed} />
+            )}
           </div>
         )}
         {tab === "monthly" && (

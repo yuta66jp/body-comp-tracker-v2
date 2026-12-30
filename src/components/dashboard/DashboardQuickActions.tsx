@@ -3,7 +3,9 @@
 import type { TodayMeal } from "./TodayMealCard";
 import type { MealGoals } from "@/lib/utils/mealBalance";
 
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
+import { ChevronDown } from "lucide-react";
+import { CalendarLauncher } from "./DashboardControls";
 import { useRouter } from "next/navigation";
 import { toJstDateStr } from "@/lib/utils/date";
 import type { GoogleHealthStatusSnapshot } from "@/lib/googleHealth/status";
@@ -20,6 +22,7 @@ type DashboardQuickActionsProps = {
 
 export function DashboardQuickActions({ googleHealthStatus, legacyNutrition, goals, todayMeal, weightCard }: DashboardQuickActionsProps) {
   const router = useRouter();
+  const calendar = useContext(CalendarLauncher);
   const date = todayMeal?.date;
   useEffect(() => {
     if (!date) return;
@@ -39,10 +42,15 @@ export function DashboardQuickActions({ googleHealthStatus, legacyNutrition, goa
     <div className={`grid min-w-0 grid-cols-1 gap-2.5 sm:gap-4 ${weightCard ? "lg:grid-cols-2 lg:[reading-flow:grid-rows]" : ""}`}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 lg:justify-start lg:gap-x-4">
         {date && (
-          <time dateTime={date} className="text-base font-bold text-slate-800 min-[375px]:text-lg sm:text-xl dark:text-slate-100">
-            {new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "long", day: "numeric", weekday: "short" })
-              .format(new Date(date + "T00:00:00+09:00"))}
-          </time>
+          <button type="button" onClick={event => calendar?.current?.openFrom(event.currentTarget)}
+            className="inline-flex min-h-11 items-center gap-1 rounded-lg text-base font-bold text-slate-800 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-500 min-[375px]:text-lg sm:text-xl dark:text-slate-100">
+            <time dateTime={date}>
+              {new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "long", day: "numeric", weekday: "short" })
+                .format(new Date(date + "T00:00:00+09:00"))}
+            </time>
+            <ChevronDown size={16} aria-hidden />
+            <span className="sr-only">のカレンダーを開く</span>
+          </button>
         )}
         <GoogleHealthSyncButton initialStatus={googleHealthStatus} />
       </div>
