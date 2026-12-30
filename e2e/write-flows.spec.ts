@@ -61,3 +61,31 @@ test("年齢の変更がDBと再読込後の設定に反映される", async ({ 
   await page.reload();
   await expect(age).toHaveValue("31");
 });
+test("同時の追記は同じ操作なら1回、別操作なら競合する", async ({ page, baseURL }) => {
+  const { client } = await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");
+  const date = "2098-03-30";
+  const start = await client.rpc("save_daily_log_partial", {
+    p_log_date: date, p_fields: { weight: 70, calories: 420, protein: 22, fat: 8, carbs: 65 },
+  });
+  expect(start.error).toBeNull();
+  const read = async () => {
+    const { data, error } = await client.from("daily_logs").select("nutrition_revision,calories,protein,fat,carbs")
+      .eq("log_date", date).single();
+    expect(error).toBeNull();
+    return data!;
+  };
+  const first = await read();
+  const append = (revision: string, id = crypto.randomUUID()) => client.rpc("save_daily_nutrition_once", {
+    p_mode: "append", p_log_date: date, p_fields: { calories: 350, protein: 20, fat: 6, carbs: 54 },
+    p_request_id: id, p_expected_revision: revision,
+  });
+  const request = crypto.randomUUID();
+  const same = await Promise.all([append(first.nutrition_revision, request), append(first.nutrition_revision, request)]);
+  expect(same.map(r => r.data).sort()).toEqual(["already_applied", "applied"]);
+  const after = await read();
+  expect(after).toMatchObject({ calories: 770, protein: 42, fat: 14, carbs: 119 });
+  const different = await Promise.all([append(after.nutrition_revision), append(after.nutrition_revision)]);
+  expect(different.map(r => r.data ?? r.error?.message).sort()).toEqual(["applied", "nutrition_conflict"]);
+  expect((await append(first.nutrition_revision, request)).data).toBe("already_applied");
+  expect((await read()).calories).toBe(1120);
+});

@@ -16,7 +16,14 @@ import { parseLocalDateStr, toJstDateStr } from "@/lib/utils/date";
  *
  * leg_flag はユーザー入力不可。training_type から buildUpdatePayload 内で導出される。
  */
+export type NutritionOperation = {
+  mode: "append" | "replace" | "status" | "clear";
+  requestId: string;
+  expectedRevision: string | null;
+};
+
 export type SaveDailyLogInput = {
+  nutritionOperation?: NutritionOperation;
   log_date: string;
   weight?: number | null;
   nutrition_status?: "draft" | "confirmed";
@@ -42,14 +49,14 @@ export type SaveDailyLogInput = {
 };
 
 /** DB に渡す更新ペイロード（undefined フィールドを除去したもの）*/
-export type DailyLogPayload = Omit<SaveDailyLogInput, "log_date"> & {
+export type DailyLogPayload = Omit<SaveDailyLogInput, "log_date" | "nutritionOperation"> & {
   /** training_type から導出される派生値。buildUpdatePayload が自動で追加する。 */
   leg_flag?: boolean | null;
 };
 
 export type SaveDailyLogResult =
-  | { ok: true }
-  | { ok: false; message: string; reason?: "auth_required" | "unknown" };
+  | { ok: true; alreadyApplied?: boolean }
+  | { ok: false; message: string; reason?: "auth_required" | "unknown" | "conflict" | "invalid" };
 
 /**
  * saveDailyLog のオプション。
@@ -71,6 +78,21 @@ export async function saveDailyLog(
   // Date.parse は環境依存・実在日未検証のため使用しない。
   if (parseLocalDateStr(input.log_date) === null) {
     return { ok: false, message: "日付の形式が正しくありません" };
+  }
+
+  const op = input.nutritionOperation;
+  if (op !== undefined) {
+    const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+    const values = [input.calories, input.protein, input.fat, input.carbs];
+    if (!op || !uuid.test(op.requestId) || (op.expectedRevision !== null && !uuid.test(op.expectedRevision))
+        || !["append", "replace", "status", "clear"].includes(op.mode)
+        || (op.mode === "clear" && (input.nutrition_status !== undefined || values.some(v => v !== null)))
+        || (op.mode === "status" && (!input.nutrition_status || values.some(v => v !== undefined)))
+        || ((op.mode === "append" || op.mode === "replace") &&
+          (values.some(v => !Number.isFinite(v)) || !input.calories || input.calories <= 0))
+        || dailyLogNumberError(input)) {
+      return { ok: false, reason: "invalid", message: "食事の操作・合計・数量を確認してください。" };
+    }
   }
 
   if (input.nutrition_status !== undefined) {
@@ -125,11 +147,20 @@ export async function saveDailyLog(
     console.log("[saveDailyLog]", input.log_date, "fields:", Object.keys(payload).join(", "));
   }
 
-  const rpc = input.nutrition_status ? "save_daily_log_with_status" : "save_daily_log_partial";
-  const { error: saveError, status } = await supabase.rpc(rpc, {
-    p_log_date: input.log_date,
-    p_fields: payload,
-  });
+  const args = { p_log_date: input.log_date, p_fields: payload };
+  const unknown = { ok: false, reason: "unknown", message: "保存結果を確認できませんでした。" } as const;
+  let response;
+  try {
+    response = op
+      ? await supabase.rpc("save_daily_nutrition_once", {
+        ...args, p_mode: op.mode, p_request_id: op.requestId, p_expected_revision: op.expectedRevision,
+      })
+      : await supabase.rpc(input.nutrition_status ? "save_daily_log_with_status" : "save_daily_log_partial", args);
+  } catch (error) {
+    if (op) return unknown;
+    throw error;
+  }
+  const { data, error: saveError, status } = response;
 
   if (saveError) {
     if (status === 401 || status === 403) {
@@ -137,6 +168,13 @@ export async function saveDailyLog(
     }
     if (status === 0 || status >= 500) {
       return { ok: false, reason: "unknown", message: "保存結果を確認できませんでした。" };
+    }
+    if (saveError.message === "nutrition_conflict") {
+      return { ok: false, reason: "conflict", message: "別の操作で記録が更新されました。最新の合計を確認してください。" };
+    }
+    if (["invalid_nutrition_request", "request_reused", "nutrition_overflow"].includes(saveError.message)) {
+      return { ok: false, reason: "invalid", message: saveError.message === "nutrition_overflow"
+        ? "合計が上限を超えます。数量を確認してください。" : "食事の操作内容を確認してください。" };
     }
     if (saveError.message === "nutrition_required") {
       return { ok: false, message: "食事が未記録です。合計を確認してください。" };
@@ -151,11 +189,13 @@ export async function saveDailyLog(
     return { ok: false, message: "保存に失敗しました: " + saveError.message };
   }
 
+  if (op && data !== "applied" && data !== "already_applied") return unknown;
+
   // --- On-demand revalidation ---
   // skipRevalidate: true の場合は呼び出し元で一括 revalidate するため省略する
   if (!options?.skipRevalidate) {
     revalidateAfterDailyLogMutation();
   }
 
-  return { ok: true };
+  return op && data === "already_applied" ? { ok: true, alreadyApplied: true } : { ok: true };
 }
