@@ -1,7 +1,7 @@
 import type { MacroDailyLog } from "@/lib/supabase/types";
 import type { Season } from "@/lib/domain/season";
 import { addDaysStr } from "./date";
-import { isRecordedCalories } from "./nutritionRecord";
+import { isRecordedCalories, weeklyNutrition, type MealDays } from "./nutritionRecord";
 
 /** Macro 画面用の目標値（settings から取得）*/
 export interface MacroTargets {
@@ -94,6 +94,7 @@ export interface MacroPeriodStats {
   avgFat: number | null;
   avgCarbs: number | null;
   days: number;
+  mealDays?: MealDays;
 }
 
 export interface MacroKpiData {
@@ -125,6 +126,11 @@ function periodStats(logs: MacroDailyLog[]): MacroPeriodStats {
     avgCarbs: avg(nutritionLogs.map((d) => d.carbs)),
     days: nutritionLogs.length,
   };
+}
+
+function weeklyStats(logs: MacroDailyLog[], today: string) {
+  const { nutritionLogs, mealDays } = weeklyNutrition(logs, today);
+  return { ...periodStats(nutritionLogs), mealDays };
 }
 
 export function calcMacroKpi(
@@ -163,7 +169,7 @@ export function calcMacroKpi(
   }
 
   // タンパク質比率
-  const weekly = periodStats(last7);
+  const weekly = weeklyStats(last7, today);
   const proteinRatio =
     weekly.avgCalories && weekly.avgCalories > 0 && weekly.avgProtein !== null
       ? (weekly.avgProtein * 4 / weekly.avgCalories) * 100
@@ -172,7 +178,7 @@ export function calcMacroKpi(
   return {
     period: { start, end: today, prevStart, prevEnd, bulkStart },
     weekly,
-    prevWeekly: periodStats(prev7),
+    prevWeekly: weeklyStats(prev7, today),
     monthly: periodStats(last30),
     weightChangeRate,
     proteinRatio,
@@ -189,6 +195,7 @@ export function calcDailyMacro(logs: MacroDailyLog[], days = 60) {
       return {
         date: d.log_date.slice(5), // MM-DD
         fullDate: d.log_date,
+        ...(hasMealRecord && d.nutrition_status === "draft" ? { draft: true } : {}),
         calories: hasMealRecord ? d.calories : null,
         protein: hasMealRecord ? d.protein : null,
         fat: hasMealRecord ? d.fat : null,

@@ -64,6 +64,11 @@ export default async function MacroPage() {
           )}
 
           {/* 既存: PFC 構成比推移（直近60日） */}
+          {dailyData.some(row => row.draft) && (
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              日次グラフと表には入力中の食事も表示します。確定するまで週平均・前週比には含みません。
+            </p>
+          )}
           <MacroStackedChart data={dailyData} />
 
           {/* 既存: 日次栄養内訳テーブル（モバイルでエッジブリード） */}

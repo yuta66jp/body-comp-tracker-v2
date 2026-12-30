@@ -26,7 +26,7 @@ import {
   WEEKLY_REVIEW_FAT_CALORIES_RATIO_RANGE,
   WEEKLY_REVIEW_PROTEIN_G_PER_KG_BW_RANGE,
 } from "./weeklyNutritionRanges";
-import { isRecordedCalories } from "./nutritionRecord";
+import { weeklyNutrition, type MealDays } from "./nutritionRecord";
 
 // ─── 公開型 ─────────────────────────────────────────────────────────────────
 
@@ -63,8 +63,9 @@ export interface WeeklyNutrition {
   avgProtein: number | null;
   avgFat: number | null;
   avgCarbs: number | null;
-  /** calories が正数の食事記録日数 */
+  /** 確定と旧記録の合計日数 */
   daysLogged: number;
+  mealDays?: MealDays;
   /** タンパク質エネルギー比 (%) = avgProtein × 4 / avgCalories × 100 */
   proteinRatioPct: number | null;
   /** タンパク質摂取量 (g/kg BW) = avgProtein / avgWeight */
@@ -648,7 +649,7 @@ export function calcWeeklyReview(
   const windowLogs = last7Dates
     .map((d) => logByDate.get(d))
     .filter((l): l is DashboardDailyLog => l !== undefined);
-  const nutritionLogs = windowLogs.filter((l) => isRecordedCalories(l.calories));
+  const { nutritionLogs, mealDays } = weeklyNutrition(windowLogs, todayStr);
 
   function fieldAvg(
     field: keyof Pick<DashboardDailyLog, "calories" | "protein" | "fat" | "carbs">
@@ -683,6 +684,7 @@ export function calcWeeklyReview(
     avgFat,
     avgCarbs,
     daysLogged,
+    mealDays,
     proteinRatioPct,
     proteinGPerKgBw,
     fatCaloriesRatioPct,
