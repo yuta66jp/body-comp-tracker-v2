@@ -53,7 +53,7 @@ export interface StagnationResult {
   /**
    * 判断の確度に影響する補足テキスト。
    * null = 特記事項なし。
-   * 例: "データに欠損あり" / "直近に体重の急変あり"
+   * 例: "14 日分のデータが不足しています"
    */
   qualityNote: string | null;
 }
@@ -175,6 +175,7 @@ export interface WeeklyReviewData {
     score: number;
     weightMissingDays: number;
     caloriesMissingDays: number;
+    warnings?: { title: string; detail: string }[];
   };
   stagnation: StagnationResult;
   /** Bulk期の月次計画由来ペース。Cutまたは計画なしではnull。 */
@@ -196,7 +197,7 @@ export interface WeeklyReviewData {
  *      - 正方向 0.1〜0.2    → watching
  *      - |trend| < 0.1      → suspected (横ばい)
  *      - 逆方向 ≥ 0.1       → suspected (逆行)
- *   3. qualityNote: 品質スコア低 / 異常値あり の場合に補足テキストを付与
+ *   3. qualityNote: データ不足や指標の相違を補足。記録の異常値は品質欄で扱う
  *
  * 水分ノイズについて:
  *   - trendKgPerWeek は 14 日線形回帰なのでグリコーゲン・水分の単日ノイズが平滑化される
@@ -209,8 +210,6 @@ export interface WeeklyReviewData {
 export function calcStagnation(
   weightChange7d: number | null,
   trendKgPerWeek: number | null,
-  qualityScore: number,
-  hasAnomalies: boolean,
   phase?: string
 ): StagnationResult {
   // データ不足
@@ -250,32 +249,37 @@ export function calcStagnation(
     level = "advancing";
   }
 
-  // 補足注記の構成
-  const notes: string[] = [];
-
-  if (qualityScore < 70) {
-    notes.push("体重記録に欠損があり、判断の確度が低めです");
-  }
-  if (hasAnomalies) {
-    notes.push(
-      "直近に体重の急変が検出されており、7日平均が影響を受けている可能性があります"
-    );
-  }
   // 2 指標が相反する場合の注記
-  if (
-    level === "advancing" &&
-    weightChange7d !== null &&
-    Math.abs(weightChange7d) < 0.1
-  ) {
-    notes.push("7日平均前週比は小さいため、来週も観察してください");
-  }
+  const smallChange =
+    level === "advancing" && weightChange7d !== null && Math.abs(weightChange7d) < 0.1;
 
   return {
     level,
     weightChange7d,
     trendKgPerWeek,
-    qualityNote: notes.length > 0 ? notes.join("、") : null,
+    qualityNote: smallChange ? "7日平均前週比は小さいため、来週も観察してください" : null,
   };
+}
+
+// ペース判定の有無にかかわらず、同じ原因の記録は1つの所見にまとめる。
+function qualityWarnings(anomalies: DataQualityReport["period7"]["anomalies"]) {
+  const titles = {
+    weight_jump: "体重の急変があります。記録を確認してください",
+    calories_low: "摂取カロリーが低い日があります。食事記録を確認してください",
+    calories_high: "摂取カロリーが高い日があります。食事記録を確認してください",
+  };
+  const groups = new Map<keyof typeof titles, string[]>();
+  for (const entry of anomalies) {
+    const details = groups.get(entry.type) ?? [];
+    details.push(entry.type === "weight_jump"
+      ? entry.detail.replace("前日比", "前回比")
+      : `${entry.date}　${entry.value.toLocaleString("ja-JP")} kcal`);
+    groups.set(entry.type, details);
+  }
+  return Array.from(groups, ([type, details]) => ({
+    title: titles[type],
+    detail: details.join(" / "),
+  }));
 }
 
 // ─── ルールベース所見生成 ────────────────────────────────────────────────────
@@ -288,7 +292,7 @@ function generateFindings(
   weight: WeeklyWeight,
   nutrition: WeeklyNutrition,
   tdee: WeeklyTdee,
-  quality: { score: number; weightMissingDays: number; caloriesMissingDays: number },
+  quality: WeeklyReviewData["quality"],
   stagnation: StagnationResult,
   specialDays: SpecialDaySummary,
   phase: string
@@ -389,6 +393,9 @@ function generateFindings(
   }
 
   // ── 4. データ品質 ──
+  for (const warning of quality.warnings ?? []) {
+    findings.push(`${warning.title}（${warning.detail}）`);
+  }
   if (quality.weightMissingDays > 0) {
     findings.push(
       `体重の記録が ${quality.weightMissingDays} 日未入力 ― 週次精度に影響する可能性があります`
@@ -764,6 +771,7 @@ export function calcWeeklyReview(
     score: qualityReport.period7.score,
     weightMissingDays: qualityReport.period7.weightMissingDays,
     caloriesMissingDays: qualityReport.period7.caloriesMissingDays,
+    warnings: qualityWarnings(qualityReport.period7.anomalies),
   };
 
   // ── Special Days (直近 7 暦日の特殊日集計) ──
@@ -782,12 +790,9 @@ export function calcWeeklyReview(
   };
 
   // ── Stagnation ──
-  const hasAnomalies = qualityReport.period7.anomalies.length > 0;
   const stagnation = calcStagnation(
     metrics.weight_change_7d,
     metrics.weekly_rate_kg,
-    qualityReport.period7.score,
-    hasAnomalies,
     phase
   );
 
