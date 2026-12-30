@@ -354,20 +354,21 @@ export async function readLatestPredictions(supabase: Awaited<ReturnType<typeof 
   return { data: complete ? data : [], error };
 }
 
-/**
- * 直近の完全な predictions を日付昇順で取得する。
- * Dashboard ページの ForecastChart 用。
- *
- * フォールバック: エラー時は空配列を返す（ベストエフォート）。
- * ForecastChart は predictions が空のとき非表示になるため、取得失敗時も graceful degradation が成立する。
- * ML バッチが未実行の場合も空配列が正常な空状態として扱われるため QueryResult 化は不要。
- */
-export async function fetchPredictions(): Promise<Prediction[]> {
-  const supabase = await createClient();
-  const { data, error } = await readLatestPredictions(supabase);
-  if (error) {
+/** ホームでは取得失敗と、完全な予測がまだない場合を区別する。 */
+export async function fetchDashboardPredictions(): Promise<QueryResult<Prediction[]>> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await readLatestPredictions(supabase);
+    if (!error) return { kind: "ok", data };
     console.error("predictions fetch error:", error.message);
-    return [];
+  } catch {
+    console.error("predictions request failed");
   }
-  return data;
+  return { kind: "error", message: "体重予測を取得できませんでした。" };
+}
+
+/** 既存の呼び出し元には従来どおり取得失敗時も空配列を返す。 */
+export async function fetchPredictions(): Promise<Prediction[]> {
+  const result = await fetchDashboardPredictions();
+  return result.kind === "ok" ? result.data : [];
 }

@@ -194,9 +194,9 @@ export function ForecastChart({
       </div>
 
       {predictions.length === 0 ? (
-        <div className="flex h-[380px] flex-col items-center justify-center gap-2 text-center">
+        <div className="flex flex-col py-4 items-center justify-center gap-2 text-center">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">予測データがありません</p>
-          <p className="text-xs text-slate-400 dark:text-slate-500">ML バッチ（predict.py）実行後に表示されます</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">予測が利用できるようになると、ここに推移が表示されます。</p>
         </div>
       ) : null}
 

@@ -15,6 +15,7 @@ import {
   fetchCareerLogs,
   fetchCareerLogsForDashboard,
   fetchPredictions,
+  fetchDashboardPredictions,
 } from "./dailyLogs";
 
 // fetchMacroDailyLogs, fetchTdeeDailyLogs, fetchSeasonHistoryDailyLogs,
@@ -382,11 +383,18 @@ describe("fetchPredictions", () => {
     }
   });
 
+  it("予測の取得処理が例外でもホームの他の表示を継続できる", async () => {
+    setupPredictions({ data: [], error: null });
+    mockLimit.mockRejectedValueOnce(new Error("internal detail"));
+    expect(await fetchDashboardPredictions()).toEqual({ kind: "error", message: "体重予測を取得できませんでした。" });
+  });
+
   it("欠落や別の計算回との混在を完全な結果として扱わない", async () => {
     const rows = series(15, 1);
     for (const data of [rows.slice(1), [...rows.slice(1), series(16, 0)[179]], [...rows.slice(1), rows[179]]]) {
       setupPredictions({ data, error: null });
       expect(await fetchPredictions()).toEqual([]);
+      expect(await fetchDashboardPredictions()).toEqual({ kind: "ok", data: [] });
     }
   });
 
@@ -398,6 +406,7 @@ describe("fetchPredictions", () => {
 
   it("異常系: DB エラーのとき空配列を返す", async () => {
     setupPredictions({ data: null, error: { message: "DB error" } });
+    expect(await fetchDashboardPredictions()).toMatchObject({ kind: "error" });
     const result = await fetchPredictions();
     expect(result).toEqual([]);
   });

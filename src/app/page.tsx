@@ -7,6 +7,7 @@ import { StatusNotice } from "@/components/ui/StatusNotice";
 import { WeeklySummary } from "@/components/dashboard/WeeklySummary";
 import { homeProgress } from "@/components/dashboard/homeProgress";
 import { KpiCards } from "@/components/dashboard/KpiCards";
+import { ForecastDetails } from "@/components/dashboard/ForecastDetails";
 import { ForecastChart } from "@/components/charts/ForecastChart";
 import { LogsAndSummaryTabs } from "@/components/dashboard/LogsAndSummaryTabs";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
@@ -25,7 +26,7 @@ import { buildMonthlyGoalSummaryRows, buildMonthlyGoalComparisonRows } from "@/l
 import { calcMonthlyBehaviorStats } from "@/lib/utils/calcMonthlyBehaviorStats";
 import { isRecordedCalories } from "@/lib/utils/nutritionRecord";
 import { buildMonthlySeasonSummary, buildSeasonMap } from "@/lib/utils/monthlySeasonSummary";
-import { fetchDashboardDailyLogs, fetchPredictions } from "@/lib/queries/dailyLogs";
+import { fetchDashboardDailyLogs, fetchDashboardPredictions } from "@/lib/queries/dailyLogs";
 import { fetchSeasons, selectActiveSeason } from "@/lib/queries/seasons";
 import { fetchGoogleHealthDailyMetricsForRange } from "@/lib/queries/googleHealthDailyMetrics";
 import { fetchSettings } from "@/lib/queries/settings";
@@ -87,9 +88,9 @@ export default async function DashboardPage() {
   // toJstDateStr() は常に JST 当日を返す。
   const today = toJstDateStr();
 
-  const [logsResult, predictions, settingsResult, seasonsResult, googleHealthStatus] = await Promise.all([
+  const [logsResult, forecast, settingsResult, seasonsResult, googleHealthStatus] = await Promise.all([
     fetchDashboardDailyLogs(),
-    fetchPredictions(),
+    fetchDashboardPredictions(),
     fetchSettings(),
     fetchSeasons(),
     fetchGoogleHealthStatusForDashboard(user.id),
@@ -413,25 +414,28 @@ export default async function DashboardPage() {
             />
           </WeeklySummary>
           <DataQualityBadge report={qualityReport} />
-          {predictions.length > 0 ? (
-            <ForecastChart
-              logs={logs}
-              predictions={predictions}
-              sma7={sma7}
-              goalWeight={goalWeight}
-              contestDate={contestDate}
-              phase={phase}
-              monthlyGoalEntries={
-                monthlyGoalPlan?.isValid && monthlyGoalPlan.entries.length > 0
-                  ? monthlyGoalPlan.entries
-                  : undefined
-              }
-            />
+          {forecast.kind === "error" ? (
+            <p role="status" className="px-3 text-sm text-amber-800 dark:text-amber-300">
+              体重予測を取得できませんでした。時間をおいてページを再読み込みしてください。
+            </p>
+          ) : forecast.data.length > 0 ? (
+            <ForecastDetails>
+              <ForecastChart
+                logs={logs}
+                predictions={forecast.data}
+                sma7={sma7}
+                goalWeight={goalWeight}
+                contestDate={contestDate}
+                phase={phase}
+                monthlyGoalEntries={
+                  monthlyGoalPlan?.isValid && monthlyGoalPlan.entries.length > 0
+                    ? monthlyGoalPlan.entries
+                    : undefined
+                }
+              />
+            </ForecastDetails>
           ) : (
-            <StatusNotice status="caution">
-              <p className="mb-1 font-semibold">体重予測グラフ</p>
-              <p>ML バッチ（predict.py）が実行されると表示されます。毎日 AM 3:00 JST に自動実行されます。</p>
-            </StatusNotice>
+            <p className="px-3 text-sm text-slate-600 dark:text-slate-300">現在表示できる体重予測はありません。</p>
           )}
         </>
       )}
