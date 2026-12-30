@@ -1,12 +1,19 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useImperativeHandle, useMemo, useState, useTransition, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { updateCompletedSeason } from "@/app/history/actions";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { Season, SeasonPhase } from "@/lib/domain/season";
 import type { SeasonHistoryDailyLog } from "@/lib/queries/dailyLogs";
 
+export interface CompletedSeasonEditorHandle {
+  requestChange: (move: () => void) => void;
+}
+
 interface CompletedSeasonEditorProps {
+  ref?: Ref<CompletedSeasonEditorHandle>;
   season: Season;
   dailyLogs: SeasonHistoryDailyLog[];
   careerWeights: SeasonHistoryDailyLog[];
@@ -25,6 +32,7 @@ function previousDate(date: string): string {
 }
 
 export function CompletedSeasonEditor({
+  ref,
   season,
   dailyLogs,
   careerWeights,
@@ -39,6 +47,7 @@ export function CompletedSeasonEditor({
   const [endDate, setEndDate] = useState(season.endDate ?? season.startDate);
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [discard, setDiscard] = useState<{ move?: () => void } | null>(null);
 
   const maxEndDate = nextSeasonStartDate === null
     ? today
@@ -50,7 +59,15 @@ export function CompletedSeasonEditor({
       ? `終了日は ${season.startDate} 〜 ${maxEndDate} の範囲で入力してください。`
       : null;
   const hasChanges =
-    trimmedName !== season.name || phase !== season.phase || endDate !== season.endDate;
+    trimmedName !== season.name.trim() || phase !== season.phase || endDate !== (season.endDate ?? season.startDate);
+
+  useImperativeHandle(ref, () => ({
+    requestChange(move) {
+      if (isPending) return;
+      if (isOpen && hasChanges) setDiscard({ move });
+      else move();
+    },
+  }), [isPending, isOpen, hasChanges]);
 
   const preview = useMemo(() => {
     const oldEndDate = season.endDate ?? season.startDate;
@@ -87,25 +104,29 @@ export function CompletedSeasonEditor({
   function closeEditor() {
     setIsOpen(false);
     setIsConfirming(false);
-    setName(season.name);
-    setPhase(season.phase);
-    setEndDate(season.endDate ?? season.startDate);
     setMessage(null);
   }
 
   function submit() {
+    if (isPending) return;
     setMessage(null);
     startTransition(async () => {
-      const result = await updateCompletedSeason({
-        expectedCompletedSeasonId: season.id,
-        expectedCompletedSeasonUpdatedAt: season.updatedAt,
-        name,
-        phase,
-        endDate,
-      });
-      if (!result.ok) {
-        setMessage(result.error);
-        if (result.reason === "conflict") setIsConfirming(false);
+      try {
+        const result = await updateCompletedSeason({
+          expectedCompletedSeasonId: season.id,
+          expectedCompletedSeasonUpdatedAt: season.updatedAt,
+          name,
+          phase,
+          endDate,
+        });
+        if (!result.ok) {
+          setMessage(result.error);
+          setIsConfirming(false);
+          return;
+        }
+      } catch {
+        setMessage("保存結果を確認できませんでした。入力内容を保持しています。");
+        setIsConfirming(false);
         return;
       }
       setMessage("シーズン情報を更新しました。");
@@ -120,7 +141,11 @@ export function CompletedSeasonEditor({
       <div className="border-t border-slate-100 px-5 py-4 dark:border-slate-700">
         <button
           type="button"
+          disabled={isPending}
           onClick={() => {
+            setName(season.name);
+            setPhase(season.phase);
+            setEndDate(season.endDate ?? season.startDate);
             setIsOpen(true);
             setMessage(null);
           }}
@@ -193,7 +218,7 @@ export function CompletedSeasonEditor({
             >
               変更内容を確認
             </button>
-            <button type="button" onClick={closeEditor} className="rounded-lg px-4 py-2 text-sm text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800">キャンセル</button>
+            <button type="button" onClick={() => hasChanges ? setDiscard({}) : closeEditor()} className="rounded-lg px-4 py-2 text-sm text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800">キャンセル</button>
           </div>
         </div>
       ) : (
@@ -212,7 +237,6 @@ export function CompletedSeasonEditor({
               : <>終了時体重には期間内の最新の日次体重を使い、なければ同じシーズンの履歴を使います。どちらもなければ未記録になります。月次計画の目標値・前月比・設定元は維持し、実績を再計算します（変更対象 {preview.changedActualMonths} か月）。</>}
             {phase !== season.phase && " フェーズ変更により、比較グループと目標達成判定も変わります。"}
           </div>
-          {message && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{message}</p>}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -225,6 +249,21 @@ export function CompletedSeasonEditor({
             <button type="button" onClick={() => setIsConfirming(false)} disabled={isPending} className="rounded-lg px-4 py-2 text-sm text-slate-500 hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-slate-800">戻る</button>
           </div>
         </div>
+      )}
+      {discard && createPortal(
+        <ConfirmDialog
+          label="未保存のシーズン情報の確認"
+          message={discard.move ? "変更を破棄して別のシーズンに移動しますか？" : "変更を破棄して編集を閉じますか？"}
+          cancelLabel="編集を続ける"
+          confirmLabel={discard.move ? "変更を破棄して移動" : "変更を破棄して閉じる"}
+          onCancel={() => setDiscard(null)}
+          onConfirm={() => {
+            setDiscard(null);
+            closeEditor();
+            discard.move?.();
+          }}
+        />,
+        document.body
       )}
     </div>
   );

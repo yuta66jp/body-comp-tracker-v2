@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { DaysOutChart } from "@/components/history/DaysOutChart";
 import { SeasonComparisonAccordion } from "@/components/history/SeasonComparisonAccordion";
 import { SeasonComparisonTable } from "@/components/history/SeasonComparisonTable";
 import { SeasonLowChart } from "@/components/history/SeasonLowChart";
 import { TodayWindowComparison } from "@/components/history/TodayWindowComparison";
-import { CompletedSeasonEditor } from "@/components/history/CompletedSeasonEditor";
+import { CompletedSeasonEditor, type CompletedSeasonEditorHandle } from "@/components/history/CompletedSeasonEditor";
 import type { SeasonHistoryDailyLog } from "@/lib/queries/dailyLogs";
 import type {
   LegacySeasonHistoryRecord,
@@ -67,6 +67,7 @@ export function SeasonHistoryExplorer({
   careerWeights = [],
 }: SeasonHistoryExplorerProps) {
   const [showOlderSeasons, setShowOlderSeasons] = useState(false);
+  const editorRef = useRef<CompletedSeasonEditorHandle>(null);
   const defaultRecord =
     records.find((record) => record.season.status === "active") ?? records.at(-1) ?? null;
   const [selectedId, setSelectedId] = useState<number | null>(defaultRecord?.season.id ?? null);
@@ -124,6 +125,14 @@ export function SeasonHistoryExplorer({
         ?.season.startDate ?? null
     : null;
 
+  function requestSelection(nextId: number, apply: () => void) {
+    if (editorRef.current && selected?.season.id !== nextId) {
+      editorRef.current.requestChange(apply);
+    } else {
+      apply();
+    }
+  }
+
   function renderSeasonCard(record: SeasonHistoryRecord) {
     const isSelected = record.season.id === selected?.season.id;
     const periodEnd = record.season.endDate ?? "進行中";
@@ -132,7 +141,7 @@ export function SeasonHistoryExplorer({
         key={record.season.id}
         type="button"
         aria-pressed={isSelected}
-        onClick={() => setSelectedId(record.season.id)}
+        onClick={() => requestSelection(record.season.id, () => setSelectedId(record.season.id))}
         className={`rounded-xl border p-4 text-left transition-colors ${
           isSelected
             ? "border-blue-400 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-950/30"
@@ -231,6 +240,7 @@ export function SeasonHistoryExplorer({
             {selected.season.status === "completed" && (
               <CompletedSeasonEditor
                 key={selected.season.id}
+                ref={editorRef}
                 season={selected.season}
                 dailyLogs={dailyLogs}
                 careerWeights={careerWeights}
