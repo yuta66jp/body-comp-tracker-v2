@@ -44,3 +44,25 @@ export function normalizeNutritionFields(
     carbs: null,
   };
 }
+export type NutritionState = "missing" | "planned" | "draft" | "confirmed" | "legacy";
+
+type NutritionLog = {
+  log_date: string;
+  calories: number | null;
+  nutrition_status?: "draft" | "confirmed" | null;
+};
+
+/** 取得完了後のみ使用。today は画面内で共通の JST 日付。未来日の保存時は必ず draft。 */
+export function getNutritionState(log: NutritionLog | null, today: string): NutritionState {
+  if (!log || !isRecordedCalories(log.calories)) return "missing";
+  if (log.log_date > today) return "planned";
+  return log.nutrition_status ?? "legacy";
+}
+
+export function nutritionUsage(state: NutritionState) {
+  return {
+    daily: state !== "missing" && state !== "planned",
+    weekly: state === "confirmed" || state === "legacy",
+    confirmed: state === "confirmed",
+  };
+}

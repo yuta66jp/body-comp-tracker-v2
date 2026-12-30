@@ -69,7 +69,7 @@ describe("GET /api/client-data", () => {
 
   it("fetches recent daily logs through the server Supabase client", async () => {
     mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
-    const limit = jest.fn().mockReturnValue(queryResult([{ log_date: "2026-04-26" }]));
+    const limit = jest.fn().mockReturnValue(queryResult([{ log_date: "2026-04-26", calories: 420, nutrition_status: "draft" }]));
     const order = jest.fn().mockReturnValue({ limit });
     const select = jest.fn().mockReturnValue({ order });
     const from = jest.fn().mockReturnValue({ select });
@@ -83,12 +83,12 @@ describe("GET /api/client-data", () => {
     expect(select).toHaveBeenCalledWith("*");
     expect(order).toHaveBeenCalledWith("log_date", { ascending: false });
     expect(limit).toHaveBeenCalledWith(200);
-    expect(body.data).toEqual([{ log_date: "2026-04-26" }]);
+    expect(body.data).toEqual([{ log_date: "2026-04-26", calories: 420, nutrition_status: "draft" }]);
   });
 
   it("fetches one daily log when date is specified", async () => {
     mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
-    const limit = jest.fn().mockReturnValue(queryResult([{ log_date: "2024-01-01" }]));
+    const limit = jest.fn().mockReturnValue(queryResult([{ log_date: "2024-01-01", calories: 420, nutrition_status: "confirmed" }]));
     const eq = jest.fn().mockReturnValue({ limit });
     const select = jest.fn().mockReturnValue({ eq });
     const from = jest.fn().mockReturnValue({ select });
@@ -102,7 +102,7 @@ describe("GET /api/client-data", () => {
     expect(select).toHaveBeenCalledWith("*");
     expect(eq).toHaveBeenCalledWith("log_date", "2024-01-01");
     expect(limit).toHaveBeenCalledWith(1);
-    expect(body.data).toEqual({ log_date: "2024-01-01" });
+    expect(body.data).toEqual({ log_date: "2024-01-01", calories: 420, nutrition_status: "confirmed" });
   });
 
   it("returns null when date-specified daily log is not found", async () => {

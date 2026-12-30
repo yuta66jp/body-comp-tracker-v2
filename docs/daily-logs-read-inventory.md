@@ -77,12 +77,12 @@ Dashboard は 18列中 16列を使用しており全列に近い。ただし:
 
 | 関数名 | 取得テーブル | SELECT 列 | 絞り込み | sort | 戻り値型 | fallback 方針 |
 |---|---|---|---|---|---|---|
-| `fetchDashboardDailyLogs()` | `daily_logs` | 17列（season_id 含む） | なし | log_date ASC・全期間 | `QueryResult<DashboardDailyLog[]>` | error banner 表示、空配列フォールバック |
-| `fetchMacroDailyLogs(days, today)` | `daily_logs` | 7列（log_date/weight/calories/protein/fat/carbs/season_id） | `log_date <= today`（JST） | log_date DESC LIMIT days | `QueryResult<MacroDailyLog[]>` | error banner 表示・早期 return |
+| `fetchDashboardDailyLogs()` | `daily_logs` | 18列（season_id, nutrition_status 含む） | なし | log_date ASC・全期間 | `QueryResult<DashboardDailyLog[]>` | error banner 表示、空配列フォールバック |
+| `fetchMacroDailyLogs(days, today)` | `daily_logs` | 8列（log_date/weight/calories/protein/fat/carbs/season_id/nutrition_status） | `log_date <= today`（JST） | log_date DESC LIMIT days | `QueryResult<MacroDailyLog[]>` | error banner 表示・早期 return |
 | `fetchTdeeDailyLogs(limit=180)` | `daily_logs` | 3列（log_date/weight/calories） | なし | log_date DESC LIMIT 180 | `QueryResult<TdeeDailyLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchLatestUpdatedAt()` | `daily_logs` | updated_at | なし | updated_at DESC LIMIT 1 | `string \| null \| undefined` | 0件は null、取得失敗は undefined（鮮度不明） |
 | `fetchSeasonHistoryDailyLogs()` | `daily_logs` | log_date, weight, season_id | なし | log_date ASC | `QueryResult<SeasonHistoryDailyLog[]>` | error banner + career_logs fallback |
-| `fetchDailyLogsForSettings()` | `daily_logs` | log_date, weight, calories | なし | log_date ASC | `QueryResult<DataQualityLog[]>` | error banner 表示、空配列フォールバック |
+| `fetchDailyLogsForSettings()` | `daily_logs` | log_date, weight, calories, had_bowel_movement, work_mode, training_type, nutrition_status | なし | log_date ASC | `QueryResult<DataQualityLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchCareerLogs()` | `career_logs` | `*` (全列) | なし | log_date ASC | `QueryResult<CareerLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchCareerLogsForDashboard()` | `career_logs` | log_date, season, target_date | なし | log_date ASC | `Pick<CareerLog, ...>[]` | 空配列（ベストエフォート） |
 | `fetchPredictions()` | `predictions` | `*` (全列) | なし | ds ASC | `Prediction[]` | 空配列（ベストエフォート） |
@@ -151,9 +151,11 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 
 ## 2. 画面別 daily_logs read 要件
 
+ホーム・栄養分析・設定は `nutrition_status` を取得し、記録画面は一覧と日付指定の全列取得を利用する。未適用DBの列未定義時だけ旧投影に戻す。通信・権限エラーや読み込み中を未記録とみなさない。取得後は `getNutritionState` でJST基準日に照らし、正の摂取量があれば入力中も当日の合計に含める。週平均には確定と状態のない旧記録を使い、本人の確定数は分ける。未来の予定は当日から入力中となる。CSV出力列は従来どおり。
+
 ### 2-1. Dashboard (`src/app/page.tsx`)
 
-**使用クエリ:** `fetchDashboardDailyLogs()` (17列・全期間 — #165 実装、#765 所属列追加)
+**使用クエリ:** `fetchDashboardDailyLogs()` (18列・全期間 — #165 実装、#765 所属列追加)
 
 **実際に参照する列:**
 
@@ -184,7 +186,7 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 
 ### 2-2. Macro (`src/app/macro/page.tsx`)
 
-**使用クエリ:** `fetchMacroDailyLogs(60, today)`（7列）と `fetchActiveSeason()`
+**使用クエリ:** `fetchMacroDailyLogs(60, today)`（8列）と `fetchActiveSeason()`
 
 ページで日本時間の基準日を一度決め、DBで `log_date <= today` を指定してから日付降順で最大60件を取得する。未来の予定を実績に含めず、当日以前の記録を昇順で週次集計・グラフ・日次表に渡す。
 
@@ -269,7 +271,7 @@ raw fallback と記録日数は `calories > 0` の行だけを対象にする。
 
 ### 2-5. Settings (`src/app/settings/page.tsx`)
 
-**使用クエリ:** `fetchDailyLogsForSettings()` (log_date + weight + calories のみ)
+**使用クエリ:** `fetchDailyLogsForSettings()` （食事状態・必須項目を含む7列）
 
 **実際に参照する列:** log_date, weight, calories
 

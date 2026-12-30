@@ -22,12 +22,12 @@
  *
  * | 関数 | 取得列 | 用途 | 戻り値型 |
  * |---|---|---|---|
- * | fetchDashboardDailyLogs()   | 17列（season_id含む）       | Dashboard 専用 (#165, #765)          | QueryResult |
- * | fetchMacroDailyLogs(days, today) | 7列・当日以前・DESC LIMIT days         | Macro 専用 (#166)                    | QueryResult |
+ * | fetchDashboardDailyLogs()   | 18列（season_id含む）       | Dashboard 専用 (#165, #765)          | QueryResult |
+ * | fetchMacroDailyLogs(days, today) | 8列・当日以前・DESC LIMIT days         | Macro 専用 (#166)                    | QueryResult |
  * | fetchTdeeDailyLogs(limit)   | 3列・DESC LIMIT limit        | TDEE raw fallback 専用 (#166)        | QueryResult |
  * | fetchLatestUpdatedAt()      | updated_at 1行               | TDEE stale 判定用                    | 0件は null、失敗は undefined |
  * | fetchSeasonHistoryDailyLogs() | log_date, weight, season_id | History ページのシーズン所属判定     | QueryResult |
- * | fetchDailyLogsForSettings() | log_date, weight, calories   | Settings DataQuality 計算            | QueryResult |
+ * | fetchDailyLogsForSettings() | 7列（食事状態含む）            | Settings DataQuality 計算            | QueryResult |
  *
  * 詳細: docs/daily-logs-read-inventory.md
  */
@@ -38,16 +38,27 @@ import type { DailyLog, DashboardDailyLog, MacroDailyLog, TdeeDailyLog, CareerLo
 import type { DataQualityLog } from "@/lib/utils/calcDataQuality";
 import type { QueryResult } from "./queryResult";
 
+// 段階リリース中、列が未導入の場合だけ旧投影で再取得する。権限や通信エラーは隠さない。
+async function withNutritionStatus<T extends { error: { message: string; code: string } | null }>(
+  read: (suffix: string) => PromiseLike<T>,
+): Promise<T> {
+  const result = await read(", nutrition_status");
+  if (result.error?.code === "42703" && result.error.message.includes("nutrition_status")) {
+    return read("");
+  }
+  return result;
+}
+
 /**
- * Dashboard 専用: daily_logs を 17 列・全期間・日付昇順で取得する。
+ * Dashboard 専用: daily_logs を 18 列・全期間・日付昇順で取得する。
  *
  * ## 取得列と除外列の根拠（#165 棚卸し済み、#710 で旧歩数・睡眠・断食列を削除）
  *
- * 取得列 (17列、#765 で season_id 追加):
+ * 取得列 (18列、#765 で season_id 追加):
  *   log_date, weight, calories, protein, fat, carbs,
  *   is_cheat_day, is_refeed_day, is_eating_out, is_travel_day,
  *   is_tanning_day, is_posing_day,
- *   had_bowel_movement, training_type, work_mode, updated_at, season_id
+ *   had_bowel_movement, training_type, work_mode, updated_at, season_id, nutrition_status
  *
  * 除外列 (4列):
  *   - note          : Dashboard のいずれの関数・コンポーネントでも参照されない
@@ -82,19 +93,19 @@ import type { QueryResult } from "./queryResult";
  */
 export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDailyLog[]>> {
   const supabase = await createClient();
-  const { data, error } = await fetchAllPages((from, to) =>
+  const { data, error } = await withNutritionStatus((suffix) => fetchAllPages((from, to) =>
     supabase
       .from("daily_logs")
       .select(
         "log_date, weight, calories, protein, fat, carbs, " +
         "is_cheat_day, is_refeed_day, is_eating_out, is_travel_day, " +
         "is_tanning_day, is_posing_day, " +
-        "had_bowel_movement, training_type, work_mode, updated_at, season_id",
+        "had_bowel_movement, training_type, work_mode, updated_at, season_id" + suffix,
         { count: "exact" }
       )
       .order("log_date", { ascending: true })
       .range(from, to)
-  );
+  ));
   if (error) {
     console.error("[fetchDashboardDailyLogs] daily_logs fetch error:", error.message, { code: error.code });
     return { kind: "error", message: error.message };
@@ -105,9 +116,9 @@ export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDa
 }
 
 /**
- * Macro ページ専用: 日本時間の基準日以前の daily_logs を最大 days 件、7 列で取得する。
+ * Macro ページ専用: 日本時間の基準日以前の daily_logs を最大 days 件、8 列で取得する。
  *
- * 取得列: log_date, weight, calories, protein, fat, carbs, season_id
+ * 取得列: log_date, weight, calories, protein, fat, carbs, season_id, nutrition_status
  * 並び順: 日付降順で LIMIT {days} 取得後、昇順に並び直して返す。
  *
  * stale 判定: updated_at は取得しない。stale 判定が必要な場合は fetchLatestUpdatedAt() を別途呼ぶこと。
@@ -118,12 +129,12 @@ export async function fetchDashboardDailyLogs(): Promise<QueryResult<DashboardDa
  */
 export async function fetchMacroDailyLogs(days = 60, today = toJstDateStr()): Promise<QueryResult<MacroDailyLog[]>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const { data, error } = await withNutritionStatus((suffix) => supabase
     .from("daily_logs")
-    .select("log_date, weight, calories, protein, fat, carbs, season_id")
+    .select("log_date, weight, calories, protein, fat, carbs, season_id" + suffix)
     .lte("log_date", today)
     .order("log_date", { ascending: false })
-    .limit(days);
+    .limit(days));
   if (error) {
     console.error("[fetchMacroDailyLogs] daily_logs fetch error:", error.message, { code: error.code });
     return { kind: "error", message: error.message };
@@ -242,7 +253,7 @@ export async function fetchSeasonHistoryDailyLogs(): Promise<
  * 利用画面: Settings ページ専用（DataQuality 計算 + currentWeight 取得）。
  * 他画面への流用禁止（用途が混在するとクエリ責務が不明確になる）。
  *
- * 取得列: log_date, weight, calories, had_bowel_movement, work_mode, training_type
+ * 取得列: log_date, weight, calories, had_bowel_movement, work_mode, training_type, nutrition_status
  * 必須項目の未入力検知に必要な列を含む。
  *
  * 戻り値:
@@ -251,17 +262,17 @@ export async function fetchSeasonHistoryDailyLogs(): Promise<
  */
 export async function fetchDailyLogsForSettings(): Promise<QueryResult<DataQualityLog[]>> {
   const supabase = await createClient();
-  const { data, error } = await fetchAllPages((from, to) =>
+  const { data, error } = await withNutritionStatus((suffix) => fetchAllPages((from, to) =>
     supabase
       .from("daily_logs")
       .select(
         "log_date, weight, calories, " +
-        "had_bowel_movement, work_mode, training_type",
+        "had_bowel_movement, work_mode, training_type" + suffix,
         { count: "exact" }
       )
       .order("log_date", { ascending: true })
       .range(from, to)
-  );
+  ));
   if (error) {
     console.error("[fetchDailyLogsForSettings] daily_logs fetch error:", error.message, { code: error.code });
     return { kind: "error", message: error.message };
