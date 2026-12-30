@@ -12,6 +12,7 @@ interface TimelinePoint {
 
 interface DaysOutChartProps {
   phase: SeasonPhase;
+  emptyMessage?: string;
   series: SeasonSeries[];
   points: TimelinePoint[];
   position: number;
@@ -65,7 +66,7 @@ function linePath(points: TimelinePoint[], index: number, x: (pos: number) => nu
 }
 
 export function DaysOutChart({
-  phase, series, points, position, todayPosition, onPosition,
+  phase, series, points, position, todayPosition, onPosition, emptyMessage,
 }: DaysOutChartProps) {
   const slider = useRef<HTMLInputElement>(null);
   const gesture = useRef<{ id: number; x: number; y: number; dragging: boolean } | null>(null);
@@ -165,7 +166,7 @@ export function DaysOutChart({
               <span className="absolute right-full mr-2 -translate-y-1/2 whitespace-nowrap text-xs tabular-nums text-slate-600 dark:text-slate-300">{tick}</span>
             </div>
           ))}
-          {!scale && <p className="absolute inset-x-0 top-1/2 text-center text-sm text-slate-500">この期間に記録はありません。</p>}
+          {!scale && <p className="absolute inset-x-0 top-1/2 text-center text-sm text-slate-500">{emptyMessage ?? "この期間に記録はありません。"}</p>}
           <svg className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
             {todayX !== null && todayX !== selectedX && (
               <line x1={`${todayX}%`} x2={`${todayX}%`} y2="100%" strokeDasharray="4 4" className="stroke-blue-500" />
