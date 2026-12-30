@@ -48,6 +48,7 @@ interface GoalNavigatorProps {
   monthlyGoalProgress: MonthlyGoalProgress;
   /** 当月内の最小実測体重 (kg) */
   currentMonthMinWeight?: number | null;
+  comparisonDate?: string | null;
   bulkPlanPace?: BulkWeeklyPlanPace | null;
 }
 
@@ -213,6 +214,7 @@ export function GoalNavigator({
   intakePeriod,
   monthlyGoalProgress,
   currentMonthMinWeight,
+  comparisonDate,
   bulkPlanPace,
 }: GoalNavigatorProps) {
   const isCut = phase !== "Bulk";
@@ -563,7 +565,7 @@ export function GoalNavigator({
             {/* セクションラベル + 状態バッジ */}
             <div className="flex items-center gap-2 shrink-0">
               <SectionLabel icon={<CalendarDays size={12} />} mb="mb-0">
-                {isCut ? "月末目標の進捗（最新体重）" : "月末目標との差（最新体重）"}
+                {comparisonDate === null ? "月末目標との比較" : isCut ? "月末目標の進捗（最新体重）" : "月末目標との差（最新体重）"}
               </SectionLabel>
               <span
                 className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
@@ -577,7 +579,7 @@ export function GoalNavigator({
             {/* 現在体重 (最新実測値) */}
             {monthlyGoalProgress.comparisonWeight !== null && (
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                現在:{" "}
+                {comparisonDate === null ? "シーズン開始時" : comparisonDate ? comparisonDate.replaceAll("-", "/") + " 測定" : "最新体重"}{" "}
                 <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                   {monthlyGoalProgress.comparisonWeight.toFixed(1)} kg
                 </span>

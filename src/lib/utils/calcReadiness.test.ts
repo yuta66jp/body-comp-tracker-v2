@@ -512,6 +512,9 @@ describe("現在体重の基準日", () => {
     const logs = [makeDailyLog(today, 70), makeDailyLog(next, 66)];
     expect(calcReadiness(logs, {}, today).current_weight).toBe(70);
     expect(calcReadiness(logs, {}, next).current_weight).toBe(66);
+    expect(calcReadiness(logs, {}, today).current_weight_date).toBe(today);
+    expect(calcReadiness(logs.slice(1), {}, today).current_weight_date).toBeNull();
+    expect(calcReadiness([...logs, makeDailyLog("2027-01-02", null)], {}, "2027-01-02").current_weight_date).toBe(next);
     expect(calcReadiness(logs.slice(1), {}, today).current_weight).toBeNull();
     expect(calcReadiness([...logs, makeDailyLog("2027-01-02", null)], {}, "2027-01-02").current_weight).toBe(66);
   });

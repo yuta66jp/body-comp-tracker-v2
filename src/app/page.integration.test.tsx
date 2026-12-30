@@ -143,6 +143,8 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
       render(await DashboardPage());
       expect(jest.mocked(KpiCards).mock.calls[0]![0].currentWeight).toBe(weight);
       const nav = jest.mocked(GoalNavigator).mock.calls[0]![0];
+      expect(jest.mocked(KpiCards).mock.calls[0]![0].measuredOn).toBe(today);
+      expect(nav.comparisonDate).toBe(today);
       expect(nav.currentMonthMinWeight).toBe(weight);
       expect(nav.monthlyGoalProgress?.comparisonWeight).toBe(weight);
     },
@@ -224,6 +226,8 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
       .map((log) => ({ ...log, weight: 90 })) });
     render(await DashboardPage());
     expect(jest.mocked(KpiCards).mock.calls[0]![0].currentWeight).toBeNull();
+    expect(jest.mocked(KpiCards).mock.calls[0]![0].measuredOn).toBeNull();
+    expect(jest.mocked(GoalNavigator).mock.calls[0]![0].comparisonDate).toBeNull();
     expect(jest.mocked(GoalNavigator).mock.calls[0]![0].metrics).toMatchObject({
       current_weight: null, weight_7d_avg: null, weekly_rate_kg: null,
     });

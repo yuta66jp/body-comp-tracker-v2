@@ -196,8 +196,8 @@ export default async function DashboardPage() {
 
   // 今月目標進捗の比較値: 最新体重優先 (単日ノイズ込みの実測値で進捗を把握する)
   // GoalNavigator のペース分析 (refWeight) は引き続き 7日平均優先のままとする
-  const comparisonWeight =
-    [...activeSeasonLogs].reverse().find((log) => log.weight !== null)?.weight ??
+  const comparisonLog = [...activeSeasonLogs].reverse().find((log) => log.weight !== null);
+  const comparisonWeight = comparisonLog?.weight ??
     (activeSeason && activeSeason.startDate <= today ? activeSeason.startWeight : null);
   // 当月最小体重: 今月の実測ログから最小値を導出
   const currentMonthPrefix = today.slice(0, 7);
@@ -355,7 +355,7 @@ export default async function DashboardPage() {
         </p>
       ) : logs.length > 0 ? (
         <>
-          <KpiCards logs={weeklyLogs} settings={dashboardSettings} avgTdee={latestTdee} currentWeight={weeklyReadinessMetrics.current_weight} currentSeason={currentSeason} goalReachResult={goalReachResult} bufferDays={bufferDays} bulkPlanPace={bulkPlanPace} />
+          <KpiCards today={today} measuredOn={weeklyReadinessMetrics.current_weight_date} logs={weeklyLogs} settings={dashboardSettings} avgTdee={latestTdee} currentWeight={weeklyReadinessMetrics.current_weight} currentSeason={currentSeason} goalReachResult={goalReachResult} bufferDays={bufferDays} bulkPlanPace={bulkPlanPace} />
           <GoalNavigator
             metrics={weeklyReadinessMetrics}
             phase={phase}
@@ -365,6 +365,7 @@ export default async function DashboardPage() {
             goalCalories={settingsResult.kind === "ok" ? settings.goalCalories : undefined}
             intakePeriod={{ label: weeklyReview.weekLabel, days: weeklyReview.nutrition.daysLogged, mealDays: weeklyReview.nutrition.mealDays }}
             monthlyGoalProgress={monthlyGoalProgress}
+            comparisonDate={comparisonLog?.log_date ?? null}
             currentMonthMinWeight={currentMonthMinWeight}
             bulkPlanPace={bulkPlanPace}
           />
