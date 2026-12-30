@@ -43,7 +43,11 @@ export default async function SettingsPage() {
 
   const logs = logsResult.kind === "ok" ? logsResult.data : [];
   const activeSeason = activeSeasonResult.kind === "ok" ? activeSeasonResult.data : null;
-  const qualityReport = calcDataQuality(logs, today);
+  const startDate = activeSeason?.phase === "Bulk"
+    ? (activeSeason.monthlyPlanStartDate && activeSeason.monthlyPlanStartDate > activeSeason.startDate
+      ? activeSeason.monthlyPlanStartDate : activeSeason.startDate)
+    : undefined;
+  const qualityReport = calcDataQuality(logs, today, { pendingSince: startDate });
 
   return (
     <PageShell title="設定">

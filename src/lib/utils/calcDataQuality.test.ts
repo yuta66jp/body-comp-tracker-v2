@@ -340,3 +340,22 @@ describe("calcDataQuality", () => {
     });
   });
 });
+describe("入力中の食事", () => {
+  const today = "2026-12-29";
+  it.each([420, 8100])("途中の %i kcal は欠損にも異常値にもせず、確定時だけ判定する", (calories) => {
+    const draft = makeLog(today, { nutrition_status: "draft", calories });
+    const run = (log: DataQualityLog) => calcDataQuality([log], today, { startDate: today }).period7;
+    expect(run(draft)).toMatchObject({ score: 100, anomalies: [], caloriesMissingDays: 0, pendingMeals: [{ date: today, calories }] });
+    for (const nutrition_status of ["confirmed", null] as const) {
+      expect(run({ ...draft, nutrition_status })).toMatchObject({ score: 85, anomalies: [{ date: today, value: calories }] });
+    }
+  });
+  it("開始日・7日・14日を守り、同じ日の体重急変は残す", () => {
+    const draft = (n: number) => makeLog(daysBack(today, n), { nutrition_status: "draft", calories: 420 });
+    const report = calcDataQuality([draft(14), draft(7), draft(2), { ...draft(1), weight: 75 }, draft(-1)], today);
+    expect(report.period7.anomalies.map(a => a.type)).toEqual(["weight_jump"]);
+    expect(report.period7.pendingMeals?.map(m => m.date)).toEqual(["2026-12-27", "2026-12-28"]);
+    expect(report.period14.pendingMeals).toHaveLength(3);
+    expect(calcDataQuality([draft(1)], today, { startDate: today }).period14.pendingMeals).toBeUndefined();
+  });
+});

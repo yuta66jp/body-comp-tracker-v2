@@ -326,6 +326,7 @@ export function deriveWeeklyInsightItems(
 
   // ── 7. データ品質警告 ────────────────────────────────────────────────────
   {
+    if (quality.pendingNutrition) items.push({ status: "neutral", ...quality.pendingNutrition });
     for (const warning of quality.warnings ?? []) {
       items.push({ status: "caution", ...warning });
     }

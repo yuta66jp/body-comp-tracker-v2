@@ -8,7 +8,7 @@
  *   - <details>: 詳細ウィンドウ・異常値リスト・必須項目未記録（折りたたみ可能、JS 不要）
  */
 
-import type { DataQualityReport, QualityWindow } from "@/lib/utils/calcDataQuality";
+import { pendingMealNotice, type DataQualityReport, type QualityWindow } from "@/lib/utils/calcDataQuality";
 
 interface Props {
   report: DataQualityReport;
@@ -91,6 +91,12 @@ function WindowSection({ title, w }: { title: string; w: QualityWindow }) {
         </div>
       </dl>
 
+      {w.pendingMeals?.length ? (
+        <div className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/50 dark:text-blue-100">
+          <p className="font-medium">入力中の食事（異常値・欠損の判定外）</p>
+          <p className="mt-1">{pendingMealNotice(w.pendingMeals).detail}</p>
+        </div>
+      ) : null}
       {w.anomalies.length > 0 && (
         <div className="mt-3">
           <p className="mb-1.5 text-xs font-semibold text-gray-500 uppercase tracking-wide dark:text-slate-400">
@@ -166,13 +172,14 @@ export function DataQualityPanel({ report }: Props) {
         ] as const).map(({ label, w }) => (
           <div
             key={label}
-            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${scoreBg(w.score)} ${scoreBorder(w.score)}`}
+            className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm ${scoreBg(w.score)} ${scoreBorder(w.score)}`}
           >
             <span className="text-xs text-gray-500">{label}</span>
             <span className={`font-bold tabular-nums ${scoreColor(w.score)}`}>{w.score}<span className="text-xs font-normal">/100</span></span>
             {w.weightMissingDays > 0 && (
               <span className="text-xs text-amber-600 dark:text-amber-400">体重欠損 {w.weightMissingDays}日</span>
             )}
+            {!!w.pendingMeals?.length && <span className="text-xs text-blue-600 dark:text-blue-300">食事入力中 {w.pendingMeals.length}日</span>}
             {w.anomalies.length > 0 && (
               <span className="text-xs text-rose-600 dark:text-rose-400">異常値 {w.anomalies.length}件</span>
             )}

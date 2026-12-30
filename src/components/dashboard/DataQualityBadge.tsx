@@ -52,6 +52,9 @@ export function DataQualityBadge({ report }: Props) {
     <div
       className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border px-4 py-2 text-xs ${scoreBg(period7.score)}`}
     >
+      {!!period7.pendingMeals?.length && (
+        <span className="text-blue-700 dark:text-blue-300">食事入力中 {period7.pendingMeals.length}日（減点なし）</span>
+      )}
       {/* スコア */}
       <span className="flex items-center gap-1.5 font-semibold">
         <span className={`text-[11px] font-bold uppercase tracking-wide ${scoreColor(period7.score)}`}>
