@@ -104,6 +104,10 @@ export default async function DashboardPage() {
   // 予定入力は履歴に残し、実績集計だけを日本時間の今日までに限定する。
   const todayLog = logs.find(log => log.log_date === today);
   const actualLogs = logs.filter((log) => log.log_date <= today);
+  const weekStart = addDaysStr(today, -6) ?? today;
+  const lastEntry = actualLogs.findLast(row => row.weight != null || isRecordedCalories(row.calories));
+  const welcome = logsResult.kind === "ok" && (!lastEntry || lastEntry.log_date < weekStart);
+  const lastMeasurement = welcome ? actualLogs.findLast(row => row.weight != null) : null;
   const firstLogDate = actualLogs.at(0)?.log_date ?? null;
   const googleHealthMetricsResult = firstLogDate
     ? await fetchGoogleHealthDailyMetricsForRange(firstLogDate, today)
@@ -196,8 +200,8 @@ export default async function DashboardPage() {
 
   // 今月目標進捗の比較値: 最新体重優先 (単日ノイズ込みの実測値で進捗を把握する)
   // GoalNavigator のペース分析 (refWeight) は引き続き 7日平均優先のままとする
-  const comparisonWeight =
-    [...activeSeasonLogs].reverse().find((log) => log.weight !== null)?.weight ??
+  const comparisonLog = [...activeSeasonLogs].reverse().find((log) => log.weight !== null);
+  const comparisonWeight = comparisonLog?.weight ??
     (activeSeason && activeSeason.startDate <= today ? activeSeason.startWeight : null);
   // 当月最小体重: 今月の実測ログから最小値を導出
   const currentMonthPrefix = today.slice(0, 7);
@@ -308,6 +312,12 @@ export default async function DashboardPage() {
       legacyNutrition={logsResult.legacyNutrition}
       todayMeal={{
         date: today,
+        welcome: welcome ? {
+          returning: !!lastEntry,
+          previous: lastMeasurement && lastMeasurement.weight != null
+            ? { date: lastMeasurement.log_date, weight: lastMeasurement.weight } : null,
+        } : undefined,
+        suggestSeason: activeSeasonResult.kind === "ok" && !activeSeason,
         failed: logsResult.kind === "error",
         canAppend: !!todayLog?.nutrition_revision,
         log: todayLog ? {
@@ -355,40 +365,45 @@ export default async function DashboardPage() {
         </p>
       ) : logs.length > 0 ? (
         <>
-          <KpiCards logs={weeklyLogs} settings={dashboardSettings} avgTdee={latestTdee} currentWeight={weeklyReadinessMetrics.current_weight} currentSeason={currentSeason} goalReachResult={goalReachResult} bufferDays={bufferDays} bulkPlanPace={bulkPlanPace} />
-          <GoalNavigator
-            metrics={weeklyReadinessMetrics}
-            phase={phase}
-            goalWeight={goalWeight ?? null}
-            contestDate={contestDate ?? null}
-            avgCalories={weeklyReview.nutrition.avgCalories}
-            goalCalories={settingsResult.kind === "ok" ? settings.goalCalories : undefined}
-            intakePeriod={{ label: weeklyReview.weekLabel, days: weeklyReview.nutrition.daysLogged, mealDays: weeklyReview.nutrition.mealDays }}
-            monthlyGoalProgress={monthlyGoalProgress}
-            currentMonthMinWeight={currentMonthMinWeight}
-            bulkPlanPace={bulkPlanPace}
-          />
-          <WeeklyReviewCard data={weeklyReview} phase={phase} enrichedAvailability={enrichedAvailability} />
-          <DataQualityBadge report={qualityReport} />
-          {predictions.length > 0 ? (
-            <ForecastChart
-              logs={logs}
-              predictions={predictions}
-              sma7={sma7}
-              goalWeight={goalWeight}
-              contestDate={contestDate}
-              phase={phase}
-              monthlyGoalEntries={
-                monthlyGoalPlan?.isValid && monthlyGoalPlan.entries.length > 0
-                  ? monthlyGoalPlan.entries
-                  : undefined
-              }
-            />
-          ) : (
-            <StatusNotice status="caution">
-              <p className="mb-1 font-semibold">体重予測グラフ</p>
-              <p>ML バッチ（predict.py）が実行されると表示されます。毎日 AM 3:00 JST に自動実行されます。</p>
-            </StatusNotice>
+          {!welcome && (
+            <>
+              <KpiCards today={today} measuredOn={weeklyReadinessMetrics.current_weight_date} logs={weeklyLogs} settings={dashboardSettings} avgTdee={latestTdee} currentWeight={weeklyReadinessMetrics.current_weight} currentSeason={currentSeason} goalReachResult={goalReachResult} bufferDays={bufferDays} bulkPlanPace={bulkPlanPace} />
+              {activeSeason && <GoalNavigator
+                metrics={weeklyReadinessMetrics}
+                phase={phase}
+                goalWeight={goalWeight ?? null}
+                contestDate={contestDate ?? null}
+                avgCalories={weeklyReview.nutrition.avgCalories}
+                goalCalories={settingsResult.kind === "ok" ? settings.goalCalories : undefined}
+                intakePeriod={{ label: weeklyReview.weekLabel, days: weeklyReview.nutrition.daysLogged, mealDays: weeklyReview.nutrition.mealDays }}
+                monthlyGoalProgress={monthlyGoalProgress}
+                comparisonDate={comparisonLog?.log_date ?? null}
+                currentMonthMinWeight={currentMonthMinWeight}
+                bulkPlanPace={bulkPlanPace}
+              />}
+              <WeeklyReviewCard data={weeklyReview} phase={phase} enrichedAvailability={enrichedAvailability} />
+              <DataQualityBadge report={qualityReport} />
+              {predictions.length > 0 ? (
+                <ForecastChart
+                  logs={logs}
+                  predictions={predictions}
+                  sma7={sma7}
+                  goalWeight={goalWeight}
+                  contestDate={contestDate}
+                  phase={phase}
+                  monthlyGoalEntries={
+                    monthlyGoalPlan?.isValid && monthlyGoalPlan.entries.length > 0
+                      ? monthlyGoalPlan.entries
+                      : undefined
+                  }
+                />
+              ) : (
+                <StatusNotice status="caution">
+                  <p className="mb-1 font-semibold">体重予測グラフ</p>
+                  <p>ML バッチ（predict.py）が実行されると表示されます。毎日 AM 3:00 JST に自動実行されます。</p>
+                </StatusNotice>
+              )}
+            </>
           )}
         <LogsAndSummaryTabs
           today={today}
@@ -400,11 +415,7 @@ export default async function DashboardPage() {
             monthlyBehaviorStats={monthlyBehaviorStats}
           />
         </>
-      ) : (
-        <p className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-400 shadow-sm">
-          左のフォームから最初のログを入力してください。
-        </p>
-      )}
+      ) : null}
     </DashboardLayout>
   );
 }

@@ -112,10 +112,7 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
     jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data });
     render(await DashboardPage());
     expect(screen.getByText("2026-12-23〜2026-12-29")).toBeVisible();
-    expect(jest.mocked(GoalNavigator).mock.calls[0]![0]).toMatchObject({
-      goalCalories: null, avgCalories: 2100,
-      intakePeriod: { label: "2026-12-23〜2026-12-29", days: 6, mealDays: { legacy: 6 } },
-    });
+    expect(GoalNavigator).not.toHaveBeenCalled();
     const nutrition = screen.getByText("集計6日（確定0日・旧記録6日）");
     expect(nutrition).toBeVisible();
     expect(nutrition.parentElement?.parentElement).toHaveTextContent("カロリー2,100kcal");
@@ -143,10 +140,24 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
       render(await DashboardPage());
       expect(jest.mocked(KpiCards).mock.calls[0]![0].currentWeight).toBe(weight);
       const nav = jest.mocked(GoalNavigator).mock.calls[0]![0];
+      expect(jest.mocked(KpiCards).mock.calls[0]![0].measuredOn).toBe(today);
+      expect(nav.comparisonDate).toBe(today);
       expect(nav.currentMonthMinWeight).toBe(weight);
       expect(nav.monthlyGoalProgress?.comparisonWeight).toBe(weight);
     },
   );
+
+  it.each([
+    ["2026-08-23", false], ["2026-08-24", true], ["2026-08-31", false],
+  ] as const)("直近7日の境界と予定のみ %s", async (log_date, active) => {
+    jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data: [
+      { ...makeLogs()[0]!, log_date, nutrition_status: "draft" },
+    ] });
+    render(await DashboardPage());
+    expect(KpiCards).toHaveBeenCalledTimes(active ? 1 : 0);
+    expect(screen.getByRole("tab", { name: "カレンダー" })).toBeInTheDocument();
+    if (!active) expect(screen.queryByText(/データ品質/)).toBeNull();
+  });
 
   it("未ログイン時は予測を含むダッシュボードのデータ取得を開始しない", async () => {
     jest.mocked(getCurrentUser).mockResolvedValueOnce(null);
@@ -224,6 +235,8 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
       .map((log) => ({ ...log, weight: 90 })) });
     render(await DashboardPage());
     expect(jest.mocked(KpiCards).mock.calls[0]![0].currentWeight).toBeNull();
+    expect(jest.mocked(KpiCards).mock.calls[0]![0].measuredOn).toBeNull();
+    expect(jest.mocked(GoalNavigator).mock.calls[0]![0].comparisonDate).toBeNull();
     expect(jest.mocked(GoalNavigator).mock.calls[0]![0].metrics).toMatchObject({
       current_weight: null, weight_7d_avg: null, weekly_rate_kg: null,
     });
