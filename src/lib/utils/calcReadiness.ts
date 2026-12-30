@@ -17,6 +17,7 @@ import { toJstDateStr, dateRangeStr, calcDaysLeft, addDaysStr } from "./date";
 export interface ReadinessMetrics {
   /** 最新の体重エントリ (kg) */
   current_weight: number | null;
+  current_weight_date?: string | null;
   /** 直近7暦日の体重平均 (kg) */
   weight_7d_avg: number | null;
   /** 直近14暦日の体重平均 (kg) */
@@ -168,6 +169,7 @@ export function calcReadiness(
 
   return {
     current_weight,
+    current_weight_date: sortedWithWeight[0]?.log_date ?? null,
     weight_7d_avg,
     weight_14d_avg,
     weight_change_7d,

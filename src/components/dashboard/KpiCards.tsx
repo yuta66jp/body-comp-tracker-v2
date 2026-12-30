@@ -14,6 +14,8 @@ interface KpiCardsProps {
   settings: AppSettings;
   avgTdee: number | null;
   currentWeight: number | null;
+  measuredOn?: string | null;
+  today?: string;
   currentSeason?: string | null;
   /** 目標到達予定日の計算結果 (page.tsx で算出した共通値) */
   goalReachResult: GoalReachResult;
@@ -68,14 +70,17 @@ function KpiCard({ label, value, unit, sub, icon, accent, iconColor, trendDir, t
   );
 }
 
-export function KpiCards({ logs, settings, currentWeight, currentSeason, goalReachResult, bufferDays, bulkPlanPace }: KpiCardsProps) {
+export function KpiCards({ logs, measuredOn, today, settings, currentWeight, currentSeason, goalReachResult, bufferDays, bulkPlanPace }: KpiCardsProps) {
   const sorted = [...logs].sort((a, b) => a.log_date.localeCompare(b.log_date));
   const isCut = settings.currentPhase !== "Bulk";
   const deadlineLabel = isCut ? "大会日" : "目標日";
 
   // --- 基準日 (todayStr) ---
   // 以降の全暦日計算で共通して使う。JST 固定で UTC サーバー上でもズレない。
-  const todayStr = toJstDateStr();
+  const todayStr = today ?? toJstDateStr();
+  const measuredDate = measuredOn?.slice(measuredOn.slice(0, 4) === todayStr.slice(0, 4) ? 5 : 0).replaceAll("-", "/");
+  const weightLabel = !measuredDate ? "体重" : measuredOn === todayStr
+    ? `今日の体重（${measuredDate}）` : `前回の測定 ${measuredDate}`;
 
   // --- 残り日数 + 残り週数 + 残り月数 ---
   // calcDaysLeft を使い GoalNavigator / calcReadiness と定義を統一する。
@@ -120,9 +125,9 @@ export function KpiCards({ logs, settings, currentWeight, currentSeason, goalRea
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {/* 現在体重 */}
       <KpiCard
-        label="現在体重"
-        value={currentWeight !== null ? currentWeight.toFixed(1) : "—"}
-        unit="kg"
+        label={weightLabel}
+        value={currentWeight !== null ? currentWeight.toFixed(1) : "未測定"}
+        unit={currentWeight === null ? undefined : "kg"}
         sub={slopePerWeek !== null ? trendLabel : undefined}
         icon={<Weight size={18} />}
         accent="bg-blue-50 dark:bg-blue-900/30"
