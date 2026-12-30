@@ -138,10 +138,6 @@ export default async function DashboardPage() {
     .filter((r) => r.weight_sma7 !== null)
     .map((r) => ({ date: r.log_date, value: r.weight_sma7! }));
 
-  const latestTdee = enrichedRows
-    .filter((r) => r.tdee_estimated !== null)
-    .at(-1)?.tdee_estimated ?? null;
-
   const goalWeight = activeSeason?.targetWeight ?? undefined;
   const contestDate = activeSeason?.targetDate;
   const currentSeason = activeSeason?.name ?? null;
@@ -374,7 +370,7 @@ export default async function DashboardPage() {
         <>
           {!welcome && (
             <>
-              <KpiCards today={today} measuredOn={weeklyReadinessMetrics.current_weight_date} logs={weeklyLogs} settings={dashboardSettings} avgTdee={latestTdee} currentWeight={weeklyReadinessMetrics.current_weight} currentSeason={currentSeason} goalReachResult={goalReachResult} bufferDays={bufferDays} bulkPlanPace={bulkPlanPace} />
+              <KpiCards today={today} measuredOn={weeklyReadinessMetrics.current_weight_date} logs={weeklyLogs} settings={dashboardSettings} average={weeklyReview.weight.avg} change={weeklyReview.weight.change} currentWeight={weeklyReadinessMetrics.current_weight} currentSeason={currentSeason} goalReachResult={goalReachResult} bufferDays={bufferDays} bulkPlanPace={bulkPlanPace} />
               <WeeklySummary
                 data={weeklyReview}
                 progress={homeProgress(weeklyReadinessMetrics, activeSeason?.phase ?? null, goalWeight ?? null, bulkPlanPace)}
