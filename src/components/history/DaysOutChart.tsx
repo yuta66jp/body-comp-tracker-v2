@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, type PointerEvent } from "react";
+import { SeriesMark, seriesColor, seriesPattern, type SeasonSeries } from "./SeasonLegend";
 import type { SeasonPhase } from "@/lib/domain/season";
 
 interface TimelinePoint {
@@ -11,7 +12,7 @@ interface TimelinePoint {
 
 interface DaysOutChartProps {
   phase: SeasonPhase;
-  series: { id: number; name: string }[];
+  series: SeasonSeries[];
   points: TimelinePoint[];
   position: number;
   todayPosition: number | null;
@@ -170,17 +171,19 @@ export function DaysOutChart({
               <line x1={`${todayX}%`} x2={`${todayX}%`} y2="100%" strokeDasharray="4 4" className="stroke-blue-500" />
             )}
             <line x1={`${selectedX}%`} x2={`${selectedX}%`} y2="100%" className="stroke-slate-500 dark:stroke-slate-300" />
-            {scale && series.map(({ id, name }, i) => {
+            {scale && series.map(({ id, name, index }, i) => {
               const value = current.values[i];
               return (
-                <g key={id} className={i === 0 ? "text-blue-600 dark:text-blue-300" : "text-slate-500 dark:text-slate-400"}>
+                <g key={id} className={seriesColor(index)}>
                   <title>{name}</title>
                   <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">
-                    <path d={linePath(points, i, x, scale.y)} stroke="currentColor" strokeWidth={i === 0 ? 3 : 2}
+                    <path d={linePath(points, i, x, scale.y)} stroke="currentColor" strokeWidth={i === 0 ? 3.5 : 2} strokeDasharray={seriesPattern(index, i === 0)}
                       vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                   {value != null && (
-                    <circle cx={`${selectedX}%`} cy={`${scale.y(value)}%`} r={i === 0 ? 5 : 4} fill="currentColor" className="stroke-white dark:stroke-slate-900" />
+                    <svg x={`${selectedX}%`} y={`${scale.y(value)}%`} width="1" height="1" overflow="visible">
+                      <SeriesMark index={index} base={i === 0} />
+                    </svg>
                   )}
                 </g>
               );

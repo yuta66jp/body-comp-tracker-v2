@@ -4,7 +4,7 @@ import { useState, type ComponentProps } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { DaysOutChart } from "./DaysOutChart";
 
-const series = [{ id: 1, name: "夏" }, { id: 2, name: "春" }];
+const series = [{ id: 1, name: "夏", index: 0 }, { id: 2, name: "春", index: 1 }];
 
 function Chart(props: Omit<ComponentProps<typeof DaysOutChart>, "position" | "onPosition">) {
   const [position, setPosition] = useState(props.points[0]!.position);
