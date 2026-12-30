@@ -3,7 +3,7 @@
 import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import DashboardPage from "./page";
-import { fetchCareerLogsForDashboard, fetchDashboardDailyLogs, fetchPredictions } from "@/lib/queries/dailyLogs";
+import { fetchCareerLogsForDashboard, fetchDashboardDailyLogs, fetchDashboardPredictions } from "@/lib/queries/dailyLogs";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getGoogleHealthStatusForUser } from "@/lib/googleHealth/status";
 import { fetchSeasons } from "@/lib/queries/seasons";
@@ -19,7 +19,7 @@ import { ForecastChart } from "@/components/charts/ForecastChart";
 // 品質・週次・月別表示は実装を通し、DBと無関係な画面部品だけを分離する。
 jest.mock("@/lib/queries/dailyLogs", () => ({
   fetchDashboardDailyLogs: jest.fn(),
-  fetchPredictions: jest.fn(async () => []),
+  fetchDashboardPredictions: jest.fn(async () => ({ kind: "ok", data: [] })),
   fetchCareerLogsForDashboard: jest.fn(async () => []),
 }));
 jest.mock("@/lib/queries/seasons", () => ({
@@ -173,7 +173,7 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
 
     const page = await DashboardPage();
 
-    expect(fetchPredictions).not.toHaveBeenCalled();
+    expect(fetchDashboardPredictions).not.toHaveBeenCalled();
     expect(fetchDashboardDailyLogs).not.toHaveBeenCalled();
     expect(fetchSettings).not.toHaveBeenCalled();
     expect(fetchCareerLogsForDashboard).not.toHaveBeenCalled();
@@ -186,22 +186,42 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
     const predictions = [
       { id: 1, ds: "2026-08-31", yhat: 70.1, model_version: "test", created_at: "2026-08-30T00:00:00Z" },
     ];
-    jest.mocked(fetchPredictions).mockResolvedValueOnce(predictions);
+    jest.mocked(fetchDashboardPredictions).mockResolvedValueOnce({ kind: "ok", data: predictions });
 
     render(await DashboardPage());
 
     expect(getCurrentUser).toHaveBeenCalledTimes(1);
     expect(getGoogleHealthStatusForUser).toHaveBeenCalledWith("test-user");
-    expect(fetchPredictions).toHaveBeenCalledTimes(1);
+    expect(fetchDashboardPredictions).toHaveBeenCalledTimes(1);
+    expect(ForecastChart).not.toHaveBeenCalled();
+    const toggle = screen.getByRole("button", { name: "体重予測を見る" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(jest.mocked(ForecastChart).mock.calls[0]![0].predictions).toEqual(predictions);
+    fireEvent.keyDown(toggle, { key: "Escape" });
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(fetchDashboardPredictions).toHaveBeenCalledTimes(1);
   });
 
-  it("ログイン済みで予測が空ならグラフの代わりに従来の案内を表示する", async () => {
+  it("予測なしでも直近の実測と記録の入口を残す", async () => {
     render(await DashboardPage());
 
-    expect(fetchPredictions).toHaveBeenCalledTimes(1);
+    expect(fetchDashboardPredictions).toHaveBeenCalledTimes(1);
     expect(ForecastChart).not.toHaveBeenCalled();
-    expect(screen.getByText(/ML バッチ（predict.py）が実行されると表示されます/)).toBeInTheDocument();
+    expect(screen.getByText("現在表示できる体重予測はありません。")).toBeVisible();
+    expect(KpiCards).toHaveBeenCalled();
+    expect(screen.getByRole("tab", { name: "直近ログ" })).toBeVisible();
+  });
+
+  it("取得エラー時は内部エラーを出さず再読み込みを案内する", async () => {
+    jest.mocked(fetchDashboardPredictions).mockResolvedValueOnce({ kind: "error", message: "DB error" });
+    render(await DashboardPage());
+    expect(screen.getByText(/体重予測を取得できません.*再読み込み/)).toBeVisible();
+    expect(screen.queryByText(/DB error|predict\.py/)).toBeNull();
+    expect(KpiCards).toHaveBeenCalled();
+    expect(ForecastChart).not.toHaveBeenCalled();
   });
 
   it("Bulk開始2日目はシーズン前を未入力・減点にせず、増量ペースは判定待ちのまま", async () => {

@@ -65,7 +65,7 @@ describe("ForecastChart empty state", () => {
   it("predictions が空のとき empty state メッセージを表示する", () => {
     render(<ForecastChart {...baseProps} predictions={[]} />);
     expect(screen.getByText("予測データがありません")).toBeInTheDocument();
-    expect(screen.getByText("ML バッチ（predict.py）実行後に表示されます")).toBeInTheDocument();
+    expect(screen.getByText("予測が利用できるようになると、ここに推移が表示されます。")).toBeInTheDocument();
   });
 
   it("predictions が空のとき ResponsiveContainer を描画しない", () => {
