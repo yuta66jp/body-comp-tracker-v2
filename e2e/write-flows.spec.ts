@@ -127,7 +127,11 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
   await page.goto("/");
   const trigger = card.getByRole("button", { name: "食事を追記" });
   const dialog = page.getByRole("dialog", { name: "食事・体重ログ入力" });
-  for (const width of [320, 360, 1440, 390]) {
+  const week = page.locator("summary").filter({ hasText: "直近7日" });
+  const openWeek = async () => {
+    if (!(await page.getByText("調整後の試算").isVisible())) await week.click();
+  };
+  for (const width of [320, 360, 768, 1440, 390]) {
     await page.setViewportSize({ width, height: width === 1440 ? 960 : 844 });
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect(trigger).toBeInViewport({ ratio: 1 });
@@ -135,8 +139,17 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
     await capture("home-" + width);
     await expect(card.getByText("残り 130 g")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(week).toContainText("2,100 kcal");
+    await expect(week).toContainText("確定6日");
+    await expect(page.getByText("調整後の試算")).toBeHidden();
+    await week.focus();
+    await page.keyboard.press("Enter");
+    await expect(week).toBeFocused();
+    await expect(page.getByText("調整後の試算")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByText("調整後の試算").scrollIntoViewIfNeeded();
     await capture("nav-" + width);
+    await week.click();
     await page.evaluate(() => window.scrollTo(0, 0));
     await trigger.click();
     await expect(dialog.getByPlaceholder("食品名で検索...")).toBeVisible();
@@ -161,6 +174,7 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
   await expect(dialog).toHaveCount(0);
   await expect(card.getByText("1,430")).toBeVisible();
   await expect(card.getByText("残り 110 g")).toBeVisible();
+  await openWeek();
   await expect(page.getByText("調整後の試算").locator("..")).toContainText("2,050");
   await expect(page.getByText(/集計6日（確定6日）.*入力中1日は集計外/).first()).toBeVisible();
   await capture("saved");
@@ -171,6 +185,7 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
   await expect(card.getByText("確定済み")).toBeVisible();
   await capture("confirmed");
   await expect(page.getByText(/集計6日（確定6日）.*入力中1日は集計外/)).toHaveCount(0);
+  await openWeek();
   await expect(page.getByText("集計7日（確定7日）").first()).toBeVisible();
   const { data } = await client.from("daily_logs").select("calories,protein,fat,carbs,nutrition_status").eq("log_date", today).single();
   expect(data).toEqual({ calories: 770, protein: 42, fat: 14, carbs: 119, nutrition_status: "confirmed" });

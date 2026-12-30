@@ -4,6 +4,7 @@ export const revalidate = 0;
 
 import { batchTdeeAverage } from "@/lib/utils/calcTdee";
 import { StatusNotice } from "@/components/ui/StatusNotice";
+import { WeeklySummary } from "@/components/dashboard/WeeklySummary";
 import { homeProgress } from "@/components/dashboard/homeProgress";
 import { KpiCards } from "@/components/dashboard/KpiCards";
 import { ForecastChart } from "@/components/charts/ForecastChart";
@@ -369,23 +370,29 @@ export default async function DashboardPage() {
           {!welcome && (
             <>
               <KpiCards today={today} measuredOn={weeklyReadinessMetrics.current_weight_date} logs={weeklyLogs} settings={dashboardSettings} avgTdee={latestTdee} currentWeight={weeklyReadinessMetrics.current_weight} currentSeason={currentSeason} goalReachResult={goalReachResult} bufferDays={bufferDays} bulkPlanPace={bulkPlanPace} />
-              <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                {homeProgress(weeklyReadinessMetrics, activeSeason?.phase ?? null, goalWeight ?? null, bulkPlanPace)}
-              </p>
-              {activeSeason && <GoalNavigator
-                metrics={weeklyReadinessMetrics}
-                phase={phase}
-                goalWeight={goalWeight ?? null}
-                contestDate={contestDate ?? null}
-                avgCalories={weeklyReview.nutrition.avgCalories}
-                goalCalories={settingsResult.kind === "ok" ? settings.goalCalories : undefined}
-                intakePeriod={{ label: weeklyReview.weekLabel, days: weeklyReview.nutrition.daysLogged, mealDays: weeklyReview.nutrition.mealDays }}
-                monthlyGoalProgress={monthlyGoalProgress}
-                comparisonDate={comparisonLog?.log_date ?? null}
-                currentMonthMinWeight={currentMonthMinWeight}
-                bulkPlanPace={bulkPlanPace}
-              />}
-              <WeeklyReviewCard data={weeklyReview} phase={phase} enrichedAvailability={enrichedAvailability} />
+              <WeeklySummary
+                data={weeklyReview}
+                progress={homeProgress(weeklyReadinessMetrics, activeSeason?.phase ?? null, goalWeight ?? null, bulkPlanPace)}
+                warning={[
+                  monthlyGoalProgress.dashboardWarningLabel,
+                  enrichedAvailability.status === "error" ? "推定消費量の取得に失敗しました" : null,
+                ].filter(Boolean).join(" ・ ")}
+              >
+                {activeSeason && <GoalNavigator
+                  metrics={weeklyReadinessMetrics}
+                  phase={phase}
+                  goalWeight={goalWeight ?? null}
+                  contestDate={contestDate ?? null}
+                  avgCalories={weeklyReview.nutrition.avgCalories}
+                  goalCalories={settingsResult.kind === "ok" ? settings.goalCalories : undefined}
+                  intakePeriod={{ label: weeklyReview.weekLabel, days: weeklyReview.nutrition.daysLogged, mealDays: weeklyReview.nutrition.mealDays }}
+                  monthlyGoalProgress={monthlyGoalProgress}
+                  comparisonDate={comparisonLog?.log_date ?? null}
+                  currentMonthMinWeight={currentMonthMinWeight}
+                  bulkPlanPace={bulkPlanPace}
+                />}
+                <WeeklyReviewCard data={weeklyReview} phase={phase} enrichedAvailability={enrichedAvailability} />
+              </WeeklySummary>
               <DataQualityBadge report={qualityReport} />
               {predictions.length > 0 ? (
                 <ForecastChart

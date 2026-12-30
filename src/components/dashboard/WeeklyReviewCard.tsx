@@ -242,7 +242,7 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability }: Props) {
     <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
       {/* ── ヘッダー ── */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-slate-100 bg-slate-50 px-5 py-3 dark:border-slate-700 dark:bg-slate-800">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ClipboardList size={15} className="text-slate-500 dark:text-slate-400" />
           <span className="text-sm font-bold text-slate-700 dark:text-slate-300">直近7日サマリー</span>
           <span className="text-xs text-slate-400 dark:text-slate-500">{data.weekLabel}</span>
@@ -398,7 +398,7 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability }: Props) {
               <div className="mt-1">
                 <AnalyticsStatusNote
                   availability={enrichedAvailability}
-                  unavailableLabel="ML バッチ（enrich.py）実行で TDEE が表示されます"
+                  unavailableLabel="推定消費量の計算が終わると、摂取量との差を表示します"
                 />
               </div>
             )}
@@ -527,7 +527,7 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability }: Props) {
       <div className={`flex items-center justify-between border-t border-slate-50 bg-slate-50 px-5 py-2 text-[11px] text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500${isCut ? "" : " flex-wrap gap-x-3 gap-y-1"}`}>
         <span>
           {isCut
-            ? "%BW/週 = 14日線形回帰÷7日平均体重 / GoalNavigator の必要ペースは絶対量（kg/2週）/ 直近7暦日ローリング集計 / あくまで推定値"
+            ? "%BW/週 = 14日線形回帰÷7日平均体重 / 大会までの必要ペースは絶対量（kg/2週）/ 直近7暦日ローリング集計 / あくまで推定値"
             : "Bulkの判定は月次計画上の前週比と実績前週比を比較 / 開始日を含めて14日目以降・各期間5日以上の体重記録が必要 / 今週＝今日を含む直近7日・前週＝その前7日（今シーズン内）/ あくまで推定値"}
         </span>
         <span className={`font-semibold ${qualityNotEvaluated ? "text-slate-400 dark:text-slate-500" : qualityScoreColor(quality.score)}`}>

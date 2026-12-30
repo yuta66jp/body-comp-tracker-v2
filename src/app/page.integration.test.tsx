@@ -111,11 +111,20 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
       }));
     jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data });
     render(await DashboardPage());
-    expect(screen.getByText("2026-12-23〜2026-12-29")).toBeVisible();
+    const summary = screen.getByText("直近7日", { selector: "summary span" }).closest("summary")!;
+    expect(summary).toHaveTextContent("12/23〜12/29");
+    expect(summary).toHaveTextContent("2,100 kcal集計6日");
+    expect(summary).not.toHaveTextContent("確定6日");
+    const period = screen.getByText("2026-12-23〜2026-12-29");
+    expect(period).not.toBeVisible();
+    fireEvent.click(summary);
+    expect(period).toBeVisible();
     expect(GoalNavigator).not.toHaveBeenCalled();
     const nutrition = screen.getByText("集計6日（確定0日・旧記録6日）");
     expect(nutrition).toBeVisible();
     expect(nutrition.parentElement?.parentElement).toHaveTextContent("カロリー2,100kcal");
+    fireEvent.click(summary);
+    expect(period).not.toBeVisible();
   });
 
   it("減量の7日平均が70.143kgで目標70kgなら到達済みと週次の停滞を併記しない", async () => {
