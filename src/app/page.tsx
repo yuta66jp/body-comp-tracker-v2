@@ -278,6 +278,7 @@ export default async function DashboardPage() {
     weeklyReadinessMetrics,
     weeklyQualityReport,
     {
+      today,
       avgTdee14d,
       phase,
       cutGoalAchieved: phase === "Cut" && goalReachResult.status === "achieved",

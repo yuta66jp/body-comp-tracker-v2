@@ -14,27 +14,25 @@ import {
 import type { MacroTargets } from "@/lib/utils/calcMacro";
 import { toJstDateStr } from "@/lib/utils/date";
 import { fetchMacroDailyLogs } from "@/lib/queries/dailyLogs";
-import { fetchMacroTargets, fetchSettings } from "@/lib/queries/settings";
+import { fetchMacroTargets } from "@/lib/queries/settings";
+import { fetchActiveSeason } from "@/lib/queries/seasons";
 
 export const revalidate = 3600;
 
 export default async function MacroPage() {
   const today = toJstDateStr();
-  const [logsResult, targetsResult, settingsResult] = await Promise.all([
+  const [logsResult, targetsResult, seasonResult] = await Promise.all([
     fetchMacroDailyLogs(60, today),
     fetchMacroTargets(),
-    fetchSettings(),
+    fetchActiveSeason(),
   ]);
 
   // 集計・グラフ・表のすべてに、当日までの同じ実績を渡す。
   const logs = logsResult.kind === "ok" ? logsResult.data : [];
 
   const { calTarget, ...targets }: MacroTargets & { calTarget: number | null } = targetsResult;
-  const currentPhase = settingsResult.kind === "ok" ? settingsResult.data.currentPhase : null;
-  const kpi = calcMacroKpi(logs);
+  const kpi = seasonResult.kind === "ok" ? calcMacroKpi(logs, today, seasonResult.data) : null;
   const dailyData = calcDailyMacro(logs, 60);
-  const diff = calcMacroDiff(kpi.weekly, targets);
-  const pfcRatio = calcPfcKcalRatio(kpi.weekly);
 
   return (
     <PageShell title="栄養分析">
@@ -49,11 +47,21 @@ export default async function MacroPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* 上段: kcal / PFC 目標差分・前週比サマリー */}
-          <MacroKpiCards kpi={kpi} targets={targets} diff={diff} phase={currentPhase} />
-
-          {/* 中段: 今週の PFC kcal 比率 */}
-          <MacroPfcSummary ratio={pfcRatio} />
+          {kpi && seasonResult.kind === "ok" ? (
+            <>
+              <MacroKpiCards
+                kpi={kpi}
+                targets={targets}
+                diff={calcMacroDiff(kpi.weekly, targets)}
+                phase={seasonResult.data?.phase}
+              />
+              <MacroPfcSummary ratio={calcPfcKcalRatio(kpi.weekly)} />
+            </>
+          ) : (
+            <StatusNotice status="error">
+              進行中のシーズンを確認できないため、週次集計を表示できません。ページを再読み込みしてください。
+            </StatusNotice>
+          )}
 
           {/* 既存: PFC 構成比推移（直近60日） */}
           <MacroStackedChart data={dailyData} />

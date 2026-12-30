@@ -1,4 +1,6 @@
 import type { MacroDailyLog } from "@/lib/supabase/types";
+import type { Season } from "@/lib/domain/season";
+import { addDaysStr } from "./date";
 import { isRecordedCalories } from "./nutritionRecord";
 
 /** Macro 画面用の目標値（settings から取得）*/
@@ -95,6 +97,13 @@ export interface MacroPeriodStats {
 }
 
 export interface MacroKpiData {
+  period: {
+    start: string;
+    end: string;
+    prevStart: string;
+    prevEnd: string;
+    bulkStart: string | null;
+  };
   weekly: MacroPeriodStats;
   prevWeekly: MacroPeriodStats;
   monthly: MacroPeriodStats;
@@ -118,11 +127,29 @@ function periodStats(logs: MacroDailyLog[]): MacroPeriodStats {
   };
 }
 
-export function calcMacroKpi(logs: MacroDailyLog[]): MacroKpiData {
-  const sorted = [...logs].sort((a, b) => a.log_date.localeCompare(b.log_date));
+export function calcMacroKpi(
+  logs: MacroDailyLog[],
+  today: string,
+  activeSeason: Pick<Season, "id" | "phase" | "startDate" | "monthlyPlanStartDate"> | null = null,
+): MacroKpiData {
+  const start = addDaysStr(today, -6) ?? today;
+  const prevEnd = addDaysStr(today, -7) ?? today;
+  const prevStart = addDaysStr(today, -13) ?? today;
+  const bulk = activeSeason?.phase === "Bulk" ? activeSeason : null;
+  const bulkStart = bulk
+    ? (bulk.monthlyPlanStartDate && bulk.monthlyPlanStartDate > bulk.startDate
+      ? bulk.monthlyPlanStartDate : bulk.startDate)
+    : null;
 
-  const last7 = sorted.slice(-7);
-  const prev7 = sorted.slice(-14, -7);
+  // ホームの週次レビューと同じ期間。欠測日を古い記録で補わない。
+  const sorted = logs.filter(row => row.log_date <= today)
+    .sort((a, b) => a.log_date.localeCompare(b.log_date));
+  const twoWeeks = sorted.filter(row =>
+    row.log_date >= prevStart &&
+    (bulkStart === null || (row.season_id === bulk?.id && row.log_date >= bulkStart))
+  );
+  const last7 = twoWeeks.filter(row => row.log_date >= start);
+  const prev7 = twoWeeks.filter(row => row.log_date <= prevEnd);
   const last30 = sorted.slice(-30);
 
   // 週次体重変化率
@@ -143,6 +170,7 @@ export function calcMacroKpi(logs: MacroDailyLog[]): MacroKpiData {
       : null;
 
   return {
+    period: { start, end: today, prevStart, prevEnd, bulkStart },
     weekly,
     prevWeekly: periodStats(prev7),
     monthly: periodStats(last30),

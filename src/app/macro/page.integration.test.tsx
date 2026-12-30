@@ -1,13 +1,14 @@
 /** @jest-environment jsdom */
 import { render, screen } from "@testing-library/react";
 import MacroPage from "./page";
+import { fetchActiveSeason } from "@/lib/queries/seasons";
 import { dateRangeStr } from "@/lib/utils/date";
 import type { MacroDailyLog } from "@/lib/supabase/types";
 import { MacroStackedChart } from "@/components/macro/MacroStackedChart";
 
 jest.mock("@/components/macro/MacroStackedChart", () => ({ MacroStackedChart: jest.fn(() => null) }));
+jest.mock("@/lib/queries/seasons", () => ({ fetchActiveSeason: jest.fn() }));
 jest.mock("@/lib/queries/settings", () => ({
-  fetchSettings: async () => ({ kind: "ok", data: { currentPhase: "Cut" } }),
   fetchMacroTargets: async () => ({ calories: 2100, protein: 150, fat: 60, carbs: 240, calTarget: 2100 }),
 }));
 
@@ -34,6 +35,7 @@ function row(log_date: string, calories = 2100): MacroDailyLog {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers().setSystemTime(new Date("2026-12-29T14:59:59Z"));
+  (fetchActiveSeason as jest.Mock).mockResolvedValue({ kind: "ok", data: null });
   mockRows = [];
   mockError = null;
 });
@@ -63,6 +65,57 @@ it("予定だけのときは実績なしと表示し、日本時間の翌日0時
   jest.setSystemTime(new Date("2026-12-29T15:00:00Z"));
   view.rerender(await MacroPage());
   expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("2,800");
+});
+
+it("欠測日を補わず、ホームと同じ7暦日の平均・食事記録日数と比較期間を表示する", async () => {
+  mockRows = dateRangeStr("2026-12-22", "2026-12-30")
+    .filter(date => date !== "2026-12-25")
+    .map(date => row(date, date === "2026-12-22" || date === "2026-12-30" ? 2800 : 2100));
+  render(await MacroPage());
+  expect(screen.getByText("12/23〜12/29").parentElement).toHaveTextContent("食事記録6日");
+  expect(screen.getByText("12/16〜12/22").parentElement).toHaveTextContent("食事記録1日");
+  const card = screen.getByText("週平均カロリー").parentElement;
+  expect(card).toHaveTextContent("2,100");
+  expect(card).toHaveTextContent("前週比 -700 kcal");
+  expect(screen.queryByText(/7記録日/)).not.toBeInTheDocument();
+});
+
+it("年またぎで今週の記録がない場合は前週の値を流用せず、年と記録日数を示す", async () => {
+  jest.setSystemTime(new Date("2027-01-03T00:00:00Z"));
+  mockRows = [row("2026-12-27", 2800)];
+  render(await MacroPage());
+  expect(screen.getByText("2026/12/28〜2027/01/03").parentElement).toHaveTextContent("食事記録0日");
+  expect(screen.getByText("2026/12/21〜2026/12/27").parentElement).toHaveTextContent("食事記録1日");
+  const card = screen.getByText("週平均カロリー").parentElement;
+  expect(card).toHaveTextContent("今週のデータなし");
+  expect(card).not.toHaveTextContent("2,800");
+  expect(card).not.toHaveTextContent("前週比");
+});
+
+it("増量開始前のログは週次評価から除き、グラフ・日次表には残す", async () => {
+  (fetchActiveSeason as jest.Mock).mockResolvedValue({ kind: "ok", data: {
+    id: 1, phase: "Bulk", startDate: "2026-12-20", monthlyPlanStartDate: "2026-12-28",
+  } });
+  mockRows = dateRangeStr("2026-12-27", "2026-12-29").map(date => ({
+    ...row(date, date === "2026-12-27" ? 2800 : 2100), season_id: 1,
+  }));
+  render(await MacroPage());
+  expect(screen.getByText(/増量計画開始日（12\/28）/)).toBeVisible();
+  expect(screen.getByText("12/23〜12/29").parentElement).toHaveTextContent("食事記録2日");
+  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("2,100");
+  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("前週データなし");
+  expect((MacroStackedChart as jest.Mock).mock.calls[0][0].data).toHaveLength(3);
+  expect(screen.getAllByText(/2,800/).length).toBeGreaterThan(0);
+});
+
+it("シーズン取得失敗時は週次評価を保留し、取得できた日次ログは表示する", async () => {
+  (fetchActiveSeason as jest.Mock).mockResolvedValue({ kind: "error", message: "offline" });
+  mockRows = [row("2026-12-29")];
+  render(await MacroPage());
+  expect(screen.getByText(/進行中のシーズンを確認できない/)).toBeVisible();
+  expect(screen.queryByText("週平均カロリー")).not.toBeInTheDocument();
+  expect(screen.getByText(/日次栄養内訳/)).toBeVisible();
+  expect(MacroStackedChart).toHaveBeenCalled();
 });
 
 it("取得エラーを実績なしと案内しない", async () => {

@@ -29,8 +29,52 @@ function makeLog(log_date: string, overrides: Partial<DailyLog> = {}): DailyLog 
 }
 
 describe("calcMacroKpi", () => {
+  it("年をまたぐ7暦日に限定し、食事の欠測と個別0g、体重のみの日を区別する", () => {
+    const logs = [
+      makeLog("2025-12-20", { weight: 90, calories: 3000 }),
+      makeLog("2025-12-21", { weight: 70, calories: 2600 }),
+      makeLog("2025-12-27", { weight: 70, calories: 2800 }),
+      makeLog("2025-12-28", { weight: 71, protein: 0, fat: null }),
+      makeLog("2026-01-02", { weight: 72, calories: 0, protein: 100 }),
+      makeLog("2026-01-03", { weight: 71, protein: 80, fat: 50 }),
+      makeLog("2026-01-04", { weight: 90, calories: 3000 }),
+    ];
+    const kpi = calcMacroKpi(logs, "2026-01-03");
+    expect(kpi.weekly).toMatchObject({ days: 2, avgCalories: 2000, avgProtein: 40, avgFat: 50 });
+    expect(kpi.prevWeekly).toMatchObject({ days: 2, avgCalories: 2700 });
+    expect(kpi.weightChangeRate).toBeCloseTo(((71 + 72 + 71) / 3 - 70) / 70 * 100);
+  });
+
+  it("今週に食事記録がなければ以前の値や0で補わない", () => {
+    const kpi = calcMacroKpi([makeLog("2026-12-22")], "2026-12-29");
+    expect(kpi.weekly).toMatchObject({ avgCalories: null, days: 0 });
+    expect(kpi.prevWeekly.days).toBe(1);
+    expect(kpi.weightChangeRate).toBeNull();
+    expect(calcPfcKcalRatio(kpi.weekly)).toBeNull();
+  });
+
+  it("増量中だけシーズン所属と計画開始日の両方で週次集計を限定する", () => {
+    const active = { id: 1, startDate: "2026-12-01", monthlyPlanStartDate: "2026-12-28" };
+    const logs = [
+      makeLog("2026-12-22", { season_id: 1 }),
+      makeLog("2026-12-26", { season_id: null }),
+      makeLog("2026-12-27", { season_id: 1 }),
+      makeLog("2026-12-28", { season_id: 2 }),
+      makeLog("2026-12-29", { season_id: 1, calories: 2300 }),
+    ];
+    const bulk = calcMacroKpi(logs, "2026-12-29", { ...active, phase: "Bulk" });
+    expect(bulk.weekly).toMatchObject({ days: 1, avgCalories: 2300 });
+    expect(bulk.prevWeekly.days).toBe(0);
+    expect(bulk.monthly.days).toBe(5);
+    expect(bulk.weightChangeRate).toBeNull();
+    const cut = calcMacroKpi(logs, "2026-12-29", { ...active, phase: "Cut" });
+    expect(cut.weekly.days).toBe(4);
+    expect(cut.prevWeekly.days).toBe(1);
+    expect(cut.weekly).toEqual(calcMacroKpi(logs, "2026-12-29").weekly);
+  });
+
   it("空配列を渡しても安全に null を返す", () => {
-    const kpi = calcMacroKpi([]);
+    const kpi = calcMacroKpi([], "2026-03-07");
     expect(kpi.weekly.avgCalories).toBeNull();
     expect(kpi.weightChangeRate).toBeNull();
     expect(kpi.proteinRatio).toBeNull();
@@ -40,7 +84,7 @@ describe("calcMacroKpi", () => {
     const logs = Array.from({ length: 7 }, (_, i) =>
       makeLog(`2026-03-0${i + 1}`, { calories: 2000 + i * 100 })
     );
-    const kpi = calcMacroKpi(logs);
+    const kpi = calcMacroKpi(logs, "2026-03-07");
     // (2000 + 2100 + 2200 + 2300 + 2400 + 2500 + 2600) / 7 = 2300
     expect(kpi.weekly.avgCalories).toBeCloseTo(2300, 1);
   });
@@ -50,7 +94,7 @@ describe("calcMacroKpi", () => {
     const logs = Array.from({ length: 7 }, (_, i) =>
       makeLog(`2026-03-0${i + 1}`, { protein: 150, calories: 2000 })
     );
-    const kpi = calcMacroKpi(logs);
+    const kpi = calcMacroKpi(logs, "2026-03-07");
     expect(kpi.proteinRatio).toBeCloseTo(30, 1);
   });
 
@@ -62,14 +106,14 @@ describe("calcMacroKpi", () => {
     const last7 = Array.from({ length: 7 }, (_, i) =>
       makeLog(`2026-03-0${i + 1}`, { weight: 65.0 })
     );
-    const kpi = calcMacroKpi([...prev7, ...last7]);
+    const kpi = calcMacroKpi([...prev7, ...last7], "2026-03-07");
     // (65 - 66) / 66 * 100 = -1.515...%
     expect(kpi.weightChangeRate).toBeLessThan(0);
   });
 
-  it("データが 7 件以下の場合 weightChangeRate が null になる", () => {
+  it("前週の体重がない場合 weightChangeRate が null になる", () => {
     const logs = [makeLog("2026-03-08", { weight: 65.0 })];
-    const kpi = calcMacroKpi(logs);
+    const kpi = calcMacroKpi(logs, "2026-03-08");
     expect(kpi.weightChangeRate).toBeNull();
   });
 
@@ -83,7 +127,7 @@ describe("calcMacroKpi", () => {
       makeLog("2026-03-06", { calories: 2000 }),
       makeLog("2026-03-07", { calories: 2000 }),
     ];
-    const kpi = calcMacroKpi(logs);
+    const kpi = calcMacroKpi(logs, "2026-03-07");
     expect(kpi.weekly.avgCalories).toBeCloseTo(2000, 1);
   });
 
@@ -97,7 +141,7 @@ describe("calcMacroKpi", () => {
       makeLog("2026-03-06", { calories: null, protein: null, fat: null, carbs: null }),
       makeLog("2026-03-07", { calories: 2000 }),
     ];
-    const kpi = calcMacroKpi(logs);
+    const kpi = calcMacroKpi(logs, "2026-03-07");
     expect(kpi.weekly.avgCalories).toBeCloseTo(2000, 1);
     expect(kpi.weekly.days).toBe(3);
   });
@@ -106,7 +150,7 @@ describe("calcMacroKpi", () => {
     const logs = Array.from({ length: 7 }, (_, i) =>
       makeLog(`2026-03-0${i + 1}`, { calories: null })
     );
-    const kpi = calcMacroKpi(logs);
+    const kpi = calcMacroKpi(logs, "2026-03-07");
     expect(kpi.weekly.avgCalories).toBeNull();
   });
 });

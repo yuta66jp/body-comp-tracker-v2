@@ -100,6 +100,23 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
 
   afterEach(() => { jest.useRealTimers(); });
 
+  it("栄養分析と同様に期間外の記録と未来の予定を含めず7暦日で集計する", async () => {
+    jest.setSystemTime(new Date("2026-12-29T14:59:59Z"));
+    jest.mocked(fetchSeasons).mockResolvedValue({ kind: "ok", data: [] });
+    const data = dateRangeStr("2026-12-22", "2026-12-30")
+      .filter(date => date !== "2026-12-25")
+      .map(log_date => ({
+        ...makeLogs()[0]!, id: log_date, log_date,
+        calories: log_date === "2026-12-22" || log_date === "2026-12-30" ? 2800 : 2100,
+      }));
+    jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data });
+    render(await DashboardPage());
+    expect(screen.getByText("2026-12-23〜2026-12-29")).toBeVisible();
+    const nutrition = screen.getByText("栄養 (6 日分)");
+    expect(nutrition).toBeVisible();
+    expect(nutrition.parentElement?.parentElement).toHaveTextContent("カロリー2,100kcal");
+  });
+
   it("減量の7日平均が70.143kgで目標70kgなら到達済みと週次の停滞を併記しない", async () => {
     jest.mocked(fetchSeasons).mockResolvedValue({ kind: "ok", data: [{
       ...season, phase: "Cut", targetDate: "2026-09-06", targetWeight: 70,
