@@ -156,8 +156,9 @@ export default async function TdeePage() {
   return (
     <PageShell
       titleSlot={
-        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 md:mb-6">
-          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-300">TDEE</h1>
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 md:mb-4">
+          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-300">TDEE分析</h1>
+          {currentPhase && <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-800 dark:bg-blue-950 dark:text-blue-200">{currentPhase === "Cut" ? "減量期" : "増量期"}</span>}
           <span className="ml-auto text-xs text-slate-600 dark:text-slate-300">{status.label}</span>
           <TdeeRefreshButton resultText={status.result} />
         </div>
@@ -169,7 +170,7 @@ export default async function TdeePage() {
           {status.message}
         </StatusNotice>
       )}
-      {status.showData && <div className="space-y-6">
+      {status.showData && <div className="space-y-3 md:space-y-4">
         <TdeeKpiCard
           phase={currentPhase}
           avgTdee={avgTdee}
@@ -186,11 +187,6 @@ export default async function TdeePage() {
         <TableScroll>
           <TdeeDailyTable data={tableData} phase={currentPhase} />
         </TableScroll>
-        {!theoreticalTdee && settingsResult.kind === "ok" && rawLogsResult.kind === "ok" && (
-          <p className="text-center text-xs text-gray-400">
-            ※ 理論 TDEE を表示するには「設定」で身長・年齢・活動係数・性別を入力してください。
-          </p>
-        )}
       </div>}
     </PageShell>
   );

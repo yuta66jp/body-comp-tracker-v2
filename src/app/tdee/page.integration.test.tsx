@@ -70,3 +70,11 @@ it.each(["raw", "settings", "estimate", "season", "all"])("部分取得失敗 %s
   expect(screen.queryByText("取得失敗")).toBeNull();
   expect(document.body).toHaveTextContent("2,650");
 });
+
+it.each([["stale", "再計算待ち"], ["unknown", "反映状況不明"]])("更新状態 %s はヘッダーに1か所だけ", async (status, label) => {
+  mockEnriched.mockReturnValue(payload(status, 11));
+  render(await TdeePage());
+  expect(screen.getAllByText(label)).toHaveLength(1);
+  expect(screen.getByText("前回の推定")).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/バッチ|実測 TDEE|NaN|undefined/);
+});

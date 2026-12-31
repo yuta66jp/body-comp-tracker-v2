@@ -1,257 +1,78 @@
 "use client";
 
-/**
- * TdeeKpiCard — TDEE 分析 KPI 表示
- *
- * #360: 「収支の解釈」セクションを InsightCard UI に置き換え。
- *   - 以前: 平文テキスト + 信頼度バッジ (右端)
- *   - 以降: InsightCard (status dot + title + detail + 信頼度バッジ)
- *   - 信頼度 (low / medium / high) が status の色に直結し、一目で把握できる
- *   - confidence.reason はカードの detail に組み込み、埋もれない設計に
- *
- * 既存の計算ロジック (calcTdee.ts) は変更しない。
- */
-
-import { ShieldCheck, ShieldAlert, Shield } from "lucide-react";
-import { describeBalance, getBalanceStatus, getBalanceTextColor, type CurrentPhase } from "@/lib/utils/energyBalance";
+import { useId, useState } from "react";
+import { ArrowLeftRight, ChevronDown, Flame, ShieldCheck, Shield, Zap } from "lucide-react";
+import { describeBalance, type CurrentPhase } from "@/lib/utils/energyBalance";
 import type { TdeeConfidence } from "@/lib/utils/calcTdee";
-import { AnalyticsStatusNote } from "@/components/analytics/AnalyticsStatusNote";
-import type { AnalyticsAvailability } from "@/lib/analytics/status";
-import { InsightCard } from "@/components/ui/InsightCard";
-import type { InsightItem, InsightStatus } from "@/lib/utils/weeklyInsights";
-import { extractTdeeComparisonNote } from "@/lib/utils/weeklyInsights";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import { SectionLabel } from "@/components/ui/SectionLabel";
+import { amount, balanceInk } from "./format";
 
-interface TdeeKpiCardProps {
-  phase?: CurrentPhase | null;
-  /** 直近7日平均 TDEE — 短期変化確認用 (収支計算・解釈の基礎にも使用) */
-  avgTdee:                 number | null;
-  /** 直近14日平均 TDEE — 傾向判断用の基準線。KPI カードの主表示 */
-  avgTdee14d:              number | null;
-  theoreticalTdee:         number | null;
-  avgCalories:             number | null;
-  balance:                 number | null;  // 収支差分 = 摂取 - 14日平均 TDEE (kcal/日)
-  theoreticalWeightChange: number | null;  // kg/週 (収支ベース)
-  measuredWeightChange:    number | null;  // kg/週 (実体重推移)
-  confidence:              TdeeConfidence;
-  interpretation:          string;
-  /** enriched_logs の新鮮さ（stale 時に補助注記を表示） */
-  enrichedAvailability?:   AnalyticsAvailability;
+interface Props {
+  phase: CurrentPhase | null;
+  avgTdee14d: number | null;
+  avgTdee: number | null;
+  theoreticalTdee: number | null;
+  avgCalories: number | null;
+  balance: number | null;
+  confidence: TdeeConfidence;
+  theoreticalWeightChange: number | null;
+  measuredWeightChange: number | null;
+  interpretation: string;
 }
 
-// ─── ヘルパー ────────────────────────────────────────────────────────────────
+const grades = { high: "信頼度 高", medium: "信頼度 中", low: "信頼度 低", pending: "判定保留", previous: "前回の推定" };
 
-function SignedKcal({ value, label, phase }: { phase: CurrentPhase | null; value: number | null; label?: string }) {
-  if (value === null) return <span className="text-gray-300 dark:text-slate-600">—</span>;
-  const sign = value > 0 ? "+" : "";
-  const color = getBalanceTextColor(value, phase);
-  return (
-    <span className={color}>
-      {sign}{value.toLocaleString()}
-      {label && <span className="ml-1 text-sm font-normal text-gray-400 dark:text-slate-500">{label}</span>}
-    </span>
-  );
-}
-
-function SignedKg({ value }: { value: number | null }) {
-  if (value === null) return <span className="text-gray-300 dark:text-slate-600">—</span>;
-  const sign = value > 0 ? "+" : "";
-  const color = value < -0.05 ? "text-emerald-600" : value > 0.05 ? "text-rose-500" : "text-gray-800 dark:text-slate-300";
-  return (
-    <span className={color}>
-      {sign}{value.toFixed(2)}
-      <span className="ml-1 text-sm font-normal text-gray-400 dark:text-slate-500">kg/週</span>
-    </span>
-  );
-}
-
-/** 信頼度バッジ (InsightCard の badge prop として渡す) */
-function ConfidenceBadge({ confidence }: { confidence: TdeeConfidence }) {
-  if (confidence.level === "pending") return <span>判定保留</span>;
-  if (confidence.level === "previous") return <span>前回の推定</span>;
-  const ICON_MAP = {
-    high:   <ShieldCheck size={12} />,
-    medium: <Shield size={12} />,
-    low:    <ShieldAlert size={12} />,
-  };
-  const STATUS_MAP = {
-    high:   "ok",
-    medium: "caution",
-    low:    "alert",
-  } as const;
-  const LABEL_MAP = {
-    high:   "信頼度: 高",
-    medium: "信頼度: 中",
-    low:    "信頼度: 低",
-  };
-  return (
-    <StatusBadge
-      status={STATUS_MAP[confidence.level]}
-      label={LABEL_MAP[confidence.level]}
-      icon={ICON_MAP[confidence.level]}
-      size="md"
-    />
-  );
-}
-
-function buildInterpretationInsightItem(
-  phase: CurrentPhase | null,
-  balance: number | null,
-  interpretation: string,
-  confidence: TdeeConfidence,
-): InsightItem {
-  if (balance === null) {
-    return {
-      status: "neutral",
-      title: "データ不足のため収支を算出できません",
-      detail: confidence.reason,
-    };
-  }
-
-  const evaluation = getBalanceStatus(balance, phase);
-  const status: InsightStatus = evaluation === "neutral" ? "neutral"
-    : evaluation === "good" && confidence.level !== "low" ? "ok" : "caution";
-  const title = describeBalance(balance);
-
-  // interpretation から direction 文を除いた比較部分を detail に使う
-  // (title と direction が重複しないように)
-  const comparisonNote = extractTdeeComparisonNote(interpretation);
-  const detail = comparisonNote
-    ? `${comparisonNote} ${confidence.reason}`
-    : confidence.reason;
-
-  return { status, title, detail };
-}
-
-// ─── メインコンポーネント ────────────────────────────────────────────────────
-
-export function TdeeKpiCard({
-  phase = null,
-  avgTdee,
-  avgTdee14d,
-  theoreticalTdee,
-  avgCalories,
-  balance,
-  theoreticalWeightChange,
-  measuredWeightChange,
-  confidence,
-  interpretation,
-  enrichedAvailability,
-}: TdeeKpiCardProps) {
-  const interpretationItem = buildInterpretationInsightItem(
-    phase,
-    balance,
-    interpretation,
-    confidence,
-  );
+export function TdeeKpiCard(props: Props) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const { phase, avgTdee14d, avgCalories, balance, confidence } = props;
+  const reliable = confidence.level === "high";
+  const Badge = reliable ? ShieldCheck : Shield;
+  const ink = balanceInk(balance, phase);
+  const metrics = [
+    { label: "推定TDEE", period: "14日平均", value: avgTdee14d, icon: Zap, tone: "bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300" },
+    { label: "平均摂取", period: "7日平均", value: avgCalories, icon: Flame, tone: "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300" },
+    { label: "エネルギー収支", period: "", value: balance, icon: ArrowLeftRight, tone: "bg-slate-100 dark:bg-slate-800 " + ink },
+  ];
 
   return (
-    <div className="space-y-4">
-      {/* 上段: 3 KPI カード */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {/* 平均摂取 kcal */}
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-          <p className="text-sm font-medium text-gray-500 dark:text-slate-400">平均摂取（直近7日）</p>
-          <p className="mt-2 text-3xl font-bold text-gray-900 dark:text-slate-300">
-            {avgCalories !== null ? Math.round(avgCalories).toLocaleString() : "—"}
-            <span className="ml-1 text-base font-normal text-gray-400 dark:text-slate-500">kcal</span>
-          </p>
-          <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
-            直近7記録日の平均（ML バッチ実行時は 7 暦日ローリング平均）
-          </p>
-        </div>
-
-        {/* 実測 TDEE — 主表示: 14日平均 (基準線) / 補助表示: 7日平均 (短期変化) */}
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-          <p className="text-sm font-medium text-gray-500 dark:text-slate-400">実測 TDEE（14日平均）</p>
-          <p className="mt-2 text-3xl font-bold text-orange-500">
-            {avgTdee14d !== null ? Math.round(avgTdee14d).toLocaleString() : "—"}
-            <span className="ml-1 text-base font-normal text-gray-400 dark:text-slate-500">kcal</span>
-          </p>
-          {/* 補助表示: 7日平均 — 短期変化確認用 */}
-          <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">
-            <span className="text-gray-400 dark:text-slate-500">7日平均</span>{" "}
-            <span className="font-medium text-gray-700 dark:text-slate-300 tabular-nums">
-              {avgTdee !== null ? Math.round(avgTdee).toLocaleString() : "—"}
-            </span>
-            <span className="ml-1 text-gray-400 dark:text-slate-500">kcal（短期変化）</span>
-          </p>
-          <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
-            14日平均は傾向判断、7日平均は短期変化確認に使う（バッチ計算値）
-            {theoreticalTdee !== null && (
-              <> — 理論値 {Math.round(theoreticalTdee).toLocaleString()} kcal</>
-            )}
-          </p>
-          {/* 未反映または鮮度不明のときに注記（unavailable はページ上部バナーで説明済み） */}
-          {enrichedAvailability && (enrichedAvailability.status === "stale" || enrichedAvailability.status === "unknown") && (
-            <div className="mt-1">
-              <AnalyticsStatusNote
-                availability={enrichedAvailability}
-                unavailableLabel="ML バッチ（enrich.py）実行で表示されます"
-              />
-            </div>
-          )}
-        </div>
-
-        {/* 収支差分 — 消費は 14日平均 TDEE（基準線）を参照 */}
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-          <p className="text-sm font-medium text-gray-500 dark:text-slate-400">収支差分（摂取 − 消費）</p>
-          <p className="mt-2 text-3xl font-bold">
-            <SignedKcal phase={phase} value={balance} label="kcal/日" />
-          </p>
-          <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
-            {describeBalance(balance)}
-            <span className="ml-1 text-gray-400 dark:text-slate-500">— 消費は 14日平均 TDEE 基準</span>
-          </p>
+    <section aria-label="推定消費量と摂取量" className="rounded-2xl border border-slate-200 bg-white px-4 shadow-sm sm:px-6 dark:border-slate-700 dark:bg-slate-900">
+      <div className="relative grid grid-cols-[1fr_auto] sm:grid-cols-3">
+        {metrics.map(({ label, period, value, icon: Icon, tone }, i) => (
+          <div key={label} role="group" aria-label={label}
+            className={`col-span-2 flex flex-wrap items-center justify-between gap-1 sm:col-span-1 sm:my-5 sm:block sm:border-t-0 sm:py-0 ${i === 0 ? "pb-3 pt-4" : "min-h-11 border-t border-slate-100 py-2 sm:border-l sm:pl-5 dark:border-slate-700"}`}>
+            <h2 className={`flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 ${i === 0 ? "pr-24 sm:pr-0" : ""}`}>
+              <span className={"rounded-lg p-1.5 " + tone}><Icon aria-hidden size={16} /></span>
+              {label}
+              {period && <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{period}</span>}
+            </h2>
+            <p className={`flex items-baseline gap-1 tabular-nums sm:mt-2 ${i === 0 ? "mt-1 w-full text-4xl" : "text-xl"} sm:text-3xl lg:text-4xl`}>
+              <strong className={`font-semibold tracking-tight ${i === 2 ? ink : "text-slate-900 dark:text-slate-50"}`}>{amount(value, i === 2)}</strong>
+              {value !== null && <span className="text-xs text-slate-500 sm:text-sm dark:text-slate-400">kcal/日</span>}
+            </p>
+          </div>
+        ))}
+        <span className={`absolute right-0 top-4 flex w-fit items-center gap-1 rounded-full px-2 py-1 text-xs font-medium sm:static sm:col-start-1 sm:row-start-2 sm:self-center ${reliable ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200"}`}>
+          <Badge aria-hidden size={14} />{grades[confidence.level]}
+        </span>
+        <div className="col-span-full flex min-h-12 flex-wrap items-center justify-between gap-x-1 border-t border-slate-100 text-xs sm:row-start-2 sm:pl-28 sm:text-sm dark:border-slate-700">
+          <span className="text-slate-700 dark:text-slate-200">
+            {confidence.level === "previous" && balance !== null ? "前回の収支を表示中" : describeBalance(balance)}
+          </span>
+          <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+            className="flex min-h-11 items-center gap-1 font-medium text-blue-700 dark:text-blue-300">
+            集計の詳細<ChevronDown aria-hidden size={16} className={open ? "rotate-180" : ""} />
+          </button>
         </div>
       </div>
-
-      {/* 中段: 理論変化 / 実測変化 */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-          <p className="text-sm font-medium text-gray-500 dark:text-slate-400">理論変化（収支ベース）</p>
-          <p className="mt-2 text-2xl font-bold">
-            <SignedKg value={theoreticalWeightChange} />
-          </p>
-          <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
-            収支差分 × 7 ÷ 7,200 kcal/kg
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-          <p className="text-sm font-medium text-gray-500 dark:text-slate-400">実測変化（体重推移）</p>
-          <p className="mt-2 text-2xl font-bold">
-            {measuredWeightChange !== null ? (
-              <SignedKg value={measuredWeightChange} />
-            ) : (
-              <span className="text-gray-300 dark:text-slate-600">—</span>
-            )}
-          </p>
-          <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
-            {measuredWeightChange !== null
-              ? "直近7記録日 vs 前7記録日 の平均体重差"
-              : "前週の体重データが不足しています（直近7記録日）"}
-          </p>
-        </div>
+      <div hidden={!open} id={id} className="pb-4 text-sm">
+        {open && <>
+          <p>推定TDEE・7日平均　{amount(props.avgTdee, false, " kcal/日")}</p>
+          <p>設定値からの推定　{amount(props.theoreticalTdee, false, " kcal/日")}</p>
+          <p>{confidence.reason}</p>
+          <p>予測変化　{props.theoreticalWeightChange ?? "—"} kg　平均体重の変化　{props.measuredWeightChange ?? "—"} kg</p>
+          <p>{props.interpretation}</p>
+        </>}
       </div>
-
-      {/* 下段: 収支の解釈 (InsightCard UI) */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-        <SectionLabel mb="mb-3">収支の解釈</SectionLabel>
-        {/*
-          InsightCard の status 色が confidence.level と収支方向を反映する。
-          badge として ConfidenceBadge を右端に配置し、信頼度が埋もれない設計に。
-          detail には比較注記 + 信頼度の理由を組み込む。
-        */}
-        <InsightCard
-          item={interpretationItem}
-          badge={<ConfidenceBadge confidence={confidence} />}
-        />
-        <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-          ※ TDEE は推定値です。信頼度・理由を確認のうえ参考にしてください。
-        </p>
-      </div>
-    </div>
+    </section>
   );
 }

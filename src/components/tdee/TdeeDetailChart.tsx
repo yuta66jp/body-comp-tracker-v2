@@ -61,7 +61,7 @@ export function TdeeDetailChart({ data, avgTdee14d }: TdeeDetailChartProps) {
           <Area
             type="monotone"
             dataKey="tdee14d"
-            name="実測 TDEE（14日平均・基準線）"
+            name="推定TDEE（14日平均・基準線）"
             stroke="#f97316"
             fill="#fed7aa"
             fillOpacity={0.6}
@@ -73,7 +73,7 @@ export function TdeeDetailChart({ data, avgTdee14d }: TdeeDetailChartProps) {
           <Line
             type="monotone"
             dataKey="tdee7d"
-            name="実測 TDEE（7日平均・短期）"
+            name="推定TDEE（7日平均・短期）"
             stroke="#f97316"
             strokeWidth={1.5}
             strokeOpacity={0.8}
