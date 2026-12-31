@@ -483,3 +483,22 @@ def test_weekly_damped_filter():
     assert kalman(weekly_case(steady + [71], [20]))[7] < kalman(weekly_case(steady + [71]))[7]
     assert kalman(weekly_case(steady + [71], [21])) == kalman(weekly_case(steady + [71]))
     assert kalman(weekly_case(steady + [72]))[7] < kalman(weekly_case(steady + [72] * 5))[7]
+
+def test_weekly_theta(monkeypatch):
+    from statsmodels.tsa.forecasting.theta import ThetaModel
+    from weekly_models import theta, carry_forward, full_week
+
+    assert carry_forward(weekly_case([None, 70, None, 72, None])) == [70, 70, 72, 72]
+    assert theta(weekly_case([70] * 13)).reason == "short_history"
+    assert theta(weekly_case([70] * 28)).value == pytest.approx(70, abs=.01)
+    for values in ([70 + i * .02 for i in range(56)], [69, 70, None, 71, 70, 70, 70] * 8):
+        data = weekly_case(values)
+        actual = theta(data)
+        assert actual == theta(data)
+        assert actual.value is not None and 69 < actual.value < 72
+    assert full_week([71] * 6).reason == "incomplete"
+    assert full_week([float("nan")] * 7).reason == "invalid"
+    assert theta(data).value == pytest.approx(70)
+    data = weekly_case([70 + i * .02 for i in range(56)])
+    monkeypatch.setattr(ThetaModel, "fit", lambda self: 1 / 0)
+    assert theta(data).reason == "theta_failed"
