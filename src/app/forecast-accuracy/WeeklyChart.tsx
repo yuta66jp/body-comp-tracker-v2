@@ -26,7 +26,7 @@ export function WeeklyChart({ points, chosen, onChoose }: {
   const top = (v: number) => 100 * (high - v) / (high - low);
   const center = (i: number) => (i + .5) * 100 / shown.length;
   const events = active.week.score?.events ?? [];
-  return <section className={panel} aria-label="週別の推移">
+  return <section className={"@container " + panel} aria-label="週別の推移">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="flex items-center gap-2 font-bold"><ChartNoAxesColumn aria-hidden size={20} className="text-blue-600" />週別の推移</h2>
       <div role="group" aria-label="グラフの種類" className="grid w-full grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800 sm:w-auto">
@@ -41,10 +41,10 @@ export function WeeklyChart({ points, chosen, onChoose }: {
           <span><i className="mr-1 inline-block size-2 rounded-sm bg-teal-500" />− 低め</span></>}
       <span className="flex items-center gap-1"><Flag size={13} />イベント</span><span className="ml-auto">kg</span>
     </div>
-    <div className="relative my-6 ml-10 h-44 sm:h-56">
+    <div className="@container relative my-6 ml-11 h-44 sm:h-56">
       {[high, (high + low) / 2, low].map(v => <div key={v} style={{ top: top(v) + "%" }}
         className={"absolute inset-x-0 border-t " + (v === 0 ? "border-slate-400" : "border-dashed border-slate-200 dark:border-slate-700")}>
-        <span className="absolute right-full mr-2 -translate-y-1/2 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+        <span className="absolute right-full mr-2 -translate-y-1/2 whitespace-nowrap text-[0.6875rem] tabular-nums text-slate-600 dark:text-slate-400">
           {v > 0 && !lines ? "+" : ""}{v.toFixed(lines ? 2 : 1)}
         </span></div>)}
       {lines && <svg className="pointer-events-none absolute inset-0 size-full" aria-hidden="true">
@@ -63,22 +63,33 @@ export function WeeklyChart({ points, chosen, onChoose }: {
           return <button key={week.id} type="button" aria-pressed={selected}
             aria-label={range(week) + " 予測 " + kg(prediction) + " kg 実測 " + kg(actual) + " kg 差 " + kg(error, true) + " kg"}
             onClick={() => onChoose(week.id)}
-            className="relative flex min-w-0 flex-1 justify-center rounded-lg hover:bg-blue-400/10 aria-pressed:bg-blue-400/15">
+            onKeyDown={e => {
+              const step = e.key === "ArrowLeft" ? 1 : e.key === "ArrowRight" ? -1 : 0;
+              if (!step) return;
+              e.preventDefault();
+              const next = points[offset + shown.length - 1 - i + step];
+              if (next) {
+                onChoose(next.week.id);
+                requestAnimationFrame(() => document.getElementById("point-" + next.week.id)?.focus({ preventScroll: true }));
+              }
+            }}
+            id={"point-" + week.id}
+            className="relative flex min-w-0 flex-1 justify-center rounded-lg hover:bg-blue-400/10 aria-pressed:bg-blue-400/15 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-blue-500 dark:aria-pressed:ring-blue-300">
             {lines ? [actual, prediction].map((v, j) => <span key={j} style={{ top: top(v) + "%" }}
               className={"absolute size-2 -translate-y-1/2 rounded-full ring-1 ring-white " + (j === 0 ? "bg-teal-600" : "bg-blue-500")} />)
               : <span style={{ top: Math.min(50, top(error)) + "%", height: Math.max(1, Math.abs(50 - top(error))) + "%" }}
                 className={"absolute w-[58%] max-w-10 " + (error < 0 ? "rounded-b bg-teal-500" : error === 0 ? "bg-slate-500" : "rounded-t bg-blue-500")} />}
             {!!week.score?.events.length && <Flag size={13} className="absolute -top-4 text-slate-700 dark:text-slate-300" />}
-            <span className={"absolute top-full mt-1 text-[10px] whitespace-nowrap tabular-nums sm:text-xs " +
-              (i % Math.ceil(shown.length / 4) ? "hidden sm:inline" : "")}>{shortDay(week.week_end)}</span>
+            <span className={"absolute top-full mt-1 text-[0.6875rem] whitespace-nowrap tabular-nums @xl:text-xs " +
+              (i % Math.ceil(shown.length / 4) ? "hidden @xl:inline" : i % Math.ceil(shown.length / 2) ? "hidden @min-[11rem]:inline" : "")}>{shortDay(week.week_end)}</span>
           </button>;
         })}
       </div>
     </div>
-    <div className="mt-9 flex items-center justify-between gap-1 rounded-xl bg-slate-50 p-1.5 dark:bg-slate-800 sm:p-3">
+    <div className="mt-9 flex items-center justify-between @max-[15rem]:grid @max-[15rem]:grid-cols-2 @max-[15rem]:justify-items-center gap-1 rounded-xl bg-slate-50 p-1.5 dark:bg-slate-800 sm:p-3">
       <button type="button" aria-label="前の評価週" className={arrow} disabled={!points[index + 1]}
         onClick={() => onChoose(points[index + 1]!.week.id)}><ChevronLeft size={17} /></button>
-      <div aria-live="polite" className="flex flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs tabular-nums sm:text-sm">
+      <div aria-live="polite" aria-atomic="true" className="flex min-w-0 flex-1 flex-wrap @max-[15rem]:col-span-full @max-[15rem]:row-start-1 items-center justify-center gap-x-4 gap-y-1 text-xs tabular-nums sm:text-sm">
         <strong className="w-full text-center sm:w-auto">{range(active.week)}</strong>
         <span>予測 {kg(active.prediction)} kg</span><span>実測 {kg(active.actual)} kg</span>
         <strong className={active.error < 0 ? "text-teal-700 dark:text-teal-300" : "text-blue-700 dark:text-blue-300"}>差 {kg(active.error, true)} kg</strong>

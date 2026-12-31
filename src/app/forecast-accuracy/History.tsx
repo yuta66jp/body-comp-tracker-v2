@@ -10,12 +10,15 @@ const filters = ["すべて", "評価済み", "結果待ち", "記録不足", "�
 const exception = new Map([["gap", "測定の間隔"], ["jump", "急な変化"]]);
 const columns = "grid grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-x-1 md:grid-cols-[1.5fr_1fr_1fr_1fr_1.25rem]";
 
-export function History({ weeks, choose, focusId }: {
-  weeks: Week[]; choose: (id: string) => void; focusId?: string;
+export function History({ weeks, choose, focusId, scoreError }: {
+  weeks: Week[]; choose: (id: string) => void; focusId?: string; scoreError?: boolean;
 }) {
   const [filter, setFilter] = useState("すべて");
   const [limit, setLimit] = useState(5);
-  const selected = filter === "すべて" ? weeks : weeks.filter(w => weekStatus(w) === filter);
+  const status = (w: Week) => scoreError && w.mode === "served" ? "採点未確認" : weekStatus(w);
+  const choices = scoreError ? ["すべて", "採点未確認", "提供保留", "算出失敗"] : filters;
+  const active = choices.includes(filter) ? filter : "すべて";
+  const selected = active === "すべて" ? weeks : weeks.filter(w => status(w) === active);
   const matches = selected.findIndex(w => w.id === focusId);
   const count = Math.max(limit, matches + 1);
   const compact = count === 5 && matches < 3;
@@ -30,9 +33,9 @@ export function History({ weeks, choose, focusId }: {
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h2 className="flex items-center gap-2 font-bold"><HistoryIcon size={19} className="text-blue-600" />予測履歴</h2>
       <select className="min-h-11 max-w-full rounded-xl border border-slate-200 bg-transparent px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
-        aria-label="履歴の絞り込み" value={filter} onChange={e => { setFilter(e.target.value); setLimit(5); }}>
-        {filters.map(f => {
-          const n = f === "すべて" ? weeks.length : weeks.filter(w => weekStatus(w) === f).length;
+        aria-label="履歴の絞り込み" value={active} onChange={e => { setFilter(e.target.value); setLimit(5); }}>
+        {choices.map(f => {
+          const n = f === "すべて" ? weeks.length : weeks.filter(w => status(w) === f).length;
           return <option key={f} value={f}>{f}（{n}）</option>;
         })}
       </select>
@@ -42,7 +45,7 @@ export function History({ weeks, choose, focusId }: {
     </div>
     {!selected.length && <p className={muted}>該当する履歴はありません。</p>}
     {selected.slice(0, count).map((w, i) => {
-      const state = weekStatus(w);
+      const state = status(w);
       const value = evaluate(w);
       const prediction = w.mode === "served" ? kg(w.primary.value ?? null) + " kg" : "—";
       const actual = value ? kg(value.actual) + " kg" : "—";
@@ -56,7 +59,7 @@ export function History({ weeks, choose, focusId }: {
           <span className="text-left font-medium">{range(w)}</span>
           <span className="hidden md:block">{prediction}</span>
           <span className="hidden md:block">{actual}</span>
-          <strong className={!value ? "text-xs font-medium text-slate-500 dark:text-slate-400" :
+          <strong className={!value ? "text-xs font-medium text-slate-600 dark:text-slate-400" :
             value.error < 0 ? "text-teal-700 dark:text-teal-300" : "text-blue-700 dark:text-blue-300"}>
             {value ? kg(value.error, true) + " kg" : state}</strong>
           <ChevronDown className="justify-self-end group-open:rotate-180" size={16} />

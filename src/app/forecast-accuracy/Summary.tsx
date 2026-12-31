@@ -19,21 +19,21 @@ export function Summary({ perf, latest, openPast }: {
   }
   const direction = kg(perf.bias) === "0.00" ? "ほぼ同じ" : perf.bias! > 0 ? "高め" : "低め";
   return <details className="rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-white shadow-sm dark:border-slate-700 dark:from-blue-950/40 dark:to-slate-900">
-    <summary className="grid cursor-pointer list-none grid-cols-[1.2fr_1.12fr_.85fr] items-stretch divide-x divide-slate-200 py-4 dark:divide-slate-700 sm:grid-cols-3 sm:py-6">
+    <summary className="grid cursor-pointer list-none grid-cols-[1.1fr_1.23fr_.85fr] items-stretch divide-x divide-slate-200 py-4 dark:divide-slate-700 sm:grid-cols-3 sm:py-6">
       {[
         { label: "平均のずれ", icon: Target, text: kg(perf.mae), unit: "kg" },
         { label: "予測の偏り", icon: Scale, text: kg(perf.bias, true), unit: "kg" },
         { label: "評価済み", icon: CalendarCheck, text: String(perf.count), unit: "週" },
       ].map(({ label, icon: Icon, text, unit }, i) => <span key={label} className="flex min-w-0 flex-col justify-center gap-1.5 px-1 text-center sm:px-5 sm:text-left md:px-8">
-        <span className="flex flex-wrap items-center justify-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 sm:justify-start sm:text-sm">
+        <span className="flex flex-wrap items-center justify-center gap-1 text-[0.6875rem] font-medium text-slate-600 dark:text-slate-300 sm:justify-start sm:text-sm">
           <Icon size={17} className="mr-1 hidden sm:inline" aria-hidden />{label}
           {i === 0 && <Info size={13} aria-label="指標の見方" />}
         </span>
         <span className="flex flex-wrap items-baseline justify-center gap-x-1 sm:justify-start">
-          <strong className={"text-lg tracking-tight tabular-nums min-[370px]:text-xl sm:text-3xl " +
+          <strong className={"text-[clamp(1rem,5.3vw,1.25rem)] tracking-tight tabular-nums sm:text-3xl " +
             (i === 0 ? "text-blue-700 dark:text-blue-400 md:text-4xl" : "")}>{text}</strong>
           <span className="text-xs font-medium sm:text-sm">{unit}</span>
-          {i === 1 && <span className="w-full text-[11px] text-slate-600 dark:text-slate-300 sm:ml-1 sm:w-auto sm:text-sm">{direction}</span>}
+          {i === 1 && <span className="w-full text-[0.6875rem] text-slate-600 dark:text-slate-300 sm:ml-1 sm:w-auto sm:text-sm">{direction}</span>}
         </span>
       </span>)}
     </summary>
