@@ -32,6 +32,8 @@ const compare = new Intl.Collator("ja", { numeric: true }).compare;
 const control = "min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
 
 export function useCatalog<T extends Item>(items: T[], kind: Kind, values: (item: T) => Values) {
+  const [result, setResult] = useState<{ name: string; message: string; removed?: T } | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [showArchived, setArchived] = useState(false);
@@ -44,9 +46,10 @@ export function useCatalog<T extends Item>(items: T[], kind: Kind, values: (item
   // 「未分類」等と同名のカテゴリも、指定なしや空のカテゴリとは区別する。
   if (filter && !categories.includes(filter.slice(1))) setFilter("");
   const archived = items.filter(item => item.is_archived).length;
-  const current = items.filter(item => matchesName(item.name, query)
-    && (!filter || filter === ":" + (item.category || "")) && (showArchived || !item.is_archived));
-  const sorted = current.map(item => ({ item, totals: values(item) })).sort((a, b) => {
+  function matches(item: T, search: string, category: string, include: boolean) {
+    return matchesName(item.name, search) && (!category || category === ":" + (item.category || "")) && (include || !item.is_archived);
+  }
+  const sorted = items.map(item => ({ item, totals: values(item) })).sort((a, b) => {
     const byName = compare(a.item.name, b.item.name);
     const direction = sortDir === "asc" ? 1 : -1;
     if (sortKey === "name") return byName * direction;
@@ -55,11 +58,43 @@ export function useCatalog<T extends Item>(items: T[], kind: Kind, values: (item
     if (av == null || bv == null) return av == null ? (bv == null ? byName : 1) : -1;
     return direction * (av - bv) || byName;
   });
-  const count = sorted.length;
+  const filtered = sorted.filter(({ item }) => matches(item, query, filter, showArchived));
+  const count = filtered.length;
   if (anchor > 0 && anchor >= count) setAnchor(Math.max(0, count - 1));
   const start = Math.floor(anchor / size) * size;
-  const visible = sorted.slice(start, start + size).map(row => row.item);
+  const visible = filtered.slice(start, start + size).map(row => row.item);
   const active = !!(query.trim() || filter || showArchived);
+  function notify(name: string, message: string, removed?: T) {
+    setHighlight(null);
+    setResult({ name, message, removed });
+  }
+
+  function reveal(name: string) {
+    const target = items.find(item => item.name === name);
+    if (!target) return;
+    const search = matchesName(name, query) ? query : "";
+    const category = filter === ":" + (target.category || "") ? filter : "";
+    const include = !!target.is_archived || showArchived;
+    const rows = sorted.filter(({ item }) => matches(item, search, category, include));
+    setQuery(search);
+    setFilter(category);
+    setArchived(include);
+    setAnchor(rows.findIndex(row => row.item === target));
+    setHighlight(name);
+    setResult(null);
+  }
+
+  function notice(undo: (item: T) => void, busy: boolean) {
+    if (!result) return null;
+    const { name, message, removed } = result;
+    return <div role="status" className="sticky top-2 z-20 flex flex-wrap items-center gap-x-3 rounded-xl bg-emerald-50 px-3 text-sm text-emerald-900 shadow-sm dark:bg-emerald-950 dark:text-emerald-100">
+      <span className="min-w-0 [overflow-wrap:anywhere]">「{name}」<span>{message}</span></span>
+      <button type="button" className="min-h-11 font-semibold underline" disabled={busy}
+        onClick={() => removed ? undo(removed) : reveal(name)}>{removed ? "元に戻す" : "表示する"}</button>
+      <button type="button" className="ml-auto size-11" aria-label="通知を閉じる" onClick={() => setResult(null)}>×</button>
+    </div>;
+  }
+
   function clear() {
     setQuery("");
     setFilter("");
@@ -120,5 +155,5 @@ export function useCatalog<T extends Item>(items: T[], kind: Kind, values: (item
       <button type="button" className="min-h-11 min-w-11 disabled:opacity-40" disabled={start + size >= count} onClick={() => setAnchor(start + size)}>次へ</button>
     </div>
   );
-  return { visible, active, controls, pager, sortKey, sortDir, sort, wide };
+  return { visible, active, controls, pager, sortKey, sortDir, sort, wide, highlight, notify, notice, dismiss: () => setResult(null) };
 }

@@ -2,6 +2,7 @@
 
 import { useState, useRef, useTransition } from "react";
 import { CatalogList } from "./CatalogList";
+import { FoodsDialog, saveClass, cancelClass } from "./FoodsDialog";
 import { useCatalog } from "./useCatalog";
 import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
@@ -81,7 +82,11 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
     if (validIngredients && !preview) nextErrors.ingredients = "使用量が大きすぎます";
     setErrors(nextErrors);
     setSaveError(null);
-    if (Object.keys(nextErrors).length || !preview) return;
+    if (Object.keys(nextErrors).length || !preview) {
+      const first = Object.keys(nextErrors)[0];
+      document.getElementById(first === "name" ? "recipe-name" : first === "ingredients" ? "recipe-add" : "recipe-" + first)?.focus();
+      return;
+    }
     startTransition(async () => {
       try {
         const result = await saveRecipe({
@@ -97,26 +102,32 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
   }
 
   return (
-    <form onKeyDown={guard.onKeyDown} onSubmit={submit} noValidate className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-800 dark:bg-emerald-950/30">
-      {guard.dialog}
-      <fieldset disabled={pending} className="space-y-4">
-        <legend className="mb-3 text-sm font-semibold">{recipe && !copy ? "料理を編集" : "料理を新規登録"}</legend>
+    <FoodsDialog wide title={recipe && !copy ? "料理を編集" : "料理を新規登録"} busy={pending}
+      onClose={() => guard.request()} confirm={guard.dialog} footer={<>
+        <div className="mr-auto text-xs font-medium" aria-live="polite">
+          {items.length}品 ・ {preview ? <RecipeNutritionLabel ingredients={preview} /> : "計 — kcal"}
+        </div>
+        <button type="button" disabled={pending} onClick={() => guard.request()} className={cancelClass}>キャンセル</button>
+        <button type="submit" disabled={pending} form="recipe-editor" className={saveClass}>{pending ? "保存中..." : "料理を保存"}</button>
+      </>}>
+    <form id="recipe-editor" onKeyDown={guard.onKeyDown} onSubmit={submit} noValidate>
+      <fieldset disabled={pending} className="min-w-0 space-y-4">
         <p className="text-xs text-slate-500 dark:text-slate-400">材料は1食分（1人前）の量を入力してください。</p>
         <div>
           <label htmlFor="recipe-name" className="mb-1 block text-sm">料理名</label>
-          <input id="recipe-name" value={name} onChange={(event) => setName(event.target.value)} className={inputClass} aria-invalid={!!errors.name} aria-describedby={errors.name ? "recipe-name-error" : undefined} />
+          <input id="recipe-name" required value={name} onChange={(event) => setName(event.target.value)} className={inputClass} aria-invalid={!!errors.name} aria-describedby={errors.name ? "recipe-name-error" : undefined} />
           {errors.name && <p id="recipe-name-error" role="alert" className="text-xs text-rose-600">{errors.name}</p>}
         </div>
         <div className="space-y-2">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_auto]">
             <label className="col-span-full min-w-0 text-xs sm:col-span-1">追加する材料
-              <select value={foodName} onChange={(event) => setFoodName(event.target.value)} className={inputClass}>
+              <select id="recipe-add" aria-describedby={errors.ingredients ? "recipe-material-error" : undefined} value={foodName} onChange={(event) => setFoodName(event.target.value)} className={inputClass}>
                 <option value="">食品を選択...</option>
                 {foods.map((food) => <option key={food.name} value={food.name}>{food.name}</option>)}
               </select>
             </label>
             <label className="text-xs">使用量 (g)
-              <input type="number" inputMode="decimal" step="any" value={amount} onChange={(event) => setAmount(event.target.value)} className={inputClass} />
+              <input type="number" inputMode="decimal" step="any" aria-describedby={errors.add ? "recipe-add-error" : undefined} value={amount} onChange={(event) => setAmount(event.target.value)} className={inputClass} />
             </label>
             <button ref={addButton} type="button" onClick={addMaterial} className={`${buttonClass} min-h-11`}>材料を追加</button>
           </div>
@@ -127,8 +138,8 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
             </div>
           )}
           <p className="text-sm">材料 {items.length}品</p>
-          {errors.add && <p role="alert" className="text-xs text-rose-600">{errors.add}</p>}
-          {errors.ingredients && <p role="alert" className="text-xs text-rose-600">{errors.ingredients}</p>}
+          {errors.add && <p id="recipe-add-error" role="alert" className="text-xs text-rose-600">{errors.add}</p>}
+          {errors.ingredients && <p id="recipe-material-error" role="alert" className="text-xs text-rose-600">{errors.ingredients}</p>}
           <ul className="space-y-2">
             {items.map((item, index) => (
               <li key={item.ingredient.name} className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
@@ -136,13 +147,13 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
                   <span className="min-w-0 flex-1 break-words text-sm">{item.ingredient.name}</span>
                   <label className="flex items-center gap-1 text-xs">
                     <span className="sr-only">{item.ingredient.name}の使用量</span>
-                    <input type="number" inputMode="decimal" step="any" value={item.grams} aria-label={`${item.ingredient.name}の使用量`} aria-invalid={!!errors[`grams-${index}`]}
+                    <input type="number" inputMode="decimal" step="any" id={"recipe-grams-" + index} required aria-describedby={errors[`grams-${index}`] ? "grams-error-" + index : undefined} value={item.grams} aria-label={`${item.ingredient.name}の使用量`} aria-invalid={!!errors[`grams-${index}`]}
                       onChange={(event) => setItems((prev) => prev.map((row, i) => i === index ? { ...row, grams: event.target.value } : row))}
                       className={`${inputClass} !w-24`} />g
                   </label>
                   <button type="button" aria-label={`${item.ingredient.name}を材料から外す`} onClick={() => { setItems((prev) => prev.filter((_, i) => i !== index)); setErrors({}); }} className={buttonClass}>外す</button>
                 </div>
-                {errors[`grams-${index}`] && <p role="alert" className="mt-1 text-xs text-rose-600">{errors[`grams-${index}`]}</p>}
+                {errors[`grams-${index}`] && <p id={"grams-error-" + index} role="alert" className="mt-1 text-xs text-rose-600">{errors[`grams-${index}`]}</p>}
               </li>
             ))}
           </ul>
@@ -151,21 +162,16 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
           <label htmlFor="recipe-note" className="mb-1 block text-sm">メモ（任意）</label>
           <textarea id="recipe-note" value={note} onChange={(event) => setNote(event.target.value)} className={inputClass} rows={2} />
         </div>
-        <p className="text-sm font-medium" aria-live="polite">{preview ? <RecipeNutritionLabel ingredients={preview} /> : "使用量を確認してください"}</p>
         {saveError && <p role="alert" className="text-sm text-rose-600">{saveError}</p>}
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => guard.request()} className={buttonClass}>キャンセル</button>
-          <button type="submit" className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">{pending ? "保存中..." : "料理を保存"}</button>
-        </div>
       </fieldset>
     </form>
+    </FoodsDialog>
   );
 }
 
 export function RecipeTable({ initialRecipes, foods, unavailable = false }: { initialRecipes: Recipe[]; foods: FoodMaster[]; unavailable?: boolean }) {
   const { data: recipes = initialRecipes, error: fetchError, mutate } = useRecipeList(initialRecipes);
   const [editing, setEditing] = useState<{ recipe?: Recipe; draftName?: string; copy: boolean } | null>(null);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const catalog = useCatalog(recipes, "料理", recipe => calcRecipeNutrition(recipe.ingredients, 1, true));
@@ -173,7 +179,7 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
   function startNew(draftName = "") {
     setEditing({ copy: false, draftName });
     setError(null);
-    setMessage("");
+    catalog.dismiss();
   }
 
   function updateRecipe(recipe: Recipe) {
@@ -182,13 +188,12 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
 
   function archive(recipe: Recipe) {
     setError(null);
-    setMessage("");
     startTransition(async () => {
       try {
         const result = await setRecipeArchived(recipe.id, !recipe.is_archived, recipe.updated_at);
         if (!result.ok) return setError(result.error);
         updateRecipe(result.data);
-        setMessage(recipe.is_archived ? "料理を再表示しました" : "料理を非表示にしました");
+        catalog.notify(recipe.name, recipe.is_archived ? "料理を再表示しました" : "料理を非表示にしました", recipe.is_archived ? undefined : result.data);
       } catch {
         setError("料理の表示設定を更新できませんでした。再試行してください。");
       }
@@ -202,9 +207,9 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
         onClick={() => startNew()} />
       {catalog.controls(unavailable || pending || editing ? undefined : startNew)}
       {(error || fetchError) && <div role="alert" className="text-sm text-rose-600">{error ?? "料理の最新情報を取得できませんでした。"}<button type="button" onClick={() => { setError(null); void mutate(); }} className="ml-2 underline">一覧を更新</button></div>}
-      {message && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{message}</p>}
+      {catalog.notice(archive, pending)}
       {editing && <RecipeForm key={`${editing.recipe?.id ?? "new"}-${editing.copy}`} foods={foods} draftName={editing.draftName} recipe={editing.recipe} copy={editing.copy}
-        onCancel={() => setEditing(null)} onSaved={(recipe) => { updateRecipe(recipe); setEditing(null); setMessage("料理を保存しました"); }} />}
+        onCancel={() => setEditing(null)} onSaved={(recipe) => { updateRecipe(recipe); setEditing(null); catalog.notify(recipe.name, "料理を保存しました"); }} />}
       <CatalogList kind="料理" catalog={catalog} disabled={pending || !!editing}
         values={recipe => calcRecipeNutrition(recipe.ingredients, 1, true)}
         description={recipe => recipe.ingredients.length + "品"}
@@ -213,8 +218,8 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
           <ul className="space-y-2">{recipe.ingredients.map(item => <li key={item.name}>{item.name}：{item.grams}g</li>)}</ul>
           {recipe.note && <p className="whitespace-pre-wrap">{recipe.note}</p>}
         </>}
-        edit={unavailable ? undefined : recipe => { setEditing({ recipe, copy: false }); setMessage(""); }}
-        copy={unavailable ? undefined : recipe => { setEditing({ recipe, copy: true }); setMessage(""); }}
+        edit={unavailable ? undefined : recipe => { setEditing({ recipe, copy: false }); catalog.dismiss(); }}
+        copy={unavailable ? undefined : recipe => { setEditing({ recipe, copy: true }); catalog.dismiss(); }}
         remove={archive} />
     </section>
   );

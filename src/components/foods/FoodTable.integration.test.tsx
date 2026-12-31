@@ -354,3 +354,32 @@ it("行メニューをEscで閉じ、複製で元の食品を変更しない", (
   expect(screen.getByDisplayValue("54")).toBeVisible();
   expect(screen.getByText("豆乳")).toBeInTheDocument();
 });
+
+it("条件を変えずに保存し、表示するを選ぶと保存したページの名前へ移動する", async () => {
+  mockInsertFood.mockResolvedValue({ error: null });
+  render(<FoodTable initialFoods={Array.from({ length: 17 }, (_, i) => makeFoodMaster({ name: "A" + i }))} />);
+  fireEvent.change(screen.getByLabelText("単品名で検索"), { target: { value: "A1" } });
+  fireEvent.click(screen.getByLabelText("単品を登録"));
+  fireEvent.change(screen.getByLabelText("食品名"), { target: { value: "Z" } });
+  for (const input of screen.getAllByRole("spinbutton")) fireEvent.change(input, { target: { value: "0" } });
+  fireEvent.click(screen.getByText("保存"));
+  await screen.findByText("表示する");
+  expect(screen.getByLabelText("単品名で検索")).toHaveValue("A1");
+  fireEvent.click(screen.getByText("表示する"));
+  expect(screen.getByLabelText("Zの詳細")).toHaveFocus();
+  expect(screen.getByText("16〜18件 / 18件")).toBeVisible();
+});
+
+it("削除を元に戻すとき同名なら上書きせず、成功時だけ復元する", async () => {
+  mockDeleteFood.mockResolvedValue({ error: null });
+  mockInsertFood.mockResolvedValueOnce({ error: "同名の食品です" }).mockResolvedValueOnce({ error: null });
+  render(<FoodTable initialFoods={[makeFoodMaster({ name: "豆乳" })]} />);
+  fireEvent.click(screen.getByLabelText("豆乳の操作"));
+  fireEvent.click(screen.getByLabelText("豆乳を削除"));
+  fireEvent.click(screen.getByText("削除"));
+  fireEvent.click(await screen.findByText("元に戻す"));
+  await screen.findByText("同名の食品です");
+  expect(screen.queryByLabelText("豆乳の詳細")).toBeNull();
+  fireEvent.click(screen.getByText("元に戻す"));
+  expect(await screen.findByLabelText("豆乳の詳細")).toBeVisible();
+});

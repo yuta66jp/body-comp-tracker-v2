@@ -524,3 +524,15 @@ it("セットの複製は元の分量を引き継ぎ、新規として保存す�
   expect(mockInsertMenu).toHaveBeenCalledWith({ ...INITIAL_MENUS[0], name: "鶏飯セット（コピー）" });
   expect(mockUpdateMenu).not.toHaveBeenCalled();
 });
+
+it("元に戻す時に単品不足を検出したらセットを再表示しない", async () => {
+  mockDeleteMenu.mockResolvedValue({ error: null });
+  mockInsertMenu.mockResolvedValueOnce({ error: "材料が見つかりません" });
+  render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
+  fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
+  fireEvent.click(screen.getByLabelText("鶏飯セットを削除"));
+  fireEvent.click(screen.getByText("削除"));
+  fireEvent.click(await screen.findByText("元に戻す"));
+  await screen.findByText("材料が見つかりません");
+  expect(screen.queryByLabelText("鶏飯セットの詳細")).toBeNull();
+});

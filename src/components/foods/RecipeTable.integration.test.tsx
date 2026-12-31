@@ -110,7 +110,7 @@ it("材料を選んだまま送信すると追加操作に戻し、確定後に�
   addIngredient("100");
   fireEvent.change(screen.getByLabelText("追加する材料"), { target: { value: RECIPE_FOOD.name } });
   fireEvent.change(screen.getByLabelText("使用量 (g)"), { target: { value: "55" } });
-  fireEvent.submit(screen.getByText("料理を保存").closest("form")!);
+  fireEvent.submit(screen.getByLabelText("料理名").closest("form")!);
   expect(saveRecipe).not.toHaveBeenCalled();
   expect(screen.getByText("材料を追加")).toHaveFocus();
   fireEvent.click(screen.getByText("材料を追加"));
@@ -129,4 +129,15 @@ it("未追加の材料とメモを破棄確認から戻っても維持する", (
   expect(screen.getByLabelText("追加する材料")).toHaveValue(RECIPE_FOOD.name);
   expect(screen.getByDisplayValue("下書き")).toBeVisible();
   expect(saveRecipe).not.toHaveBeenCalled();
+});
+
+it("非表示の直後に更新された時刻を渡して元に戻す", async () => {
+  const hidden = { ...TEST_RECIPE, is_archived: true, updated_at: "2026-09-07T00:00:00+00:00" };
+  (setRecipeArchived as jest.Mock).mockResolvedValueOnce({ ok: true, data: hidden }).mockResolvedValueOnce({ ok: true, data: TEST_RECIPE });
+  mount([TEST_RECIPE]);
+  fireEvent.click(screen.getByLabelText(TEST_RECIPE.name + "の操作"));
+  fireEvent.click(screen.getByLabelText(TEST_RECIPE.name + "を非表示"));
+  fireEvent.click(await screen.findByText("元に戻す"));
+  await screen.findByLabelText(TEST_RECIPE.name + "の詳細");
+  expect(setRecipeArchived).toHaveBeenLastCalledWith(TEST_RECIPE.id, false, hidden.updated_at);
 });

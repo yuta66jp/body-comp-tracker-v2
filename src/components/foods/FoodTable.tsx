@@ -11,7 +11,7 @@ import { insertFood, deleteFood } from "@/app/actions/foods";
 import { useDraftGuard } from "./useDraftGuard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
-import { FoodsDialog } from "./FoodsDialog";
+import { FoodsDialog, cancelClass, saveClass } from "./FoodsDialog";
 import { FoodUsage, usedBy } from "./FoodUsage";
 
 interface FoodTableProps {
@@ -46,7 +46,7 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
   const [error, setError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [invalid, setInvalid] = useState("");
   /** true のとき新規カテゴリ名をテキスト入力、false のとき既存から選択 */
   const [newCategoryMode, setNewCategoryMode] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -64,7 +64,8 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
   function startNew(name = "") {
     setForm({ ...EMPTY_FOOD, name });
     setShowForm(true);
-    setSaveSuccess(false);
+    setInvalid("");
+    catalog.dismiss();
     setListError(null);
   }
 
@@ -75,14 +76,21 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
     setForm(EMPTY_FOOD);
     setError(null);
     setIsSaving(false);
-    setSaveSuccess(false);
+    setInvalid("");
+    catalog.dismiss();
     setNewCategoryMode(false);
+  }
+
+  function report(field: string, message: string) {
+    setInvalid(field);
+    setError(message);
+    document.getElementById("food-" + field)?.focus();
   }
 
   async function handleAdd() {
     if (isSaving) return;
     setListError(null);
-    if (!form.name.trim()) return setError("食品名は必須です");
+    if (!form.name.trim()) return report("name", "食品名は必須です");
 
     // calories / protein / fat / carbs は必須。空文字や NaN はエラー
     const numFields = ["calories", "protein", "fat", "carbs"] as const;
@@ -96,7 +104,7 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
     for (const field of numFields) {
       const v = parseStrictNumber(form[field], { min: 0 });
       if (v === null) {
-        return setError(
+        return report(field,
           form[field].trim() === ""
             ? `${labelMap[field]} は必須です`
             : `${labelMap[field]} には 0 以上の数値を入力してください`
@@ -105,6 +113,7 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
       parsedNums[field] = v;
     }
 
+    setInvalid("");
     setIsSaving(true);
     setError(null);
 
@@ -126,7 +135,7 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
     onFoodsChange?.(next);
     void mutate("food_master"); // FoodPicker (useFoodList) の SWR キャッシュを無効化
     closeForm();
-    setSaveSuccess(true);
+    catalog.notify(payload.name, "✓ 保存しました");
   }
 
   function handleDelete(name: string) {
@@ -137,10 +146,26 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
         return;
       }
       setListError(null);
+      catalog.notify(name, "を削除しました", foods.find(food => food.name === name));
       const next = foods.filter(f => f.name !== name);
       setFoods(next);
       onFoodsChange?.(next);
       void mutate("food_master"); // FoodPicker (useFoodList) の SWR キャッシュを無効化
+    });
+  }
+
+  function restore(food: FoodMaster) {
+    startTransition(async () => {
+      const { name, calories, protein, fat, carbs, category } = food;
+      const result = await insertFood({ name, calories, protein, fat, carbs, category })
+        .catch(() => ({ error: "復元できませんでした。再試行してください。" }));
+      if (result.error) return setListError(result.error);
+      setListError(null);
+      const next = [...foods, food];
+      setFoods(next);
+      onFoodsChange?.(next);
+      void mutate("food_master");
+      catalog.notify(name, "を元に戻しました");
     });
   }
 
@@ -174,21 +199,24 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
       )}
 
       {/* ── 追加フォーム ── */}
-      {guard.dialog}
-      {saveSuccess && <p role="status" className="order-4 text-sm text-emerald-700 dark:text-emerald-300">✓ 保存しました</p>}
+      {catalog.notice(restore, isPending)}
       {showForm && (
-        <fieldset disabled={isSaving} onKeyDown={guard.onKeyDown} className="rounded-2xl border border-blue-100 bg-blue-50 dark:border-blue-800/50 dark:bg-blue-900/20 p-4 order-4">
-          <p className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">新規食品を追加 (100g あたり)</p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <FoodsDialog title="新規食品を追加 (100g あたり)" busy={isSaving} onClose={() => guard.request()} confirm={guard.dialog}
+          footer={<>
+            <button type="button" disabled={isSaving} className={cancelClass} onClick={() => guard.request()}>キャンセル</button>
+            <button type="button" onClick={handleAdd} disabled={isSaving} className={saveClass}>{isSaving ? "保存中..." : "保存"}</button>
+          </>}>
+        <fieldset disabled={isSaving} onKeyDown={guard.onKeyDown} className="min-w-0">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {(["name", "calories", "protein", "fat", "carbs"] as const).map((field) => (
               <div key={field}>
                 <label htmlFor={"food-" + field} className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
                   {{ name: "食品名", calories: "kcal", protein: "P (g)", fat: "F (g)", carbs: "C (g)" }[field]}
                 </label>
                 <input
-                  id={"food-" + field}
+                  required id={"food-" + field} aria-invalid={invalid === field} aria-describedby={invalid === field ? "food-error" : undefined}
                   type={field === "name" ? "text" : "number"}
-                  step="0.1"
+                  step="any"
                   min="0"
                   value={form[field]}
                   onChange={(e) => setForm((prev) => ({ ...prev, [field]: e.target.value }))}
@@ -199,9 +227,9 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
 
             {/* カテゴリ（既存から選択 or 新規入力） */}
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">カテゴリ</label>
+              <label htmlFor="food-category" className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">カテゴリ（任意）</label>
               {!newCategoryMode ? (
-                <select
+                <select id="food-category" aria-label="カテゴリ"
                   value={form.category}
                   onChange={(e) => {
                     if (e.target.value === "__NEW__") {
@@ -223,7 +251,7 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
                 <div className="flex gap-1">
                   <input
                     type="text"
-                    placeholder="新しいカテゴリ名"
+                    id="food-category" aria-label="新しいカテゴリ名" placeholder="新しいカテゴリ名"
                     value={form.category}
                     autoFocus
                     onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
@@ -254,23 +282,9 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
               </p>
             );
           })()}
-          {error && <p className="mt-2 text-xs text-rose-500">{error}</p>}
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <button
-              onClick={() => guard.request()}
-              className="rounded-lg border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300 px-4 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-600"
-            >
-              キャンセル
-            </button>
-            <button
-              onClick={handleAdd}
-              disabled={isSaving}
-              className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {isSaving ? "保存中..." : "保存"}
-            </button>
-          </div>
+          {error && <p id="food-error" role="alert" className="mt-2 text-sm text-rose-600">{error}</p>}
         </fieldset>
+        </FoodsDialog>
       )}
 
       <CatalogList kind="単品" catalog={catalog} values={food => food}
