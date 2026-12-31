@@ -142,7 +142,7 @@ function bulkBoundary(season: MacroSeason | null) {
     ? season.monthlyPlanStartDate : season.startDate;
 }
 
-function exclusion(log: MacroDailyLog, season: MacroSeason | null) {
+export function exclusion(log: Pick<MacroDailyLog, "log_date" | "season_id">, season: MacroSeason | null) {
   const start = bulkBoundary(season);
   if (!start) return null;
   if (log.log_date < start) return "増量開始前";
