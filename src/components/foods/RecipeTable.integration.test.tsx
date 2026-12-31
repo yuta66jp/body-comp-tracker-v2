@@ -97,3 +97,20 @@ it("非表示の料理を除外し、名前検索する", () => {
   fireEvent.change(screen.getByLabelText("料理名で検索"), { target: { value: "見つからない" } });
   expect(screen.getByText("該当する料理がありません")).toBeVisible();
 });
+
+it("材料を選んだまま送信すると追加操作に戻し、確定後にだけ保存する", async () => {
+  (saveRecipe as jest.Mock).mockResolvedValue({ ok: true, data: TEST_RECIPE });
+  mount();
+  fireEvent.click(screen.getByText("新規料理"));
+  fireEvent.change(screen.getByLabelText("料理名"), { target: { value: "夕食" } });
+  addIngredient("100");
+  fireEvent.change(screen.getByLabelText("追加する材料"), { target: { value: RECIPE_FOOD.name } });
+  fireEvent.change(screen.getByLabelText("使用量 (g)"), { target: { value: "55" } });
+  fireEvent.submit(screen.getByText("料理を保存").closest("form")!);
+  expect(saveRecipe).not.toHaveBeenCalled();
+  expect(screen.getByText("材料を追加")).toHaveFocus();
+  fireEvent.click(screen.getByText("材料を追加"));
+  fireEvent.click(screen.getByText("料理を保存"));
+  await screen.findByText("料理を保存しました");
+  expect(saveRecipe).toHaveBeenCalledWith(expect.objectContaining({ ingredients: [{ ...RECIPE_INGREDIENT, grams: 155 }] }));
+});

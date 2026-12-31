@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useRef, useTransition } from "react";
 import { saveRecipe, setRecipeArchived } from "@/app/actions/recipes";
 import { useRecipeList } from "@/lib/hooks/useRecipeList";
 import { calcRecipeNutrition, ingredientFromFood, NUTRIENT_KEYS, positiveRecipeAmount } from "@/lib/recipes";
@@ -25,6 +25,7 @@ function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
   const [name, setName] = useState(recipe ? `${recipe.name}${copy ? "（コピー）" : ""}` : "");
   const [note, setNote] = useState(recipe?.note ?? "");
   const [items, setItems] = useState(() => (recipe?.ingredients ?? []).map((item) => ({ ingredient: item, grams: String(item.grams) })));
+  const addButton = useRef<HTMLButtonElement>(null);
   const [foodName, setFoodName] = useState("");
   const [amount, setAmount] = useState("100");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -56,6 +57,10 @@ function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (pending) return;
+    if (foodName) {
+      addButton.current?.focus();
+      return;
+    }
     const nextErrors: Record<string, string> = {};
     if (!name.trim()) nextErrors.name = "料理名は必須です";
     if (items.length === 0) nextErrors.ingredients = "材料を1品以上追加してください";
@@ -91,8 +96,8 @@ function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
           {errors.name && <p id="recipe-name-error" role="alert" className="text-xs text-rose-600">{errors.name}</p>}
         </div>
         <div className="space-y-2">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_7rem_auto] sm:items-end">
-            <label className="min-w-0 text-xs">追加する材料
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_auto]">
+            <label className="col-span-full min-w-0 text-xs sm:col-span-1">追加する材料
               <select value={foodName} onChange={(event) => setFoodName(event.target.value)} className={inputClass}>
                 <option value="">食品を選択...</option>
                 {foods.map((food) => <option key={food.name} value={food.name}>{food.name}</option>)}
@@ -101,8 +106,15 @@ function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
             <label className="text-xs">使用量 (g)
               <input type="number" inputMode="decimal" step="any" value={amount} onChange={(event) => setAmount(event.target.value)} className={inputClass} />
             </label>
-            <button type="button" onClick={addMaterial} className={buttonClass}>材料を追加</button>
+            <button ref={addButton} type="button" onClick={addMaterial} className={`${buttonClass} min-h-11`}>材料を追加</button>
           </div>
+          {foodName && (
+            <div role="status" className="flex flex-wrap items-center justify-between text-xs text-amber-800 dark:text-amber-200">
+              未追加・合計に含まれません
+              <button type="button" className="min-h-11 underline" onClick={() => { setFoodName(""); setAmount("100"); setErrors({}); }}>選択を取り消す</button>
+            </div>
+          )}
+          <p className="text-sm">材料 {items.length}品</p>
           {errors.add && <p role="alert" className="text-xs text-rose-600">{errors.add}</p>}
           {errors.ingredients && <p role="alert" className="text-xs text-rose-600">{errors.ingredients}</p>}
           <ul className="space-y-2">

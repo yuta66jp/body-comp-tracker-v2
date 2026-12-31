@@ -422,3 +422,27 @@ describe("セットの分量", () => {
     });
   });
 });
+
+it("分量編集中の行を固定し、未追加分を無視して保存しない", async () => {
+  jest.clearAllMocks();
+  mockUpdateMenu.mockResolvedValue({ error: null });
+  render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
+  fireEvent.click(screen.getAllByText("編集")[0]!);
+  const first = screen.getByLabelText("鶏むね肉の分量 (g)");
+  first.focus();
+  for (const value of ["300", "1", "100"]) {
+    fireEvent.change(first, { target: { value } });
+    expect(screen.getAllByLabelText(/の分量 \(g\)$/)[0]).toBe(first);
+    expect(first).toHaveFocus();
+  }
+  fireEvent.change(screen.getByLabelText("セットに追加する食品"), { target: { value: "白米" } });
+  fireEvent.change(screen.getByLabelText("セットに追加する分量 (g)"), { target: { value: "55" } });
+  fireEvent.click(screen.getByText("保存"));
+  expect(mockUpdateMenu).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("セットに食品を追加")).toHaveFocus();
+  fireEvent.click(screen.getByText("選択を取り消す"));
+  fireEvent.click(screen.getByText("保存"));
+  await waitFor(() => expect(mockUpdateMenu).toHaveBeenCalledWith("鶏飯セット", {
+    name: "鶏飯セット", recipe: [{ name: "鶏むね肉", amount: 100 }, { name: "白米", amount: 150 }],
+  }));
+});
