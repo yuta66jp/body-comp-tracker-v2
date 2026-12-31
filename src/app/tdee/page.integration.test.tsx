@@ -1,0 +1,72 @@
+/** @jest-environment jsdom */
+import { render, screen } from "@testing-library/react";
+import { toJstDateStr, addDaysStr } from "@/lib/utils/date";
+import { mapToAppSettings } from "@/lib/domain/settings";
+import TdeePage from "./page";
+
+const day = toJstDateStr();
+const mockRaw = jest.fn();
+const mockSettings = jest.fn();
+const mockEnriched = jest.fn();
+const mockSeason = jest.fn();
+jest.mock("@/lib/queries/dailyLogs", () => ({
+  fetchTdeeDailyLogs: () => mockRaw(),
+  fetchLatestUpdatedAt: async () => null,
+}));
+jest.mock("@/lib/queries/settings", () => ({ fetchSettings: () => mockSettings() }));
+jest.mock("@/lib/queries/seasons", () => ({ fetchActiveSeason: () => mockSeason() }));
+jest.mock("@/lib/queries/analytics", () => ({ fetchEnrichedLogs: () => mockEnriched() }));
+jest.mock("@/components/tdee/TdeeRefreshButton", () => ({ TdeeRefreshButton: () => <button>表示を更新</button> }));
+jest.mock("@/components/tdee/TdeeDetailChart", () => ({ TdeeDetailChart: () => <div>グラフ表示</div> }));
+
+const failure = { kind: "error", message: "internal detail" };
+const ok = (data: unknown) => ({ kind: "ok", data });
+const payload = (status: string, count: number) => ({
+  availability: { status, lastUpdatedDate: day, staleDays: null },
+  rows: Array.from({ length: count }, (_, i) => ({
+    log_date: addDaysStr(day, i - count + 1), weight_sma7: 72, tdee_estimated: 2650,
+    avg_tdee_7d: i >= 2 ? 2570 : null, avg_tdee_14d: i >= 6 ? 2650 : null,
+  })),
+});
+
+beforeEach(() => {
+  mockRaw.mockReturnValue(ok([{ log_date: day, weight: 72, calories: 2200, nutrition_status: "confirmed" }]));
+  mockSeason.mockReturnValue(ok(null));
+  mockSettings.mockReturnValue(ok(mapToAppSettings([])));
+  mockEnriched.mockReturnValue(payload("fresh", 11));
+});
+
+it("正常0件は空の表示にし、計算前と区別する", async () => {
+  mockRaw.mockReturnValueOnce(ok([]));
+  mockEnriched.mockReturnValue(payload("unavailable", 0));
+  const view = render(await TdeePage());
+  expect(screen.getByText("記録なし")).toBeInTheDocument();
+  expect(screen.queryByText("グラフ表示")).toBeNull();
+  view.rerender(await TdeePage());
+  expect(screen.getByText("計算前")).toBeInTheDocument();
+  expect(document.body).toHaveTextContent("2,200");
+});
+
+it("推定4/14日なら収支保留、摂取量は残る", async () => {
+  mockEnriched.mockReturnValue(payload("fresh", 4));
+  render(await TdeePage());
+  expect(screen.getByText("データ収集中")).toBeInTheDocument();
+  expect(document.body).toHaveTextContent("現在は4日分");
+  expect(document.body).toHaveTextContent("2,200");
+});
+
+it.each(["raw", "settings", "estimate", "season", "all"])("部分取得失敗 %s を記録なしと区別し、再試行で回復", async target => {
+  if (target === "raw" || target === "all") mockRaw.mockReturnValueOnce(failure);
+  if (target === "settings" || target === "all") mockSettings.mockReturnValueOnce(failure);
+  if (target === "estimate" || target === "all") mockEnriched.mockReturnValueOnce(payload("error", 0));
+  if (target === "season" || target === "all") mockSeason.mockReturnValueOnce(failure);
+  const view = render(await TdeePage());
+  expect(screen.getByText("取得失敗")).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/記録なし|internal detail|NaN/);
+  if (target === "estimate") expect(document.body).toHaveTextContent("2,200");
+  else if (target !== "all") expect(document.body).toHaveTextContent("2,650");
+  else expect(screen.queryByText("グラフ表示")).toBeNull();
+  view.rerender(await TdeePage());
+  expect(screen.queryByText("取得失敗")).toBeNull();
+  expect(document.body).toHaveTextContent("2,650");
+});

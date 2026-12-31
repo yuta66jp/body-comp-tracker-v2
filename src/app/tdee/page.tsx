@@ -11,7 +11,7 @@ import { StatusNotice } from "@/components/ui/StatusNotice";
 import { TdeeKpiCard } from "@/components/tdee/TdeeKpiCard";
 import { TdeeDetailChart } from "@/components/tdee/TdeeDetailChart";
 import { TdeeDailyTable } from "@/components/tdee/TdeeDailyTable";
-import { tdeeStatus } from "@/lib/utils/tdeeStatus";
+import { tdeePageState } from "@/lib/utils/tdeeStatus";
 import { TdeeRefreshButton } from "@/components/tdee/TdeeRefreshButton";
 import {
   tdeeAsOf,
@@ -147,7 +147,12 @@ export default async function TdeePage() {
     tdee: enrichedTdeeMap.get(row.log_date) ?? null,
   }));
 
-  const status = tdeeStatus(enrichedAvailability.status, estimate.date, today, amounts.previous);
+  const status = tdeePageState({
+    today, date: estimate.date, status: enrichedAvailability.status, previous: amounts.previous,
+    recorded: rawLogs.length > 0 || !!latestUpdatedAt, estimatedDays: evidence.estimatedDays,
+    hasEstimate: avgTdee14d !== null, rawError: rawLogsResult.kind === "error",
+    seasonError: seasonResult.kind === "error", settingsError: settingsResult.kind === "error",
+  });
   return (
     <PageShell
       titleSlot={
@@ -159,29 +164,12 @@ export default async function TdeePage() {
       }
     >
 
-      {/* Read error banners — graceful degradation: コンテンツはブロックしない */}
-      {rawLogsResult.kind === "error" && (
-        <StatusNotice status="error" className="mb-5">
-          ログデータの取得中にエラーが発生しました。ページを再読み込みしてください。
-          グラフ・表のデータを表示できません。
+      {status.message && (
+        <StatusNotice status={status.error ? "error" : "caution"} className="mb-3">
+          {status.message}
         </StatusNotice>
       )}
-      {settingsResult.kind === "error" && (
-        <StatusNotice status="error" className="mb-5">
-          設定データの取得中にエラーが発生しました。理論 TDEE の計算に設定値を使用できません。
-        </StatusNotice>
-      )}
-
-      {season === undefined && <StatusNotice status="error">シーズンを確認できないため、平均摂取を表示できません。</StatusNotice>}
-      {status.message && <StatusNotice status={enrichedAvailability.status === "error" ? "error" : "caution"} className="mb-3">{status.message}</StatusNotice>}
-
-      {hasEnrichedData && avgTdee14d === null && (
-        <StatusNotice status="caution" className="mb-5">
-          14日平均と収支を表示するには、直近14日間に実測TDEEを推定できた日が7日以上必要です。
-        </StatusNotice>
-      )}
-
-      <div className="space-y-6">
+      {status.showData && <div className="space-y-6">
         <TdeeKpiCard
           phase={currentPhase}
           avgTdee={avgTdee}
@@ -198,12 +186,12 @@ export default async function TdeePage() {
         <TableScroll>
           <TdeeDailyTable data={tableData} phase={currentPhase} />
         </TableScroll>
-        {!theoreticalTdee && (
+        {!theoreticalTdee && settingsResult.kind === "ok" && rawLogsResult.kind === "ok" && (
           <p className="text-center text-xs text-gray-400">
             ※ 理論 TDEE を表示するには「設定」で身長・年齢・活動係数・性別を入力してください。
           </p>
         )}
-      </div>
+      </div>}
     </PageShell>
   );
 }
