@@ -52,7 +52,7 @@ test("年齢の変更がDBと再読込後の設定に反映される", async ({ 
   const { client, userId } = await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");
   await page.goto("/settings");
   await page.getByRole("button", { name: /身体情報・活動量/ }).click();
-  const age = page.getByRole("region", { name: "目標・身体情報" }).getByPlaceholder("30", { exact: true });
+  const age = page.getByRole("region", { name: "身体情報と活動係数" }).getByPlaceholder("30", { exact: true });
   await expect(age).toHaveValue("30");
   await age.fill("31");
   await page.getByRole("button", { name: "身体情報を保存", exact: true }).click();

@@ -65,7 +65,7 @@ const initialSeason: Season = {
 function expectSingleSections() {
   expect(screen.getAllByRole("region", { name: "シーズン設定" })).toHaveLength(1);
   expect(screen.queryAllByRole("region", { name: "月別目標" })).toHaveLength(mockSeason ? 1 : 0);
-  expect(screen.getAllByRole("heading", { name: "目標・身体情報" })).toHaveLength(1);
+  expect(screen.getAllByRole("heading", { name: "身体情報と活動係数" })).toHaveLength(1);
 }
 
 describe("SettingsPageの通常設定の読み込み", () => {
@@ -264,7 +264,7 @@ describe("SettingsPageのシーズン更新", () => {
     expect(screen.getByPlaceholderText("2000")).toHaveValue(2300);
     expect(screen.getByText("増量計画開始日を更新しました")).toBeInTheDocument();
     expect(saveSettings).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole("region", { name: "目標・身体情報" })).getByText("取り消す"));
+    fireEvent.click(within(screen.getByRole("region", { name: "身体情報と活動係数" })).getByText("取り消す"));
     expect(screen.getByPlaceholderText("170")).toHaveValue(171);
     expect(screen.getByText("2026-09-05 ／ 67.8 kg")).toBeInTheDocument();
     expect(screen.queryByLabelText("増量計画開始日")).not.toBeInTheDocument();
