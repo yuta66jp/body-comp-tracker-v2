@@ -24,3 +24,9 @@ it("取得失敗は空の成績として扱わず、検証タブは開ける", (
   fireEvent.click(screen.getAllByRole("tab")[2]!);
   expect(screen.getByText("保存された検証結果はまだありません。")).toBeVisible();
 });
+
+it("収集中から過去検証へ進める", () => {
+  render(<Accuracy past={past} weekly={{ kind: "ok", data: { weeks: [], scoreError: false } }} />);
+  fireEvent.click(screen.getByText(/過去の検証を見る/));
+  expect(screen.getAllByRole("tab")[2]).toHaveFocus();
+});

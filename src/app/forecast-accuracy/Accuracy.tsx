@@ -9,12 +9,12 @@ import type { WeekHistory } from "@/lib/queries/weeklyForecasts";
 import { horizonNames, type Horizon } from "@/lib/utils/weeklyForecast";
 import { comparisonFor } from "@/lib/utils/weekComparison";
 import { historyFor, performanceFor } from "@/lib/utils/weekMetrics";
+import { Summary } from "./Summary";
+import { muted, panel, optionClass, range } from "./presentation";
 import { PastResults } from "./PastResults";
 
 const labels = ["予測の実績", "モデル比較", "過去データでの検証"];
-export const panel = "rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 md:p-6";
-export const muted = "text-sm text-slate-600 dark:text-slate-400";
-export const optionClass = "min-h-11 rounded-lg px-2 text-sm font-semibold text-slate-600 aria-pressed:bg-blue-600 aria-pressed:text-white dark:text-slate-300 md:px-5";
+
 
 export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; past: PastData }) {
   const [tab, setTab] = useState(0);
@@ -73,11 +73,12 @@ export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; p
           {[...seasons].map(([id, name]) => <option value={id} key={id}>{name}</option>)}
         </select>
       </div>
-      <p className={muted}>{h - 6}〜{h}日後の平均体重{h === 30 && "（参考）"}</p>
+      <p className={muted}>{h - 6}〜{h}日後の平均体重{h === 30 && "（参考）"}
+        {tab === 0 && perf.latest && <span className="ml-3 inline-block">直近の評価週　{range(perf.latest)}</span>}</p>
       {problem && <p role="alert">保存結果の一部を取得できません。再読み込みしてください。</p>}
     </>}
     <section role="tabpanel" aria-labelledby="forecast-tab-0" id="forecast-panel-0" hidden={tab !== 0}>
-      {!problem && <p className={panel}>{history.length ? "評価済み " + perf.count + "週" : "予測の記録を収集中です"}</p>}
+      {!problem && <Summary perf={perf} latest={history[0]} openPast={() => switchTab(2)} />}
     </section>
     <section role="tabpanel" aria-labelledby="forecast-tab-1" id="forecast-panel-1" hidden={tab !== 1}>
       {!problem && <p className={panel}>{report.common.length ? "共通の評価週 " + report.common.length + "週" : "比較できる週はまだありません"}</p>}
