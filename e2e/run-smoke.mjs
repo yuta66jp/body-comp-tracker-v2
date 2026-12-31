@@ -131,22 +131,32 @@ try {
   if (write) specs.push("e2e/write-flows.spec.ts");
   if (recipes) specs.push("e2e/recipes.spec.ts");
   const expected = 11 + (write ? 5 : 0) + (recipes ? 2 : 0);
-  const result = spawnSync("npm", ["run", "--silent", "e2e", "--", ...specs, "--reporter=json"], {
-    env: testEnv, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
-  });
-  const report = parseReport(result.stdout, "Playwright");
-  const { stats } = report;
-  if (result.status !== 0 || stats.expected !== expected || stats.skipped || stats.flaky || stats.unexpected) {
-    for (const suite of report.suites) {
-      for (const spec of suite.specs) {
-        if (!spec.ok) console.error(`${spec.file}:${spec.line} failed`);
+  function checkGroup(specs, expected) {
+    const result = spawnSync("npm", ["run", "--silent", "e2e", "--", ...specs, "--reporter=json"], {
+      env: testEnv, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
+    });
+    const report = parseReport(result.stdout, "Playwright");
+    const { stats } = report;
+    if (result.status !== 0 || stats.expected !== expected || stats.skipped || stats.flaky || stats.unexpected) {
+      for (const suite of report.suites) {
+        for (const spec of suite.specs) {
+          if (!spec.ok) console.error(`${spec.file}:${spec.line} failed`);
+        }
       }
+      throw new Error(`全 ${expected} 件の E2E テストが成功する必要があります。`);
     }
-    throw new Error(`全 ${expected} 件の E2E テストが成功する必要があります。`);
   }
+  checkGroup(specs, expected);
   console.log("Smoke tests: 11 passed, 0 skipped");
   if (write) console.log("Write tests: 5 passed, 0 skipped");
   if (recipes) console.log("Recipe tests: 2 passed, 0 skipped");
+  if (write) {
+    run("docker", ["exec", "-i", `supabase_db_${projectId}`, "psql", "-X", "-U", "postgres",
+      "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-v", `smoke_id=${userId}`],
+      { input: readFileSync("e2e/tdee-fixture.sql") });
+    checkGroup(["e2e/tdee.spec.ts"], 2);
+    console.log("TDEE tests: 2 passed, 0 skipped");
+  }
 } finally {
   // 毎回生成した専用 project_id の一時環境に限定する。
   cli("stop", "--project-id", projectId, "--no-backup");

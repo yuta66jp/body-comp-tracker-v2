@@ -79,3 +79,20 @@ it.each([["stale", "再計算待ち"], ["unknown", "反映状況不明"]])("更�
   expect(screen.getByText("前回の推定")).toBeVisible();
   expect(document.body).not.toHaveTextContent(/バッチ|実測 TDEE|NaN|undefined/);
 });
+
+it("旧形式では実際に推定できた日から平均し、保存済みの未算出や未来の行では補完しない", async () => {
+  const input = payload("fresh", 14);
+  const rows = input.rows.map(({ log_date, weight_sma7, tdee_estimated }) => ({ log_date, weight_sma7, tdee_estimated }));
+  const future = { log_date: addDaysStr(day, 1), tdee_estimated: 4100, avg_tdee_14d: 4100, weight_sma7: 73 };
+  mockEnriched.mockReturnValueOnce({ ...input, rows: [...rows, future] });
+  const view = render(await TdeePage());
+  const tdee = () => screen.getByRole("group", { name: "推定TDEE" });
+  const balance = () => screen.getByRole("group", { name: "エネルギー収支" });
+  expect(tdee()).toHaveTextContent("2,650");
+  expect(balance()).toHaveTextContent("−450");
+  mockEnriched.mockReturnValueOnce({ ...input, rows: [...rows.slice(0, -1), { ...rows.at(-1), avg_tdee_14d: null }, future] });
+  view.rerender(await TdeePage());
+  expect(tdee()).toHaveTextContent("—");
+  expect(balance()).toHaveTextContent("—");
+  expect(document.body).not.toHaveTextContent("4,100");
+});
