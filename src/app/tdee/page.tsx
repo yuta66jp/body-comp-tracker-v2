@@ -11,6 +11,7 @@ import { StatusNotice } from "@/components/ui/StatusNotice";
 import { TdeeKpiCard } from "@/components/tdee/TdeeKpiCard";
 import { TdeeDetailChart } from "@/components/tdee/TdeeDetailChart";
 import { TdeeDailyTable } from "@/components/tdee/TdeeDailyTable";
+import { tdeeStatus } from "@/lib/utils/tdeeStatus";
 import { TdeeRefreshButton } from "@/components/tdee/TdeeRefreshButton";
 import {
   tdeeAsOf,
@@ -146,12 +147,14 @@ export default async function TdeePage() {
     tdee: enrichedTdeeMap.get(row.log_date) ?? null,
   }));
 
+  const status = tdeeStatus(enrichedAvailability.status, estimate.date, today, amounts.previous);
   return (
     <PageShell
       titleSlot={
         <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 md:mb-6">
           <h1 className="text-xl font-bold text-slate-800 dark:text-slate-300">TDEE</h1>
-          <TdeeRefreshButton />
+          <span className="ml-auto text-xs text-slate-600 dark:text-slate-300">{status.label}</span>
+          <TdeeRefreshButton resultText={status.result} />
         </div>
       }
     >
@@ -170,38 +173,7 @@ export default async function TdeePage() {
       )}
 
       {season === undefined && <StatusNotice status="error">シーズンを確認できないため、平均摂取を表示できません。</StatusNotice>}
-      {amounts.previous && <p>前回の収支を表示中です（{estimate.date} 時点）。</p>}
-      {!amounts.previous && estimate.date && estimate.date < today && (
-        <p className="mb-3 text-sm">推定の対象日は {estimate.date} です。</p>
-      )}
-      {/* enriched_logs の状態バナー（コンテンツはブロックしない） */}
-      {enrichedAvailability.status === "error" && (
-        <StatusNotice status="error" className="mb-5">
-          実測 TDEE のデータ取得中にエラーが発生しました。
-          しばらく待ってからページを再読み込みしてください。
-          理論 TDEE・平均摂取カロリー・体重推移は引き続き表示しています。
-        </StatusNotice>
-      )}
-      {enrichedAvailability.status === "unavailable" && (
-        <StatusNotice status="caution" className="mb-5">
-          実測 TDEE は ML バッチ（enrich.py）が未実行のため表示できません（未計算）。
-          理論 TDEE・平均摂取カロリー・体重推移は引き続き表示しています。
-        </StatusNotice>
-      )}
-      {enrichedAvailability.status === "unknown" && (
-        <StatusNotice status="caution" className="mb-5">
-          記録の更新日時を確認できないため、最新の入力が反映されたかは不明です。
-          実測 TDEE は {enrichedAvailability.lastUpdatedDate} の計算結果を表示しています。
-        </StatusNotice>
-      )}
-      {enrichedAvailability.status === "stale" && (
-        <StatusNotice status="caution" className="mb-5">
-          実測 TDEE は再計算前のデータです。最終計算日は {enrichedAvailability.lastUpdatedDate} です。
-          {enrichedAvailability.staleDays !== null && enrichedAvailability.staleDays > 0 &&
-            ` 最新の記録更新日より${enrichedAvailability.staleDays}日遅れています。`}
-          直近入力が反映されるのは次回バッチ実行後です。手動バッチ実行後は「表示を更新」で最新表示にできます。
-        </StatusNotice>
-      )}
+      {status.message && <StatusNotice status={enrichedAvailability.status === "error" ? "error" : "caution"} className="mb-3">{status.message}</StatusNotice>}
 
       {hasEnrichedData && avgTdee14d === null && (
         <StatusNotice status="caution" className="mb-5">
@@ -221,7 +193,6 @@ export default async function TdeePage() {
           measuredWeightChange={measuredWeightChange}
           confidence={confidence}
           interpretation={interpretation}
-          enrichedAvailability={enrichedAvailability}
         />
         <TdeeDetailChart data={chartData} avgTdee14d={avgTdee14d} />
         <TableScroll>

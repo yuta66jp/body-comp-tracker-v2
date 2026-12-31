@@ -83,3 +83,19 @@ it("CSVの複数バッチを保存後に1回だけ更新し、認証切れでも
   expect(importDailyLogs).toHaveBeenCalledTimes(2);
   expect(revalidateAfterImport).toHaveBeenCalledTimes(1);
 });
+
+it("TDEEは通信失敗から再試行でき、連打せず、再取得後の反映状態を通知する", async () => {
+  const action = revalidateTdee as jest.Mock;
+  action.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ok: true });
+  const { rerender } = render(<TdeeRefreshButton resultText="新しい計算結果はまだありません。" />);
+  fireEvent.click(screen.getByRole("button", { name: "表示を更新" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("再読み込みに失敗");
+  const retry = await screen.findByRole("button", { name: "表示を更新" });
+  fireEvent.click(retry);
+  fireEvent.click(retry);
+  expect(await screen.findByRole("status")).toHaveTextContent("新しい計算結果はまだありません");
+  expect(action).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  rerender(<TdeeRefreshButton resultText="保存済みの結果で表示を更新しました。" />);
+  expect(screen.getByRole("status")).toHaveTextContent("表示を更新しました");
+});
