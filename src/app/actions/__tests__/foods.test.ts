@@ -7,7 +7,7 @@ jest.mock("@/lib/supabase/server", () => ({
   requireCurrentUser: jest.fn(async () => ({ id: "test-user-id", email: "owner@example.com" })),
 }));
 
-import { deleteFood, deleteMenu, insertFood, insertMenu, updateMenu } from "@/app/actions/foods";
+import { deleteFood, deleteMenu, insertFood, insertMenu, updateMenu, updateFood } from "@/app/actions/foods";
 import { revalidateAfterFoodMutation } from "@/lib/cache/revalidate";
 import { createClient, requireCurrentUser } from "@/lib/supabase/server";
 
@@ -35,6 +35,7 @@ function mockSupabaseAction(error: { message: string } | null = null) {
 
 const actions = [
   ["insertFood", () => insertFood({ name: "鶏むね", calories: 100, protein: 20, fat: 1, carbs: 0 })],
+  ["updateFood", () => updateFood("鶏むね", { name: "鶏むね", calories: 0, protein: 0, fat: 0, carbs: 0 })],
   ["deleteFood", () => deleteFood("鶏むね")],
   ["insertMenu", () => insertMenu({ name: "朝食", recipe: [{ name: "食品", amount: 100 }] })],
   ["updateMenu", () => updateMenu("朝食", { name: "朝食2", recipe: [{ name: "食品", amount: 100 }] })],
@@ -143,4 +144,30 @@ it("削除対象のセットがない場合に成功を返さない", async () =
   db.maybeSingle.mockResolvedValueOnce({ data: null });
   expect((await deleteMenu("朝食")).error).toContain("削除対象");
   expect(mockRevalidateAfterFoodMutation).not.toHaveBeenCalled();
+});
+
+describe("単品の更新", () => {
+  const values = { name: "A", calories: 120, protein: 10, fat: 0, carbs: 11, category: "乳製品" };
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRequireCurrentUser.mockResolvedValue({ id: "owner" } as never);
+  });
+  it("本人の保存名で絞り、栄養値とカテゴリだけを書き込む", async () => {
+    const db = mockSupabaseAction();
+    expect(await updateFood("A", { ...values, user_id: "other" })).toEqual({ error: null });
+    expect(db.update).toHaveBeenCalledWith({ calories: 120, protein: 10, fat: 0, carbs: 11, category: "乳製品" });
+    expect(db.eq.mock.calls).toEqual([["user_id", "owner"], ["name", "A"]]);
+  });
+  it.each([null, -1, NaN, Infinity])("未設定・負・非有限値を拒否 %s", async fat => {
+    expect((await updateFood("A", { ...values, fat })).error).toBeTruthy();
+    expect(mockCreateClient).not.toHaveBeenCalled();
+  });
+  it("改名と対象なしを拒否し、新規保存しない", async () => {
+    const db = mockSupabaseAction();
+    expect((await updateFood("B", values)).error).toContain("食品名");
+    db.maybeSingle.mockResolvedValueOnce({ data: null });
+    expect((await updateFood("A", values)).error).toContain("更新対象");
+    expect(db.insert).not.toHaveBeenCalled();
+    expect(mockRevalidateAfterFoodMutation).not.toHaveBeenCalled();
+  });
 });
