@@ -1,9 +1,10 @@
 """Weekly components. Optional models are imported only for a forecast."""
 from dataclasses import dataclass
+from datetime import date
 from math import isfinite
 from statistics import fmean, median
 
-from weekly import Role, VERSION
+from weekly import Role, VERSION, target_week
 from weekly_inputs import Calendar, DAY
 
 THETA = {"period": 7, "deseasonalize": True, "use_test": True, "method": "additive"}
@@ -32,7 +33,7 @@ def full_week(values) -> Estimate:
     points = list(values)
     if len(points) != 7:
         return Estimate(reason="incomplete")
-    if not all(isfinite(v) and 0 < v <= 10000 for v in points):
+    if not all(isinstance(v, (int, float)) and isfinite(v) and 0 < v <= 10000 for v in points):
         return Estimate(reason="invalid")
     return Estimate(fmean(points))
 
@@ -92,3 +93,25 @@ def primary(data: Calendar, h: int, k: Estimate, t: Estimate) -> dict:
     other = ("theta", t) if h == 7 and branch not in ("gap", "jump") else ("mean", Estimate(data.mean))
     return blend("primary", {"kalman": (.5, k), other[0]: (.5, other[1])},
                  branch=branch, hold=data.hold)
+
+def daily_average(data: Calendar, h: int, daily: list[tuple[date, float]]) -> Estimate:
+    start, end = target_week(data.day, h)
+    selected = [(d, y) for d, y in daily if start <= d <= end]
+    if len({d for d, _ in selected}) < len(selected):
+        return Estimate(reason="duplicate_date")
+    return full_week(y for _, y in selected)
+
+
+def comparisons(data: Calendar, h: int, k: Estimate, t: Estimate,
+                daily: list[tuple[date, float]], daily_version: str) -> dict:
+    np = daily_average(data, h, daily) if daily else Estimate(reason="unavailable")
+    rows = {"np": blend("candidate", {"np": (1, np)}, hold=data.hold),
+            "mean": blend("baseline", {"mean": (1, Estimate(data.mean))}, hold=data.hold)}
+    if h == 7:
+        rows["hybrid"] = blend("candidate", {
+            "theta": (.375, t), "kalman": (.375, k), "np": (.25, np)
+        }, hold=data.hold)
+    for row in rows.values():
+        if "np" in row["config"]["weights"]:
+            row["config"]["daily_version"] = daily_version
+    return rows
