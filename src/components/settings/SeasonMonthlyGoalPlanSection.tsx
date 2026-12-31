@@ -40,6 +40,7 @@ export function SeasonMonthlyGoalPlanSection({
     baseSignature: initialSignature,
     overrides: initialOverrides,
   }));
+  const [editing, setEditing] = useState(false);
   const [inputPending, setInputPending] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -114,7 +115,7 @@ export function SeasonMonthlyGoalPlanSection({
   }
 
   return (
-    <section aria-label="月別目標" className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
+    <section aria-label="月別目標" className="rounded-2xl border border-slate-100 bg-white p-3 shadow-sm sm:p-5 dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
       <div>
         <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">月別目標</h2>
         <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
@@ -141,6 +142,8 @@ export function SeasonMonthlyGoalPlanSection({
         <>
           <div className="mt-5">
             <MonthlyGoalPlanSection
+              editing={editing}
+              onEdit={() => setEditing(true)}
               key={revision}
               onInputState={handleInputState}
               goalWeight={initialSeason.targetWeight}
@@ -160,7 +163,8 @@ export function SeasonMonthlyGoalPlanSection({
             />
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-2">
+          {editing && <div className="mt-5 flex flex-wrap items-center gap-2">
+            {!dirty && <button type="button" disabled={busy || resetConfirming} className="min-h-11 rounded-xl border px-4 text-sm" onClick={() => setEditing(false)}>閉じる</button>}
             <button
               type="button"
               hidden={!dirty}
@@ -191,7 +195,7 @@ export function SeasonMonthlyGoalPlanSection({
             >
               すべて自動に戻す
             </button>
-          </div>
+          </div>}
 
           {bulkLimitViolations.length > 0 && (
             <p className="mt-3 text-xs text-rose-600 dark:text-rose-300">

@@ -52,9 +52,26 @@ describe("SeasonMonthlyGoalPlanSection", () => {
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
 
+  it("最初は閲覧のみで、全期間と今月以降を切り替えても入力は残る", () => {
+    render(<SeasonMonthlyGoalPlanSection initialSeason={activeSeason} today="2026-05-01" />);
+    expect(screen.queryByText("2026年4月")).toBeNull();
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    fireEvent.click(screen.getByText("全期間"));
+    expect(screen.getByText("2026年4月")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を編集" }));
+    expect(screen.queryByLabelText("2026年4月 目標体重")).toBeNull();
+    const input = screen.getByLabelText("2026年5月 目標体重");
+    fireEvent.change(input, { target: { value: "71.5" } });
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByText("今月以降"));
+    expect(screen.getByLabelText("2026年5月 目標体重")).toHaveValue(71.5);
+    expect(mockSave).not.toHaveBeenCalled();
+  });
+
   it("当月の手動設定をseason専用actionで保存する", async () => {
     render(<SeasonMonthlyGoalPlanSection initialSeason={activeSeason} today="2026-04-01" />);
 
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を編集" }));
     const input = screen.getByLabelText("2026年4月 目標体重");
     fireEvent.change(input, { target: { value: "72.5" } });
     fireEvent.blur(input);
@@ -88,6 +105,7 @@ describe("SeasonMonthlyGoalPlanSection", () => {
       />
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を編集" }));
     await waitFor(() => {
       expect(screen.getByLabelText("2026年4月 目標体重")).toHaveValue(72.5);
     });
@@ -97,6 +115,7 @@ describe("SeasonMonthlyGoalPlanSection", () => {
 
   it("入力エラーを他の月の再配分後も保ち、保存せずに取り消せる", () => {
     render(<SeasonMonthlyGoalPlanSection initialSeason={activeSeason} today="2026-04-01" />);
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を編集" }));
     const input = screen.getByLabelText("2026年4月 目標体重");
     fireEvent.change(input, { target: { value: "250" } });
     fireEvent.blur(input);
@@ -113,6 +132,7 @@ describe("SeasonMonthlyGoalPlanSection", () => {
   it("確認後に進行中シーズンのoverrideを全件解除する", async () => {
     render(<SeasonMonthlyGoalPlanSection initialSeason={activeSeason} today="2026-04-01" />);
 
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を編集" }));
     fireEvent.click(screen.getByRole("button", { name: "すべて自動に戻す" }));
     expect(screen.getByText(/手動設定 1 件をすべて解除/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "リセットを確定" }));
@@ -141,6 +161,7 @@ describe("SeasonMonthlyGoalPlanSection", () => {
     };
     render(<SeasonMonthlyGoalPlanSection initialSeason={bulkSeason} today="2026-04-01" />);
 
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を編集" }));
     const input = screen.getByLabelText("2026年4月 目標体重");
     fireEvent.change(input, { target: { value: "77.5" } });
     fireEvent.blur(input);
