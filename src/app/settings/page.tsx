@@ -3,7 +3,8 @@ import { SettingsMenu } from "@/components/settings/SettingsMenu";
 import { SettingsForm } from "@/components/settings/SettingsForm";
 import { ExportSection } from "@/components/settings/ExportSection";
 import { ImportSection } from "@/components/settings/ImportSection";
-import { DataQualityPanel } from "@/components/settings/DataQualityPanel";
+import { SettingsData } from "@/components/settings/SettingsData";
+import { DataQualityPanel, reviewDates } from "@/components/settings/DataQualityPanel";
 import { ThemeSection } from "@/components/settings/ThemeSection";
 import { GoogleHealthSection } from "@/components/settings/GoogleHealthSection";
 import { SeasonSettingsSections } from "@/components/settings/SeasonSettingsSections";
@@ -52,6 +53,11 @@ export default async function SettingsPage() {
   const logsError = logsResult.kind !== "ok";
   const qualityReport = !logsError && logs.length ? calcDataQuality(logs, today, { pendingSince: startDate }) : null;
 
+  const days = qualityReport ? reviewDates(qualityReport, logs, today) : [];
+  const summary = !qualityReport ? null : qualityReport.period14.pendingMeals?.length
+    ? "食事の入力途中が" + qualityReport.period14.pendingMeals.length + "日あります"
+    : days.length ? days[0]!.reasons[0] + "など、直近14日で" + days.length + "日を確認"
+    : qualityReport.duplicateDates.length ? "重複した日付があります" : "直近14日の記録に問題はありません";
   const form = (group: "profile" | "macro") => settingsRowsResult.kind === "ok" ? (
     <SettingsForm group={group} initialSettings={settingsRowsResult.data} />
   ) : (
@@ -78,15 +84,12 @@ export default async function SettingsPage() {
           profile: form("profile"),
           health: <GoogleHealthSection initialStatus={googleHealthStatus} />,
           theme: <ThemeSection />,
-          data: <>
-            {logsError ? (
+          data: <SettingsData summary={summary} output={<ExportSection />} input={<ImportSection />}
+            quality={logsError ? (
               <SettingsReadError>記録を取得できませんでした。記録の状況は確認できません。</SettingsReadError>
-            ) : qualityReport ? <DataQualityPanel report={qualityReport} /> : (
+            ) : qualityReport ? <DataQualityPanel report={qualityReport} days={days} /> : (
               <p className="rounded-2xl border p-5 text-sm">まだ記録がありません。記録を始めると、ここで入力状況を確認できます。</p>
-            )}
-            <ExportSection />
-            <ImportSection />
-          </>,
+            )} />,
         }}
       />
     </PageShell>
