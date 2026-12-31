@@ -33,6 +33,10 @@ jest.mock("@/lib/supabase/server", () => ({
   } }) }) }),
 }));
 
+function period(n: number) {
+  fireEvent.change(screen.getByRole("combobox", { name: "推移と日別内訳の期間" }), { target: { value: String(n) } });
+}
+
 function previousComparison() {
   fireEvent.click(screen.getByRole("button", { name: "前7日比" }));
 }
@@ -71,9 +75,9 @@ it("60件以上の予定があっても当日までの実績が週平均・グ�
   expect(calorieSummary()).toHaveTextContent("2,100");
   expect(screen.queryByText(/2,800|12-30/)).not.toBeInTheDocument();
   const data = (MacroStackedChart as jest.Mock).mock.calls[0][0].data;
-  expect(data).toHaveLength(60);
-  expect(data[0]).toMatchObject({ fullDate: "2026-10-31", calories: null });
-  expect(data[59]).toMatchObject({ fullDate: "2026-12-29", calories: 2100, protein: 150 });
+  expect(data).toHaveLength(7);
+  expect(data[0]).toMatchObject({ fullDate: "2026-12-23", calories: 2100 });
+  expect(data[6]).toMatchObject({ fullDate: "2026-12-29", calories: 2100, protein: 150 });
 });
 
 it("予定だけのときは実績なしと表示し、日本時間の翌日0時からその日の記録を含める", async () => {
@@ -108,6 +112,8 @@ it("年またぎで選択週が空でも以前の栄養実績は日別に残す"
   expect(screen.getByRole("navigation")).toHaveTextContent("2026/12/28 〜 2027/01/03");
   expect(screen.getByText(/この7日間に栄養の記録はありません/)).toBeVisible();
   expect(screen.queryByRole("group", { name: "カロリーの1日平均" })).not.toBeInTheDocument();
+  period(14);
+  fireEvent.click(screen.getByRole("button", { name: "古い7日" }));
   expect(screen.getAllByText("2,800")[0]).toBeVisible();
 });
 
@@ -125,7 +131,7 @@ it("増量開始前のログは週次評価から除き、グラフ・日次表�
   expect(calorieSummary()).toHaveTextContent("2,100");
   previousComparison();
   expect(screen.getByText(/前7日の記録なし/)).toBeVisible();
-  expect((MacroStackedChart as jest.Mock).mock.calls[0][0].data).toHaveLength(60);
+  expect((MacroStackedChart as jest.Mock).mock.calls[0][0].data).toHaveLength(7);
   expect(screen.getAllByText(/2,800/).length).toBeGreaterThan(0);
 });
 
@@ -314,4 +320,29 @@ it("PFCは3項目が揃う日の熱量比のみを表示し、0%の名前と開�
   view.rerender(await MacroPage());
   expect(screen.queryByLabelText("PFCの熱量比")).not.toBeInTheDocument();
   expect(screen.getByText(/熱量比を算出できません/)).toBeVisible();
+});
+it("推移と日別は同じ暦日を使い、週を動かしても選択日数を維持する", async () => {
+  jest.setSystemTime(new Date("2026-12-30T00:00Z"));
+  mockRows = [row("2026-11-01", 900), row("2026-12-23", 1800), row("2026-12-30", 2000)];
+  const view = render(await MacroPage());
+  const plot = () => (MacroStackedChart as jest.Mock).mock.calls.at(-1)[0].data;
+  expect(screen.queryByRole("navigation", { name: "日別のページ" })).not.toBeInTheDocument();
+  for (const [n, start] of [[7, "12-24"], [14, "12-17"], [30, "12-01"], [60, "11-01"]] as const) {
+    period(n);
+    expect(plot()).toHaveLength(n);
+    expect(plot()[0].fullDate).toBe("2026-" + start);
+    expect(calorieSummary()).toHaveTextContent("2,000");
+  }
+  const older = screen.getByRole("button", { name: "古い7日" });
+  for (let i = 1; i < 9; i++) fireEvent.click(older);
+  expect(older).toBeDisabled();
+  expect(screen.getByText("9 / 9 ページ")).toBeVisible();
+  expect(screen.getAllByText(/2026-11-01/)[0]).toBeVisible();
+  expect(screen.getAllByRole("row")).toHaveLength(5);
+  view.rerender(await week("2026-12-23"));
+  expect(screen.getByText("1 / 9 ページ")).toBeVisible();
+  expect(plot().at(-1).fullDate).toBe("2026-12-23");
+  expect(plot()).toHaveLength(60);
+  period(7);
+  expect(screen.queryByRole("navigation", { name: "日別のページ" })).not.toBeInTheDocument();
 });

@@ -46,8 +46,8 @@ export function MacroStackedChart({ data }: MacroStackedChartProps) {
   const normalized = data.map(normalizeMacroPoint);
 
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <h2 className="mb-4 text-base font-semibold text-gray-700 dark:text-slate-200">PFC 熱量比の推移（直近 60 日）</h2>
+    <div className="mt-3">
+      <p className="mb-2 text-sm">PFC 熱量比</p>
       <ResponsiveContainer width="100%" height={260}>
         <AreaChart data={normalized} stackOffset="expand" margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
