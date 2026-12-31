@@ -50,13 +50,13 @@ it("新規→編集→複製→非表示→復帰を同じページで続けて�
   fireEvent.change(screen.getByLabelText("料理名"), { target: { value: "照り焼き別版" } });
   fireEvent.click(screen.getByRole("button", { name: "料理を保存" }));
   await screen.findByRole("button", { name: "照り焼き別版を非表示" });
-  expect(screen.getByText("登録 2件 · 非表示 0件")).toBeInTheDocument();
+  expect(screen.getByText("1〜2件 / 2件")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "照り焼き別版を非表示" }));
-  await screen.findByText("登録 1件 · 非表示 1件");
+  await screen.findByText("非表示を含む (1)");
   expect(screen.queryByText("照り焼き別版")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByLabelText("非表示の料理を表示"));
+  fireEvent.click(screen.getByLabelText("非表示を含む (1)"));
   fireEvent.click(screen.getByRole("button", { name: "照り焼き別版を再表示" }));
-  await screen.findByText("登録 2件 · 非表示 0件");
+  await screen.findByText("1〜2件 / 2件");
   expect(screen.getAllByRole("heading", { name: "食品マスタ" })).toHaveLength(1);
   expect(screen.getAllByRole("heading", { name: "セットメニュー" })).toHaveLength(1);
   expect(within(screen.getByRole("region", { name: "料理" })).getAllByRole("button", { name: /を編集$/ })).toHaveLength(2);

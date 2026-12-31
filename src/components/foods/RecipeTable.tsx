@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useTransition } from "react";
+import { useCatalog } from "./useCatalog";
 import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
 import { saveRecipe, setRecipeArchived } from "@/app/actions/recipes";
@@ -17,15 +18,16 @@ function RecipeNutritionLabel({ ingredients }: { ingredients: RecipeIngredient[]
   return <span>{nutrition.calories} kcal · P {nutrition.protein}g F {nutrition.fat}g C {nutrition.carbs}g / 1食</span>;
 }
 
-function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
+function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
   foods: FoodMaster[];
   recipe?: Recipe;
+  draftName?: string;
   copy: boolean;
   onSaved: (recipe: Recipe) => void;
   onCancel: () => void;
 }) {
   const initialName = recipe ? `${recipe.name}${copy ? "（コピー）" : ""}` : "";
-  const [name, setName] = useState(initialName);
+  const [name, setName] = useState(draftName ?? initialName);
   const [note, setNote] = useState(recipe?.note ?? "");
   const [items, setItems] = useState(() => (recipe?.ingredients ?? []).map((item) => ({ ingredient: item, grams: String(item.grams) })));
   const addButton = useRef<HTMLButtonElement>(null);
@@ -161,14 +163,18 @@ function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
 
 export function RecipeTable({ initialRecipes, foods, unavailable = false }: { initialRecipes: Recipe[]; foods: FoodMaster[]; unavailable?: boolean }) {
   const { data: recipes = initialRecipes, error: fetchError, mutate } = useRecipeList(initialRecipes);
-  const [query, setQuery] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
-  const [editing, setEditing] = useState<{ recipe?: Recipe; copy: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ recipe?: Recipe; draftName?: string; copy: boolean } | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const visible = recipes.filter((recipe) => (showArchived || !recipe.is_archived) && recipe.name.toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  const catalog = useCatalog(recipes, "料理", recipe => calcRecipeNutrition(recipe.ingredients, 1, true));
+  const visible = catalog.visible;
+
+  function startNew(draftName = "") {
+    setEditing({ copy: false, draftName });
+    setError(null);
+    setMessage("");
+  }
 
   function updateRecipe(recipe: Recipe) {
     void mutate((current) => [...(current ?? recipes).filter((item) => item.id !== recipe.id), recipe], { revalidate: false });
@@ -193,17 +199,12 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
     <section id="recipes" aria-labelledby="recipes-title" className="space-y-4 text-slate-700 dark:text-slate-200">
       <h2 id="recipes-title" className="sr-only">料理</h2>
       <RegisterButton name="料理" disabled={unavailable || pending || !!editing}
-        onClick={() => { setEditing({ copy: false }); setError(null); setMessage(""); }} />
-      <p className="text-xs text-slate-600 dark:text-slate-300">1食あたり ・ 料理全体の量を食数で調整</p>
+        onClick={() => startNew()} />
+      {catalog.controls(unavailable || pending || editing ? undefined : startNew)}
       {(error || fetchError) && <div role="alert" className="text-sm text-rose-600">{error ?? "料理の最新情報を取得できませんでした。"}<button type="button" onClick={() => { setError(null); void mutate(); }} className="ml-2 underline">一覧を更新</button></div>}
       {message && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{message}</p>}
-      {editing && <RecipeForm key={`${editing.recipe?.id ?? "new"}-${editing.copy}`} foods={foods} recipe={editing.recipe} copy={editing.copy}
+      {editing && <RecipeForm key={`${editing.recipe?.id ?? "new"}-${editing.copy}`} foods={foods} draftName={editing.draftName} recipe={editing.recipe} copy={editing.copy}
         onCancel={() => setEditing(null)} onSaved={(recipe) => { updateRecipe(recipe); setEditing(null); setMessage("料理を保存しました"); }} />}
-      <input type="search" aria-label="料理名で検索" placeholder="料理名で検索..." value={query} onChange={(event) => setQuery(event.target.value)} className={inputClass} />
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span>登録 {recipes.filter((recipe) => !recipe.is_archived).length}件 · 非表示 {recipes.filter((recipe) => recipe.is_archived).length}件</span>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />非表示の料理を表示</label>
-      </div>
       {visible.length === 0 ? <p className="py-4 text-center text-sm text-slate-500">{recipes.length === 0 ? "料理が登録されていません" : "該当する料理がありません"}</p> : (
         <ul className="space-y-3">
           {visible.map((recipe) => (
@@ -223,6 +224,7 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
           ))}
         </ul>
       )}
+      {catalog.pager}
     </section>
   );
 }

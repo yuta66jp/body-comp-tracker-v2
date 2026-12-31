@@ -310,7 +310,7 @@ describe("FoodTable — ソートヘッダー", () => {
 describe("FoodTable — 検索フィルター (旧シナリオ 7)", () => {
   it("検索ボックスに入力すると一致しない食品が非表示になる", () => {
     render(<FoodTable initialFoods={INITIAL_FOODS} />);
-    const searchInput = screen.getByPlaceholderText("食品名で検索...");
+    const searchInput = screen.getByPlaceholderText("単品名で検索");
     fireEvent.change(searchInput, { target: { value: "鶏" } });
     expect(screen.getAllByText("鶏むね肉").length).toBeGreaterThanOrEqual(1);
     // 白米はモバイル/デスクトップ両方で非表示になるはず
