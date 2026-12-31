@@ -99,11 +99,11 @@ describe("GoogleHealthSection", () => {
     expect(link).toHaveAttribute("href", "/api/google-health/oauth/start?prompt=consent");
     expect(screen.getByText("心拍・HRV")).toBeInTheDocument();
     expect(screen.getByText("睡眠")).toBeInTheDocument();
-    expect(screen.getByText("scope_missing")).toBeInTheDocument();
+    expect(screen.queryByText("scope_missing")).toBeNull();
+    expect(screen.getByText(/必要な権限.*心拍・HRV.*睡眠/)).toBeInTheDocument();
   });
 
   it("連携済みの場合は解除操作で未連携表示へ更新する", async () => {
-    jest.spyOn(window, "confirm").mockReturnValue(true);
     const fetchMock = jest.fn().mockResolvedValue({ ok: true });
     Object.defineProperty(global, "fetch", {
       value: fetchMock,
@@ -122,7 +122,12 @@ describe("GoogleHealthSection", () => {
       />,
     );
 
+    fireEvent.click(screen.getByText("連携するデータと権限"));
     fireEvent.click(screen.getByRole("button", { name: "連携を解除" }));
+    fireEvent.click(screen.getByText("キャンセル"));
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "連携を解除" }));
+    fireEvent.click(screen.getByRole("button", { name: "解除を確定" }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith("/api/google-health/oauth/disconnect", { method: "POST" });
@@ -147,6 +152,7 @@ describe("GoogleHealthSection", () => {
 
     expect(screen.getByText("連携済み")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "今すぐ同期" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("連携するデータと権限"));
     expect(screen.getByRole("button", { name: "連携を解除" })).toBeInTheDocument();
   });
 });
@@ -158,4 +164,12 @@ it("連携済みで同期に失敗した場合は再認可を求めずダッシ�
   })} />);
   expect(screen.getByText(/ダッシュボードから再度同期/)).toBeVisible();
   expect(screen.queryByText("再認可する")).toBeNull();
+});
+
+it("確認できない状態から再取得するまで連携解除や同期操作を案内しない", () => {
+  render(<GoogleHealthSection initialStatus={makeStatus({ status: "error", lastErrorCode: "unknown_error" })} />);
+  expect(screen.getByRole("button", { name: "状態を再確認" })).toBeEnabled();
+  expect(screen.queryByText("連携を解除")).toBeNull();
+  expect(screen.queryByText("未同期")).toBeNull();
+  expect(screen.queryByText("unknown_error")).toBeNull();
 });
