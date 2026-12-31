@@ -92,7 +92,7 @@ describe("SettingsPageの通常設定の読み込み", () => {
     fireEvent.change(screen.getByPlaceholderText("170"), { target: { value: "180" } });
     jest.mocked(fetchSettingsRows).mockResolvedValueOnce(failure);
     rerender(await SettingsPage());
-    expect(screen.getByText(/設定データの取得中にエラー/)).toHaveTextContent("再読み込み");
+    expect(screen.getAllByText(/設定データの取得中にエラー/)[0]).toHaveTextContent("再読み込み");
     expect(screen.queryByPlaceholderText("30")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "身体情報を保存" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "シーズン設定を編集" })).toBeEnabled();
@@ -135,6 +135,22 @@ describe("SettingsPageの通常設定の読み込み", () => {
     rerender(await SettingsPage());
     expect(screen.queryByText(/まだ記録がありません/)).toBeNull();
     expect(screen.getByText(/データ品質レポート/)).toBeInTheDocument();
+  });
+
+  it("6つの入口から詳細を切り替えても入力と未保存表示が残る", async () => {
+    render(await SettingsPage());
+    const nav = within(screen.getByRole("navigation", { name: "設定項目" }));
+    expect(nav.getAllByRole("button")).toHaveLength(6);
+    const profile = nav.getByRole("button", { name: /身体情報/ });
+    fireEvent.click(profile);
+    fireEvent.change(screen.getByPlaceholderText("170"), { target: { value: "180" } });
+    fireEvent.click(screen.getByRole("button", { name: "設定一覧に戻る" }));
+    expect(profile).toHaveTextContent("未保存の変更あり");
+    fireEvent.click(nav.getByRole("button", { name: /摂取目標/ }));
+    fireEvent.click(profile);
+    expect(screen.getByPlaceholderText("170")).toHaveValue(180);
+    fireEvent.click(screen.getByRole("button", { name: "取り消す" }));
+    expect(profile).not.toHaveTextContent("未保存の変更あり");
   });
 
   it("正常な0件なら初回登録ができる", async () => {

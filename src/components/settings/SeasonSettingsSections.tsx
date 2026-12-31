@@ -1,5 +1,6 @@
 "use client";
 
+import { useSettingsRow } from "./settingsRow";
 import { useState } from "react";
 import type { Season } from "@/lib/domain/season";
 import { SeasonLifecycleSection } from "./SeasonLifecycleSection";
@@ -27,6 +28,7 @@ export function SeasonSettingsSections(props: SeasonSettingsSectionsProps) {
 function SeasonEditors({ onNotice, ...props }: SeasonSettingsSectionsProps & { onNotice: (text: string) => void }) {
   const [seasonEditing, setSeasonEditing] = useState(false);
   const [monthlyEditing, setMonthlyEditing] = useState(false);
+  useSettingsRow("season", monthlyEditing || seasonEditing ? "未保存の変更あり" : undefined);
 
   return (
     <>
