@@ -1,15 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { Week } from "@/lib/queries/weeklyForecasts";
 import type { QueryResult } from "@/lib/queries/queryResult";
 import { forecastPlan } from "@/lib/utils/forecastPlan";
-import { horizonNames, type Horizon } from "@/lib/utils/weeklyForecast";
+import { horizonNames, isHorizon, type Horizon } from "@/lib/utils/weeklyForecast";
 import { kg, weekStatus } from "@/lib/utils/weekMetrics";
 import { modelName, recipe, reasonText, optionClass, panel, muted } from "@/app/forecast-accuracy/presentation";
 
 export function HomeWeeks({ result, today }: { result: QueryResult<Week[]>; today: string }) {
-  const [h, setH] = useState<Horizon>(7);
+  const [h, setH] = useState<Horizon>(() => {
+    const previous = typeof window !== "undefined" && history.state?.forecastReturn?.h;
+    return isHorizon(previous) ? previous : 7;
+  });
   if (result.kind === "error") return <p role="alert">週平均予測を取得できませんでした。再読み込みしてください。</p>;
   const week = result.data.find(w => w.horizon === h);
   const plan = week && forecastPlan(week);
@@ -38,6 +42,11 @@ export function HomeWeeks({ result, today }: { result: QueryResult<Week[]>; toda
         <p>{recipe(week.primary.config.weights)}{changed && "（測定間隔または急変による切替）"}</p>
         <p>最終測定日　{week.observed_until ?? "なし"}　{week.context.season?.name ?? "シーズン未確認"}</p>
       </details>
+      <Link id="forecast-accuracy-link" href={{ pathname: "/forecast-accuracy", query: { forecast: week.id } }}
+        prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 dark:text-blue-300"
+        onNavigate={() => history.replaceState({ ...history.state, forecastReturn: { h, y: window.scrollY } }, "")}>
+        この予測の精度を見る
+      </Link>
     </>}
   </section>;
 }

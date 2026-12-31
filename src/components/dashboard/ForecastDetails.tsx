@@ -1,13 +1,34 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChartSpline, ChevronDown } from "lucide-react";
 
 export function ForecastDetails({ children }: { children: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
 
+  useEffect(() => {
+    let frame: number;
+    function restore() {
+      const saved = history.state?.forecastReturn;
+      if (!saved || !Number.isFinite(saved.y)) return;
+      setExpanded(true);
+      frame = requestAnimationFrame(() => {
+        const link = document.getElementById("forecast-accuracy-link");
+        (link ?? trigger.current)?.focus({ preventScroll: true });
+        window.scrollTo(0, saved.y);
+      });
+    }
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => {
+      window.removeEventListener("popstate", restore);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
   function close() {
+    if (history.state?.forecastReturn) history.replaceState({ ...history.state, forecastReturn: null }, "");
     setExpanded(false);
     trigger.current?.focus();
   }

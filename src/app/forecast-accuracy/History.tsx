@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, History as HistoryIcon } from "lucide-react";
 import type { Week } from "@/lib/queries/weeklyForecasts";
 import { evaluate, kg, stageOf, weekStatus } from "@/lib/utils/weekMetrics";
@@ -19,6 +19,12 @@ export function History({ weeks, choose, focusId }: {
   const matches = selected.findIndex(w => w.id === focusId);
   const count = Math.max(limit, matches + 1);
   const compact = count === 5 && matches < 3;
+  useEffect(() => {
+    if (!focusId) return;
+    const row = document.getElementById("forecast-" + focusId);
+    row?.querySelector("summary")?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: "center" });
+  }, [focusId]);
   if (!weeks.length) return null;
   return <section className={panel} aria-label="予測履歴">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
