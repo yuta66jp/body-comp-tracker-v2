@@ -3,17 +3,14 @@
 import { useId, useState } from "react";
 import { ArrowLeftRight, ChevronDown, Flame, ShieldCheck, Shield, Zap } from "lucide-react";
 import { describeBalance, type CurrentPhase } from "@/lib/utils/energyBalance";
-import type { TdeeConfidence } from "@/lib/utils/calcTdee";
+import { TdeeEvidence, type EvidenceProps } from "./TdeeEvidence";
 import { amount, balanceInk } from "./format";
 
-interface Props {
+interface Props extends EvidenceProps {
   phase: CurrentPhase | null;
   avgTdee14d: number | null;
-  avgTdee: number | null;
-  theoreticalTdee: number | null;
   avgCalories: number | null;
   balance: number | null;
-  confidence: TdeeConfidence;
   theoreticalWeightChange: number | null;
   measuredWeightChange: number | null;
   interpretation: string;
@@ -24,7 +21,7 @@ const grades = { high: "信頼度 高", medium: "信頼度 中", low: "信頼度
 export function TdeeKpiCard(props: Props) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const { phase, avgTdee14d, avgCalories, balance, confidence } = props;
+  const { phase, avgTdee14d, avgCalories, balance, evidence: { confidence } } = props;
   const reliable = confidence.level === "high";
   const Badge = reliable ? ShieldCheck : Shield;
   const ink = balanceInk(balance, phase);
@@ -66,9 +63,7 @@ export function TdeeKpiCard(props: Props) {
       </div>
       <div hidden={!open} id={id} className="pb-4 text-sm">
         {open && <>
-          <p>推定TDEE・7日平均　{amount(props.avgTdee, false, " kcal/日")}</p>
-          <p>設定値からの推定　{amount(props.theoreticalTdee, false, " kcal/日")}</p>
-          <p>{confidence.reason}</p>
+          <TdeeEvidence {...props} />
           <p>予測変化　{props.theoreticalWeightChange ?? "—"} kg　平均体重の変化　{props.measuredWeightChange ?? "—"} kg</p>
           <p>{props.interpretation}</p>
         </>}
