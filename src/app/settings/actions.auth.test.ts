@@ -67,3 +67,42 @@ describe("saveSettings — auth_required", () => {
     expect(records).toEqual(expect.arrayContaining([expect.objectContaining({ key: "age" })]));
   });
 });
+
+describe("項目別の保存", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUpsert.mockResolvedValue({ error: null });
+    mockCreateClient.mockResolvedValue({ from: mockFrom } as never);
+  });
+
+  test("省略したキーは送らず、消去と0を区別する", async () => {
+    await saveSettings({ group: "macro", values: { target_protein_g: "", target_fat_g: "0" } });
+    expect(mockUpsert).toHaveBeenCalledWith([
+      { key: "target_protein_g", value_num: null, value_str: null, user_id: "test-user-id" },
+      { key: "target_fat_g", value_num: 0, value_str: null, user_id: "test-user-id" },
+    ]);
+    await saveSettings({ group: "profile", values: { age: "31" } });
+    expect(mockUpsert).toHaveBeenLastCalledWith([
+      { key: "age", value_num: 31, value_str: null, user_id: "test-user-id" },
+    ]);
+  });
+
+  test.each([
+    { group: "macro", values: { target_fat_g: "0", age: "31" } },
+    { group: "profile", values: { goal_weight: "65" } },
+    { group: "profile", values: { age: "121" } },
+    { group: "profile", values: { age: 0 } },
+    { group: "other", values: { age: "30" } },
+    { group: "macro", values: {} },
+    { age: "30" },
+  ])("対象外・空・不正な変更を拒否する %#", async input => {
+    expect(await saveSettings(input as never)).toMatchObject({ ok: false });
+    expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
+  test("認証切れでは部分更新もしない", async () => {
+    mockRequireCurrentUser.mockRejectedValueOnce(new Error("auth_required"));
+    expect(await saveSettings({ group: "profile", values: { sex: "" } })).toMatchObject({ reason: "auth_required" });
+    expect(mockUpsert).not.toHaveBeenCalled();
+  });
+});
