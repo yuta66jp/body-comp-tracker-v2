@@ -367,7 +367,11 @@ def test_no_writes_without_owner_input(batch_client, caplog, module, problem):
         assert exc.value.code == 1
         batch_client.table("daily_logs").select.assert_not_called()
         assert "ML 所有者" in caplog.text
-    batch_client.rpc.assert_called_once_with("get_ml_owner_id", {})
+    if module == "predict" and problem == "no_rows":
+        from unittest.mock import call
+        assert batch_client.rpc.call_args_list == [call("get_ml_owner_id", {}), call("weekly_forecast_mode", {})]
+    else:
+        batch_client.rpc.assert_called_once_with("get_ml_owner_id", {})
     assert batch_client.owner not in caplog.text and batch_client.other not in caplog.text
     assert "invalid-id" not in caplog.text
     batch_client.table("analytics_cache").upsert.assert_not_called()

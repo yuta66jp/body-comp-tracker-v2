@@ -763,6 +763,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      weekly_forecast_mode: { Args: never; Returns: string }
       append_forecast_weeks: { Args: { batch: Json }; Returns: undefined }
       end_active_season: {
         Args: {

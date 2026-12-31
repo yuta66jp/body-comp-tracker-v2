@@ -205,57 +205,99 @@ def save_predictions(client, records: list[dict]) -> None:
 # ── 実行入口 ──────────────────────────────────────────────────────────────────
 
 
-def main() -> None:
-    client = get_client()
-    owner_id = require_ml_owner(client)
-    df = fetch_daily_logs(client, owner_id)
-    logger.info("Fetched %d daily logs including flags.", len(df))
-    df_clean = build_clean_series(df)
-    logger.info("Training series: %d observations.", len(df_clean))
+def weekly_mode(client) -> str:
+    try:
+        result = client.rpc("weekly_forecast_mode", {}).execute().data
+    except Exception as exc:
+        if getattr(exc, "code", "") == "PGRST202" and "weekly_forecast_mode" in str(exc):
+            return "off"
+        raise
+    if result not in ("off", "preview", "served"):
+        raise ValueError("invalid weekly mode")
+    return result
 
+
+def prediction_frame(snap) -> pd.DataFrame:
+    # Keep unmeasured event days for long-event exclusion.
+    days = sorted(set(snap.data.weights) | set(snap.data.events))
+    return pd.DataFrame({
+        "ds": pd.to_datetime(days),
+        "y": [snap.data.weights.get(d, float("nan")) for d in days],
+        "is_cheat_day": ["cheat" in snap.data.events.get(d, ()) for d in days],
+        "is_travel_day": ["travel" in snap.data.events.get(d, ()) for d in days],
+    })
+
+
+def daily_batch(client, owner_id, df_clean):
     if len(df_clean) < MIN_ROWS:
-        logger.warning(
-            "Insufficient clean data (%d rows after long-event exclusion). Skipping prediction.",
-            len(df_clean),
-        )
-        return
-
-    logger.info("Running NeuralProphet (rows=%d)...", len(df_clean))
-    try:
-        forecast = run_model(df_clean)
-    except Exception:
-        logger.error("NeuralProphet model failed.")
-        raise SystemExit(1) from None
-
-    # 部分的に上書きすると、直近の成功回を復元できなくなる。
-    expected_days = pd.date_range(df_clean["ds"].max() + timedelta(days=1), periods=FORECAST_DAYS)
-    if (not expected_days.equals(pd.DatetimeIndex(forecast["ds"]))
-            or not all(math.isfinite(value) for value in forecast["yhat"])):
-        logger.error("Incomplete forecast. Keeping previous predictions.")
-        raise SystemExit(1)
-
-    # 全日付を同じ作成時刻・1回の upsert で公開する。
+        logger.warning("Insufficient clean data. Skipping daily prediction.")
+        return []
+    forecast = run_model(df_clean)
+    expected = pd.date_range(df_clean["ds"].max() + timedelta(days=1), periods=FORECAST_DAYS)
+    if (not expected.equals(pd.DatetimeIndex(forecast["ds"]))
+            or not all(math.isfinite(y) for y in forecast["yhat"])):
+        raise ValueError("incomplete forecast")
     created_at = datetime.now(timezone.utc).isoformat()
-    records = [
-        {
-            "ds": row.ds.strftime("%Y-%m-%d"),
-            "yhat": round(float(row.yhat), 3),
-            "model_version": MODEL_VERSION,
-            "created_at": created_at,
-        }
-        for row in forecast.itertuples(index=False)
-    ]
-
+    daily = [(row.ds.date(), float(row.yhat)) for row in forecast.itertuples(index=False)]
+    records = [{"ds": str(day), "yhat": round(y, 3), "model_version": MODEL_VERSION,
+                "created_at": created_at} for day, y in daily]
     require_ml_owner(client, expected=owner_id)
-    logger.info("Upserting %d predictions to 'predictions' table...", len(records))
-    try:
-        save_predictions(client, records)
-    except Exception:
-        logger.error("Failed to upsert predictions.")
-        raise SystemExit(1) from None
+    save_predictions(client, records)
+    logger.info("Upserted %d daily predictions.", len(records))
+    return daily
 
-    logger.info("Done. Upserted %d predictions to 'predictions'.", len(records))
+
+def main(*, score_only: bool = False) -> None:
+    from weekly_context import read_snapshot
+    from weekly_score import score_history
+    from weekly_store import attempts, save_attempts
+
+    client = get_client()
+    owner = require_ml_owner(client)
+    cutoff = datetime.now(timezone.utc)
+    failed = False
+    snap = None
+    try:
+        mode = weekly_mode(client)
+        if mode != "off":
+            snap = read_snapshot(client, owner, cutoff)
+            score_history(client, snap)
+        else:
+            logger.info("Weekly forecast unavailable or disabled.")
+    except Exception:
+        logger.error("Weekly setup or scoring failed.")
+        failed = True
+
+    if not score_only:
+        daily = []
+        trained = None
+        try:
+            frame = prediction_frame(snap) if snap else fetch_daily_logs(client, owner)
+            clean = build_clean_series(frame)
+            if len(clean) >= MIN_ROWS:
+                trained = clean["ds"].max().date()
+            daily = daily_batch(client, owner, clean)
+        except Exception:
+            logger.error("Daily prediction failed.")
+            failed = True
+
+        if snap:
+            try:
+                rows = attempts(snap, daily, MODEL_VERSION, trained, publish=mode == "served")
+                if weekly_mode(client) != mode or read_snapshot(client, owner, cutoff) != snap:
+                    raise ValueError("weekly input changed")
+                save_attempts(client, snap, rows)
+                logger.info("Saved weekly forecasts (%s).", mode)
+            except Exception:
+                logger.error("Weekly forecast failed.")
+                failed = True
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--score-only", action="store_true")
+    main(score_only=parser.parse_args().score_only)
