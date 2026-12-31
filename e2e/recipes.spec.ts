@@ -17,7 +17,8 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await page.getByRole("tab", { name: "料理" }).click();
     await page.getByRole("button", { name: "料理を登録" }).click();
     await page.getByLabel("料理名", { exact: true }).fill(recipeName);
-    await page.getByLabel("追加する材料").selectOption(foodName);
+    await page.getByLabel("追加する材料").fill(foodName);
+    await page.getByRole("option", { name: new RegExp(foodName) }).click();
     await page.getByLabel("使用量 (g)", { exact: true }).fill("150.5");
     await page.getByRole("button", { name: "材料を追加" }).click();
     await page.getByLabel("メモ（任意）").fill("1食分の検証メモ");

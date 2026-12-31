@@ -21,7 +21,8 @@ interface FoodTableProps {
 }
 
 export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }: FoodTableProps) {
-  const [foods, setFoods] = useState<FoodMaster[]>(initialFoods);
+  const [local, setFoods] = useState<FoodMaster[]>(initialFoods);
+  const foods = onFoodsChange ? initialFoods : local;
   const [editing, setEditing] = useState<FoodDraft | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();

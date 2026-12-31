@@ -18,6 +18,7 @@ function mount(recipes: Recipe[] = []) {
 }
 function addIngredient(grams = "150") {
   fireEvent.change(screen.getByLabelText("追加する材料"), { target: { value: RECIPE_FOOD.name } });
+  fireEvent.click(screen.getByRole("option", { name: /鶏むね肉/ }));
   fireEvent.change(screen.getByLabelText("使用量 (g)"), { target: { value: grams } });
   fireEvent.click(screen.getByRole("button", { name: "材料を追加" }));
 }
@@ -109,6 +110,7 @@ it("材料を選んだまま送信すると追加操作に戻し、確定後に�
   fireEvent.change(screen.getByLabelText("料理名"), { target: { value: "夕食" } });
   addIngredient("100");
   fireEvent.change(screen.getByLabelText("追加する材料"), { target: { value: RECIPE_FOOD.name } });
+  fireEvent.click(screen.getByRole("option", { name: /鶏むね肉/ }));
   fireEvent.change(screen.getByLabelText("使用量 (g)"), { target: { value: "55" } });
   fireEvent.submit(screen.getByLabelText("料理名").closest("form")!);
   expect(saveRecipe).not.toHaveBeenCalled();
@@ -124,6 +126,7 @@ it("未追加の材料とメモを破棄確認から戻っても維持する", (
   fireEvent.click(screen.getByText("料理を登録"));
   fireEvent.change(screen.getByLabelText("メモ（任意）"), { target: { value: "下書き" } });
   fireEvent.change(screen.getByLabelText("追加する材料"), { target: { value: RECIPE_FOOD.name } });
+  fireEvent.click(screen.getByRole("option", { name: /鶏むね肉/ }));
   fireEvent.click(screen.getByText("キャンセル"));
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.getByLabelText("追加する材料")).toHaveValue(RECIPE_FOOD.name);

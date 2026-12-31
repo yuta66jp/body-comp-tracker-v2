@@ -10,6 +10,7 @@ import { insertMenu, updateMenu, deleteMenu } from "@/app/actions/foods";
 import { combineMenuItems, resolveMenu } from "@/components/meal/resolveMenu";
 import { CatalogList } from "./CatalogList";
 import { FoodsDialog, saveClass } from "./FoodsDialog";
+import { IngredientPicker } from "./IngredientPicker";
 import { useCatalog } from "./useCatalog";
 import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
@@ -46,7 +47,9 @@ export function sortRecipeItemsByCalories(items: RecipeItem[], foodMap: Map<stri
 export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTableProps) {
   const [menus, setMenus] = useState<MenuEntry[]>(() => initialMenus.map(menu => ({ ...menu, recipe: combineMenuItems(menu.recipe) })));
   const [editing, setEditing] = useState<EditingMenu | null>(null);
-  const picker = useRef<HTMLSelectElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const [search, setSearch] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
   const [addFood, setAddFood] = useState("");
   const [addAmount, setAddAmount] = useState("100");
@@ -68,11 +71,6 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
     return ["すべて", ...cats];
   }, [foods]);
 
-  const filteredFoodsForAdd = useMemo(() =>
-    addCategory === "すべて" ? foods : foods.filter((f) => f.category === addCategory),
-    [foods, addCategory]
-  );
-
   const amount = parseMenuAmount(addAmount);
   const existingAmount = editing?.items.find(item => item.name === addFood)?.amount ?? 0;
   const combined = amount === null ? null : addMenuAmounts(existingAmount, amount);
@@ -84,7 +82,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
   const missing = editing?.items.filter(item => !foodMap.has(item.name)) ?? [];
   const original = menus.find(menu => menu.name === editing?.originalName);
   const dirty = !!editing && (
-    editing.name !== (original?.name ?? "") || replaceName !== null || !!addFood || addAmount !== "100" ||
+    editing.name !== (original?.name ?? "") || replaceName !== null || !!search || !!addFood || addAmount !== "100" ||
     editing.items.length !== (original?.recipe.length ?? 0) ||
     editing.items.some((item, i) => {
       const previous = original?.recipe[i];
@@ -99,6 +97,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
     setReplaceName(null);
     setAddCategory("すべて");
     setAddFood("");
+    setSearch("");
     setAddAmount("100");
     setEditing({ originalName: null, name, items: [] });
     setSaveError(null);
@@ -110,6 +109,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
     setReplaceName(null);
     setAddCategory("すべて");
     setAddFood("");
+    setSearch("");
     setAddAmount("100");
     setEditing({ originalName: menu.name, name: menu.name, items: [...menu.recipe] });
     setSaveError(null);
@@ -124,6 +124,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
 
   function clearSelection() {
     setAddFood("");
+    setSearch("");
     setAddAmount("100");
     setReplaceName(null);
     setSaveError(null);
@@ -161,6 +162,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
 
   async function handleSave() {
     if (isSaving || !editing || invalidAddition || invalidItems) return;
+    if (search.trim()) { picker.current?.focus(); return; }
     if (replaceName !== null && !addFood) return setSaveError("置き換える食品を選択してください");
     if (addFood) {
       addButton.current?.focus();
@@ -275,63 +277,43 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
           {missing.length > 0 && <p role="alert" className="text-sm text-amber-800 dark:text-amber-200">
             見つからない食品を置き換えるか、セットから外してください。
           </p>}
-          {/* カテゴリフィルター */}
           {foodCategories.length > 1 && (
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
-              {foodCategories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => { setAddCategory(cat); setAddFood(""); }}
-                  className={`flex-shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                    addCategory === cat
-                      ? "bg-amber-500 text-white dark:bg-amber-700"
-                      : "bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="grid grid-cols-[5rem_auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_auto_auto]">
-            <select
-              ref={picker}
-              aria-label="セットに追加する食品"
-              value={addFood}
-              onChange={(e) => setAddFood(e.target.value)}
-              className="col-span-full min-w-0 w-full sm:col-span-1 rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm outline-none focus:border-amber-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
-            >
-              <option value="">食品を選択...</option>
-              {filteredFoodsForAdd.map((f) => (
-                <option key={f.name} value={f.name}>{f.name}</option>
-              ))}
+            <select aria-label="材料のカテゴリ" value={addCategory}
+              onChange={event => { setAddCategory(event.target.value); setAddFood(""); }}
+              className="max-w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-600 dark:bg-slate-800">
+              {foodCategories.map(cat => <option key={cat}>{cat}</option>)}
             </select>
+          )}
+          <div className="grid grid-cols-[5rem_auto_minmax(0,1fr)] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_auto_auto]">
+            <IngredientPicker label="セットに追加する食品" input={picker} amount={amountRef}
+              foods={foods} category={addCategory === "すべて" ? undefined : addCategory}
+              selected={addFood} query={search} onQuery={setSearch}
+              onSelect={name => { setAddFood(name); setSaveError(null); }} />
             <input
               type="number"
               inputMode="decimal"
-              aria-label="セットに追加する分量 (g)"
+              ref={amountRef} aria-label="セットに追加する分量 (g)"
               aria-invalid={invalidAddition}
               min={MENU_GRAMS.min}
               max={MENU_GRAMS.max}
               step="any"
               value={addAmount}
               onChange={(e) => setAddAmount(e.target.value)}
-              className="w-20 rounded-lg border border-gray-200 bg-white px-2 py-2 text-right text-sm outline-none focus:border-amber-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+              className="w-20 sm:mt-5 rounded-lg border border-gray-200 bg-white px-2 py-2 text-right text-sm outline-none focus:border-amber-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
             />
-            <span className="self-center text-xs text-gray-400 dark:text-slate-500">g</span>
+            <span className="mt-3 sm:mt-8 text-xs text-gray-400 dark:text-slate-500">g</span>
             <button
               ref={addButton}
               type="button"
               onClick={addItemToEditing}
               aria-label={replaceName === null ? "セットに食品を追加" : "置き換える"}
               disabled={!addFood || invalidAddition || !!invalidItems}
-              className="flex min-h-11 items-center justify-center gap-1 rounded-lg bg-blue-700 px-1 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-40"
+              className="flex min-h-11 items-center justify-center gap-1 rounded-lg bg-blue-700 sm:mt-5 px-1 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-40"
             >
               <Plus size={14} />{replaceName === null ? "セットに追加" : "置き換える"}
             </button>
           </div>
-          {(addFood || replaceName !== null) && (
+          {(addFood || search || replaceName !== null) && (
             <div role="status" className="flex flex-wrap items-center justify-between text-xs text-amber-800 dark:text-amber-200">
               {replaceName === null ? "未追加・合計に含まれません" : `${replaceName}の置き換えは未確定です`}
               <button type="button" className="min-h-11 underline" onClick={clearSelection}>選択を取り消す</button>
@@ -350,7 +332,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
                 if (!foodMap.has(ri.name)) return (
                   <li key={ri.name} className="flex flex-wrap items-center gap-2 bg-amber-50 px-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
                     <span className="min-w-0 flex-1 break-words">{ri.name}（見つかりません） {ri.amount}g</span>
-                    <button type="button" disabled={!!addFood || replaceName !== null} className="min-h-11 underline disabled:opacity-50"
+                    <button type="button" disabled={!!search || !!addFood || replaceName !== null} className="min-h-11 underline disabled:opacity-50"
                       aria-label={`${ri.name}を置き換える`} onClick={() => {
                         setReplaceName(ri.name);
                         setAddCategory("すべて");

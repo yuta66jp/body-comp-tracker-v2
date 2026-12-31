@@ -1,8 +1,9 @@
 /** @jest-environment jsdom */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { RECIPE_FOOD, RECIPE_INGREDIENT, TEST_RECIPE } from "@/test/recipeFixtures";
-import { deleteFood, updateMenu, updateFood } from "@/app/actions/foods";
+import { saveRecipe } from "@/app/actions/recipes";
+import { deleteFood, updateMenu, updateFood, insertFood } from "@/app/actions/foods";
 import { FoodsWorkspace } from "./FoodsWorkspace";
 
 const mockRefresh = jest.fn();
@@ -158,4 +159,76 @@ it("使用先不明の栄養値更新を保留し、カテゴリだけなら確�
   click("保存");
   await screen.findByText("✓ 保存しました");
   expect(updateFood).toHaveBeenCalledWith("鶏むね肉", expect.objectContaining({ category: null }));
+});
+
+it("IME確定や単品の中断・失敗で料理を送信せず、登録後は未追加の55gで再開する", async () => {
+  jest.clearAllMocks();
+  (insertFood as jest.Mock).mockResolvedValueOnce({ error: "保存の失敗" }).mockResolvedValueOnce({ error: null });
+  render(view());
+  fireEvent.click(tab("料理"));
+  click("料理を登録");
+  const fill = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  fill("料理名", "夕食");
+  fill("メモ（任意）", "そのまま");
+  const input = screen.getByLabelText("追加する材料");
+  fill("追加する材料", "鶏");
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  expect(screen.getByRole("option", { name: /鶏むね肉 .*kcal/ })).toBeVisible();
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  fireEvent.keyDown(input, { key: "Enter" });
+  click("材料を追加");
+  fill("使用量 (g)", "55");
+  fill("追加する材料", "ヨーグルト");
+  click("この名前で単品を登録");
+  fireEvent.click(screen.getAllByRole("button", { name: "キャンセル" }).at(-1)!);
+  expect(input).toHaveValue("ヨーグルト");
+  fireEvent.focus(input);
+  click("この名前で単品を登録");
+  fill("kcal", "120");
+  fill("P (g)", "10");
+  fill("F (g)", "4");
+  fill("C (g)", "11");
+  click("保存");
+  await screen.findByText("保存の失敗");
+  expect(screen.getByLabelText("食品名")).toHaveValue("ヨーグルト");
+  click("保存");
+  await screen.findByText(/未追加・合計に含まれません/);
+  expect(input).toHaveValue("ヨーグルト");
+  expect(screen.getByLabelText("使用量 (g)")).toHaveValue(55);
+  expect(screen.getByLabelText("料理名")).toHaveValue("夕食");
+  expect(screen.getByLabelText("メモ（任意）")).toHaveValue("そのまま");
+  expect(screen.getByText("材料 1品")).toBeVisible();
+  click("料理を保存");
+  expect(saveRecipe).not.toHaveBeenCalled();
+  click("材料を追加");
+  expect(screen.getByLabelText("ヨーグルトの使用量")).toHaveValue(55);
+  click("キャンセル");
+  click("破棄して閉じる");
+  fireEvent.click(tab("単品"));
+  expect(screen.getByLabelText("ヨーグルトの詳細")).toBeVisible();
+});
+
+it("セットの置き換え中に登録した食品は元の30gで確定を待つ", async () => {
+  jest.clearAllMocks();
+  (insertFood as jest.Mock).mockResolvedValueOnce({ error: null });
+  render(<SWRConfig value={{ provider: () => new Map(), revalidateOnMount: false }}>
+    <FoodsWorkspace {...props} menus={{ kind: "ok", data: [{ name: "夕食", recipe: [{ name: "旧品", amount: 30 }] }] }} />
+  </SWRConfig>);
+  fireEvent.click(tab("セット"));
+  click("夕食の操作");
+  click("夕食の材料を修正");
+  click("旧品を置き換える");
+  const input = screen.getByLabelText("セットに追加する食品");
+  fireEvent.change(input, { target: { value: "新商品" } });
+  click("この名前で単品を登録");
+  for (const name of ["kcal", "P (g)", "F (g)", "C (g)"]) {
+    fireEvent.change(screen.getByLabelText(name), { target: { value: "10" } });
+  }
+  fireEvent.click(screen.getAllByRole("button", { name: "保存" }).at(-1)!);
+  await waitFor(() => expect(input).toHaveValue("新商品"));
+  expect(screen.getByLabelText("セットに追加する分量 (g)")).toHaveValue(30);
+  expect(screen.getByText("計 — kcal")).toBeVisible();
+  expect(updateMenu).not.toHaveBeenCalled();
+  click("置き換える");
+  expect(screen.getByText("計 3 kcal")).toBeVisible();
 });
