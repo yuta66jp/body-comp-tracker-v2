@@ -29,6 +29,9 @@ interface WorkspaceProps {
 export function FoodsWorkspace({ foods, recipes, menus }: WorkspaceProps) {
   const [tab, setTab] = useState(0);
   const [updatedFoods, setUpdatedFoods] = useState<FoodMaster[]>();
+  const [updatedMenus, setUpdatedMenus] = useState<MenuEntry[]>();
+  const sets = updatedMenus ?? (menus.kind === "ok" ? menus.data : null);
+  const editor = useRef<(name: string) => void>(null);
   const [retrying, retry] = useTransition();
   const router = useRouter();
   const activeDraft = useRef<CloseDraft | null>(null);
@@ -90,16 +93,17 @@ export function FoodsWorkspace({ foods, recipes, menus }: WorkspaceProps) {
         </div>
         <DraftContext.Provider value={activeDraft}>
           <div id="single-panel" role="tabpanel" aria-labelledby="single-tab" hidden={tab !== 0}>
-            {list ? <FoodTable initialFoods={list} onFoodsChange={setUpdatedFoods} /> : failure("単品")}
+            {list ? <FoodTable initialFoods={list} onFoodsChange={setUpdatedFoods} menus={sets}
+              onEditSet={name => { select(2); editor.current?.(name); }} /> : failure("単品")}
           </div>
           <div id="recipes-panel" role="tabpanel" aria-labelledby="recipes-tab" hidden={tab !== 1}>
             {!list && failure("材料の候補")}
             {recipes.kind === "ok" ? <RecipeTable initialRecipes={recipes.data} foods={list ?? []} unavailable={!list} /> : failure("料理")}
           </div>
           <div id="sets-panel" role="tabpanel" aria-labelledby="sets-tab" hidden={tab !== 2}>
-            {menus.kind === "error" ? failure("セット") : list
-              ? <MenuTable initialMenus={menus.data} foods={list} />
-              : <>{failure("セットの栄養計算に使う単品")}<ul>{menus.data.map(menu => <li key={menu.name}>{menu.name}・合計 —</li>)}</ul></>}
+            {!sets ? failure("セット") : list
+              ? <MenuTable initialMenus={sets} editor={editor} onMenusChange={setUpdatedMenus} foods={list} />
+              : <>{failure("セットの栄養計算に使う単品")}<ul>{sets.map(menu => <li key={menu.name}>{menu.name}・合計 —</li>)}</ul></>}
           </div>
         </DraftContext.Provider>
       </div>

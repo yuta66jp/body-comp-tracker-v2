@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useMemo, useTransition } from "react";
+import { useImperativeHandle, useState, useRef, useMemo, useTransition } from "react";
 import { Plus, Trash2, Save, ChevronDown, ChevronUp, X } from "lucide-react";
 import { mutate } from "swr";
 import type { FoodMaster, RecipeItem } from "@/lib/supabase/types";
@@ -14,6 +14,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 interface MenuTableProps {
   initialMenus: MenuEntry[];
+  editor?: React.Ref<(name: string) => void>;
+  onMenusChange?: (menus: MenuEntry[]) => void;
   foods: FoodMaster[];
 }
 
@@ -38,7 +40,7 @@ export function sortRecipeItemsByCalories(items: RecipeItem[], foodMap: Map<stri
     .map(({ item }) => item);
 }
 
-export function MenuTable({ initialMenus, foods }: MenuTableProps) {
+export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTableProps) {
   const [menus, setMenus] = useState<MenuEntry[]>(() => initialMenus.map(menu => ({ ...menu, recipe: combineMenuItems(menu.recipe) })));
   const [editing, setEditing] = useState<EditingMenu | null>(null);
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
@@ -112,6 +114,11 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
     setSaveSuccess(false);
   }
 
+  useImperativeHandle(editor, () => name => {
+    const menu = menus.find(entry => entry.name === name);
+    if (menu) startEdit(menu);
+  });
+
   function clearSelection() {
     setAddFood("");
     setAddAmount("100");
@@ -176,12 +183,10 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
     setIsSaving(false);
     if (error) return setSaveError(error);
 
-    setMenus((prev) => {
-      const filtered = prev.filter((m) => m.name !== editing.originalName && m.name !== payload.name);
-      return [...filtered, payload].sort((a, b) =>
-        a.name.localeCompare(b.name)
-      );
-    });
+    const filtered = menus.filter(m => m.name !== editing.originalName && m.name !== payload.name);
+    const next = [...filtered, payload].sort((a, b) => a.name.localeCompare(b.name));
+    setMenus(next);
+    onMenusChange?.(next);
     void mutate("menu_master"); // MenuPicker (useMenuList) の SWR キャッシュを無効化
     setSaveSuccess(true);
     setEditing(null);
@@ -195,7 +200,9 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
         return;
       }
       setListError(null);
-      setMenus((prev) => prev.filter((m) => m.name !== name));
+      const next = menus.filter(m => m.name !== name);
+      setMenus(next);
+      onMenusChange?.(next);
       void mutate("menu_master"); // MenuPicker (useMenuList) の SWR キャッシュを無効化
     });
   }

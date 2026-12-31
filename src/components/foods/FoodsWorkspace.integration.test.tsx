@@ -2,11 +2,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { RECIPE_FOOD, TEST_RECIPE } from "@/test/recipeFixtures";
+import { deleteFood, updateMenu } from "@/app/actions/foods";
 import { FoodsWorkspace } from "./FoodsWorkspace";
 
 const mockRefresh = jest.fn();
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
-jest.mock("@/app/actions/foods", () => ({ insertFood: jest.fn(), deleteFood: jest.fn() }));
+jest.mock("@/app/actions/foods", () => ({ insertFood: jest.fn(), updateMenu: jest.fn(), deleteFood: jest.fn() }));
 jest.mock("@/app/actions/recipes", () => ({ saveRecipe: jest.fn(), setRecipeArchived: jest.fn() }));
 jest.mock("@/lib/clientData/fetchJson", () => ({ fetchClientData: jest.fn() }));
 
@@ -74,4 +75,38 @@ it.each([["foods", "単品"], ["recipes", "料理"], ["menus", "セット"]] as 
   fireEvent.click(tab(name));
   expect(screen.getByRole("button", { name: name + "を登録" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "再試行" })).toBeNull();
+});
+
+it("2件の使用先を1件ずつ外し、再度確認するまで単品を削除しない", async () => {
+  const item = props.menus.data[0]!.recipe[0]!;
+  const other = { ...RECIPE_FOOD, name: "別の食品" };
+  const menus = ["朝食", "夕食"].map(name => ({ name, recipe: [item, item, { name: other.name, amount: 20 }] }));
+  (updateMenu as jest.Mock).mockResolvedValue({ error: null });
+  render(<SWRConfig value={{ provider: () => new Map(), revalidateOnMount: false }}>
+    <FoodsWorkspace {...props} foods={{ kind: "ok", data: [RECIPE_FOOD, other] }} menus={{ kind: "ok", data: menus }} />
+  </SWRConfig>);
+  const remove = () => fireEvent.click(screen.getAllByRole("button", { name: "鶏むね肉を削除" })[0]!);
+  for (const [i, menu] of menus.entries()) {
+    remove();
+    expect(screen.getByText("使用中のセット " + (2 - i) + "件")).toBeVisible();
+    click(menu.name + "を編集");
+    expect(screen.getByDisplayValue(menu.name)).toBeVisible();
+    remove();
+    click("削除");
+    click("保存");
+    await screen.findByText(/セットを保存しました/);
+    fireEvent.click(tab("単品"));
+  }
+  remove();
+  expect(screen.getByText(/使用中のセット 0件/)).toBeVisible();
+  click("キャンセル");
+  expect(deleteFood).not.toHaveBeenCalled();
+  expect(updateMenu).toHaveBeenCalledTimes(2);
+});
+
+it("セットが取得できない時に削除を保留する", () => {
+  render(view("menus"));
+  fireEvent.click(screen.getAllByRole("button", { name: "鶏むね肉を削除" })[0]!);
+  expect(screen.getByText(/使用先を確認できません/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "削除" })).toBeNull();
 });

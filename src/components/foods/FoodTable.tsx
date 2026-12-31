@@ -9,8 +9,13 @@ import { parseStrictNumber } from "@/lib/utils/parseNumber";
 import { insertFood, deleteFood } from "@/app/actions/foods";
 import { useDraftGuard } from "./useDraftGuard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import type { MenuEntry } from "@/lib/hooks/useMenuList";
+import { FoodsDialog } from "./FoodsDialog";
+import { FoodUsage, usedBy } from "./FoodUsage";
 
 interface FoodTableProps {
+  menus?: MenuEntry[] | null;
+  onEditSet?: (name: string) => void;
   initialFoods: FoodMaster[];
   onFoodsChange?: (foods: FoodMaster[]) => void;
 }
@@ -43,7 +48,7 @@ function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; s
     : <ChevronDown size={12} className="inline ml-1 text-blue-500" />;
 }
 
-export function FoodTable({ initialFoods, onFoodsChange }: FoodTableProps) {
+export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }: FoodTableProps) {
   const [foods, setFoods] = useState<FoodMaster[]>(initialFoods);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("すべて");
@@ -155,7 +160,7 @@ export function FoodTable({ initialFoods, onFoodsChange }: FoodTableProps) {
 
   function handleDelete(name: string) {
     startTransition(async () => {
-      const { error: err } = await deleteFood(name);
+      const { error: err } = await deleteFood(name).catch(() => ({ error: "削除できませんでした。再試行してください。" }));
       if (err) {
         setListError(err);
         return;
@@ -169,7 +174,7 @@ export function FoodTable({ initialFoods, onFoodsChange }: FoodTableProps) {
   }
 
   function confirmAndDelete(name: string) {
-    setConfirmDelete(name);
+    guard.request(() => { closeForm(); setConfirmDelete(name); });
   }
 
   // th 側: padding / font のみ。整列もクリック領域も button 側で担う
@@ -183,17 +188,23 @@ export function FoodTable({ initialFoods, onFoodsChange }: FoodTableProps) {
     "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 " +
     "focus-visible:outline-blue-400 rounded-sm";
 
+  const references = confirmDelete === null ? [] : usedBy(menus, confirmDelete);
   const visibleFoods = filtered.slice(0, visibleCount);
 
   return (
     <div className="flex flex-col gap-4">
-      {confirmDelete !== null && (
+      {confirmDelete !== null && (references?.length !== 0 ? (
+        <FoodsDialog title={confirmDelete + "は削除できません"} onClose={() => setConfirmDelete(null)}>
+          {references && <p className="mb-3">セットからこの食品を外して保存した後、改めて削除してください。</p>}
+          <FoodUsage references={references} open={onEditSet && (name => { setConfirmDelete(null); onEditSet(name); })} />
+        </FoodsDialog>
+      ) : (
         <ConfirmDialog
-          message={`食品『${confirmDelete}』を削除しますか？`}
+          message={`食品『${confirmDelete}』を削除しますか？ 使用中のセット 0件。登録済みの料理と過去の食事記録は変わりません。`}
           onConfirm={() => { handleDelete(confirmDelete); setConfirmDelete(null); }}
           onCancel={() => setConfirmDelete(null)}
         />
-      )}
+      ))}
       {/* ── 検索（mobile: 最上位 / desktop: 2番目）── */}
       <div className="relative order-1 md:order-2">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" size={15} />

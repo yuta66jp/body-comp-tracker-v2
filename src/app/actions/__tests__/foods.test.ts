@@ -17,26 +17,19 @@ const mockRevalidateAfterFoodMutation =
   revalidateAfterFoodMutation as jest.MockedFunction<typeof revalidateAfterFoodMutation>;
 
 function mockSupabaseAction(error: { message: string } | null = null) {
-  const terminal = Promise.resolve({ error });
-  let eqCount = 0;
-  type MockSupabaseBuilder = {
-    eq: jest.Mock<MockSupabaseBuilder | typeof terminal, []>;
-    insert: jest.Mock<typeof terminal, []>;
-    update: jest.Mock<MockSupabaseBuilder, []>;
-    delete: jest.Mock<MockSupabaseBuilder, []>;
+  const builder = {
+    eq: jest.fn().mockReturnThis(),
+    select: jest.fn().mockReturnThis(),
+    contains: jest.fn().mockReturnThis(),
+    limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+    in: jest.fn().mockResolvedValue({ data: [{ name: "食品" }] }),
+    maybeSingle: jest.fn().mockResolvedValue({ data: { name: "鶏むね" }, error }),
+    insert: jest.fn().mockResolvedValue({ error }),
+    update: jest.fn().mockReturnThis(),
+    delete: jest.fn().mockReturnThis(),
+    error,
   };
-  const builder: MockSupabaseBuilder = {
-    eq: jest.fn(() => {
-      eqCount += 1;
-      return eqCount >= 2 ? terminal : builder;
-    }),
-    insert: jest.fn(() => terminal),
-    update: jest.fn(() => builder),
-    delete: jest.fn(() => builder),
-  };
-  mockCreateClient.mockResolvedValue({
-    from: jest.fn(() => ({ ...builder, select: () => ({ eq: () => ({ in: () => ({ data: [{ name: "食品" }] }) }) }) })),
-  } as never);
+  mockCreateClient.mockResolvedValue({ from: jest.fn(() => builder) } as never);
   return builder;
 }
 
@@ -114,6 +107,31 @@ describe("foods/menu actions — revalidate", () => {
 
     await expect(action()).resolves.toEqual({ error: "db error" });
 
+    expect(mockRevalidateAfterFoodMutation).not.toHaveBeenCalled();
+  });
+});
+
+describe("単品の削除前の照合", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRequireCurrentUser.mockResolvedValue({ id: "owner" } as never);
+  });
+
+  it.each([{ data: [{ name: "朝食" }] }, { data: null, error: { message: "取得失敗" } }])("使用中・照合失敗時は削除しない %o", async result => {
+    const db = mockSupabaseAction();
+    db.limit.mockResolvedValueOnce(result);
+    expect((await deleteFood("A")).error).toMatch(/朝食|確認できません/);
+    expect(db.eq).toHaveBeenCalledWith("user_id", "owner");
+    expect(db.contains).toHaveBeenCalledWith("recipe", '[{"name":"A"}]');
+    expect(db.delete).not.toHaveBeenCalled();
+    expect(mockRevalidateAfterFoodMutation).not.toHaveBeenCalled();
+  });
+
+  it("本人の対象行がなければ失敗する", async () => {
+    const db = mockSupabaseAction();
+    db.maybeSingle.mockResolvedValueOnce({ data: null });
+    expect((await deleteFood("A")).error).toContain("削除対象");
+    expect(db.eq.mock.calls).toEqual([["user_id", "owner"], ["user_id", "owner"], ["name", "A"]]);
     expect(mockRevalidateAfterFoodMutation).not.toHaveBeenCalled();
   });
 });

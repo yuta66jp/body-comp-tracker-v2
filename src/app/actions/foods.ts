@@ -43,9 +43,17 @@ export async function deleteFood(name: string): Promise<FoodActionResult> {
   if (!auth.ok) return { error: auth.error, reason: auth.reason };
 
   const supabase = await createClient();
-  const { error } = await supabase.from("food_master").delete().eq("user_id", auth.userId).eq("name", name);
-  if (!error) revalidateAfterFoodMutation();
-  return { error: error?.message ?? null };
+  // JSONB 配列を Postgres の配列リテラルとして送らないよう文字列化する。
+  const refs = await supabase.from("menu_master").select("name")
+    .eq("user_id", auth.userId).contains("recipe", JSON.stringify([{ name }])).limit(1);
+  if (refs.error || !refs.data) return { error: "使用中のセットを確認できませんでした。再試行してください。" };
+  if (refs.data[0]) return { error: "セット「" + refs.data[0].name + "」で使用中です。一覧を更新して確認してください。" };
+
+  const { data, error } = await supabase.from("food_master").delete()
+    .eq("user_id", auth.userId).eq("name", name).select("name").maybeSingle();
+  if (error || !data) return { error: error?.message ?? "削除対象が見つかりません。一覧を更新してください。" };
+  revalidateAfterFoodMutation();
+  return { error: null };
 }
 
 async function checkMenuFoods(supabase: Awaited<ReturnType<typeof createClient>>, userId: string, recipe: RecipeItem[]) {
@@ -90,13 +98,14 @@ export async function updateMenu(
   const supabase = await createClient();
   const issue = await checkMenuFoods(supabase, auth.userId, payload.recipe);
   if (issue) return { error: issue };
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("menu_master")
     .update({ name: payload.name, recipe: payload.recipe as unknown as Json })
     .eq("user_id", auth.userId)
-    .eq("name", originalName);
-  if (!error) revalidateAfterFoodMutation();
-  return { error: error?.message ?? null };
+    .eq("name", originalName).select("name").maybeSingle();
+  if (error || !data) return { error: error?.message ?? "変更対象のセットが見つかりません。" };
+  revalidateAfterFoodMutation();
+  return { error: null };
 }
 
 /** menu_master からの delete（name が PK） */
