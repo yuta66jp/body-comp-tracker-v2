@@ -1,5 +1,7 @@
 "use client";
 
+import { measured } from "@/lib/utils/backtestRanking";
+
 import React from "react";
 import {
   BarChart,
@@ -27,7 +29,7 @@ const MODEL_CONFIG: Record<string, { label: string; color: string; darkColor: st
   EWLinearTrend:   { label: "EW Linear Trend",   color: "#8b5cf6", darkColor: "rgba(139,92,246,0.75)",   order: 4 },
 };
 
-const MODEL_ORDER = Object.entries(MODEL_CONFIG)
+const KNOWN = Object.entries(MODEL_CONFIG)
   .sort((a, b) => a[1].order - b[1].order)
   .map(([k]) => k);
 
@@ -43,7 +45,7 @@ interface Props {
 // ── ヘルパー ─────────────────────────────────────────────────────────────────
 
 function fmt(v: number | null | undefined, digits = 3): string {
-  if (v == null) return "—";
+  if (v == null || !Number.isFinite(v)) return "—";
   return v.toFixed(digits);
 }
 
@@ -59,7 +61,7 @@ function bestModels(
 ): Record<number, { model: string; mae: number }> {
   const best: Record<number, { model: string; mae: number }> = {};
   for (const m of metrics) {
-    if (m.mae === null) continue; // n_used=0 の policy 行をスキップ
+    if (!measured(m)) continue; // n_used=0 の policy 行をスキップ
     const prev = best[m.horizon_days];
     if (!prev || m.mae < prev.mae) {
       best[m.horizon_days] = { model: m.model_name, mae: m.mae };
@@ -77,12 +79,12 @@ function BiasIcon({ bias }: { bias: number | null }) {
 }
 
 /** MAE のグラフ用データを生成 */
-function buildChartData(metrics: ForecastBacktestMetric[], horizons: number[]) {
+function buildChartData(metrics: ForecastBacktestMetric[], horizons: number[], models: string[]) {
   return horizons.map((h) => {
     const row: Record<string, string | number> = { horizon: `${h}日先` };
-    for (const model of MODEL_ORDER) {
+    for (const model of models) {
       const m = metrics.find((x) => x.horizon_days === h && x.model_name === model);
-      if (m && m.mae !== null) row[model] = Number(m.mae.toFixed(3));
+      if (m && measured(m)) row[model] = Number(m.mae.toFixed(3));
     }
     return row;
   });
@@ -103,8 +105,10 @@ export function BacktestResults({ run, metrics, horizons }: Props) {
   // BacktestResults は all_days policy（全日ベースライン）のみを表示対象にする。
   const allDaysMetrics = metrics.filter((m) => m.eval_policy === "all_days");
 
+  const present = new Set(allDaysMetrics.map(m => m.model_name));
+  const MODEL_ORDER = [...new Set([...KNOWN.filter(k => present.has(k)), ...present])];
   const best = bestModels(allDaysMetrics);
-  const chartData = buildChartData(allDaysMetrics, horizons);
+  const chartData = buildChartData(allDaysMetrics, horizons, MODEL_ORDER);
 
   return (
     <div className="space-y-6">
@@ -135,7 +139,7 @@ export function BacktestResults({ run, metrics, horizons }: Props) {
                 className="text-sm font-bold"
                 style={{ color: cfg?.color ?? "#64748b" }}
               >
-                {cfg?.label ?? "—"}
+                {cfg?.label ?? bestEntry?.model ?? "—"}
               </p>
               {bestEntry && (
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -196,7 +200,7 @@ export function BacktestResults({ run, metrics, horizons }: Props) {
               model,
               metric: allDaysMetrics.find((x) => x.horizon_days === h && x.model_name === model),
             }))
-            .filter((x): x is { model: string; metric: typeof allDaysMetrics[number] } => x.metric !== undefined)
+            .filter((x): x is { model: string; metric: typeof allDaysMetrics[number] } => x.metric !== undefined && measured(x.metric))
             .sort((a, b) => (a.metric.mae ?? Infinity) - (b.metric.mae ?? Infinity));
           return (
             <div key={h} className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">

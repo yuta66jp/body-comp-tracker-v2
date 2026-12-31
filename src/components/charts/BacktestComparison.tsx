@@ -1,5 +1,7 @@
 "use client";
 
+import { measured } from "@/lib/utils/backtestRanking";
+
 /**
  * BacktestComparison — 単日 vs 7日平均 精度比較カード
  *
@@ -96,7 +98,7 @@ function buildMaeMap(
 ): Map<string, number> {
   const m = new Map<string, number>();
   for (const row of metrics) {
-    if (row.mae === null) continue; // n_used=0 の policy 行をスキップ
+    if (!measured(row)) continue; // n_used=0 の policy 行をスキップ
     const key = `${row.model_name}:${row.horizon_days}`;
     const existing = m.get(key);
     if (existing === undefined || row.mae < existing) {
@@ -112,7 +114,8 @@ function bestMae(
   horizon: number
 ): { model: string; mae: number } | null {
   let best: { model: string; mae: number } | null = null;
-  for (const model of MODEL_ORDER) {
+  for (const key of maeMap.keys()) {
+    const model = key.slice(0, key.lastIndexOf(":"));
     const mae = maeMap.get(`${model}:${horizon}`);
     if (mae === undefined) continue;
     if (!best || mae < best.mae) best = { model, mae };
@@ -297,7 +300,7 @@ export function BacktestComparison({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50 dark:divide-slate-700/60">
-            {MODEL_ORDER.map((model) => {
+            {Array.from(new Set([...MODEL_ORDER, ...dailyAll.map(m => m.model_name), ...sma7All.map(m => m.model_name)])).map((model) => {
               const label = MODEL_LABELS[model] ?? model;
               return (
                 <tr key={model} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800">
