@@ -61,3 +61,15 @@ it("初期2本、TDEE推移、設定の追加系列を切り替え、期間は�
   expect(screen.getByText("設定値からの推定")).toBeVisible();
   expect(screen.getByRole("combobox", { name: "グラフと日別の表示期間" })).toHaveValue("14");
 });
+
+it("収支では補助線を隠し、戻ると選択を保持する", () => {
+  render(<TdeeExplorer source={source} />);
+  fireEvent.click(screen.getByRole("button", { name: "グラフの表示設定" }));
+  fireEvent.click(screen.getByLabelText("日別の推定TDEE"));
+  fireEvent.click(screen.getByRole("button", { name: "エネルギー収支" }));
+  expect(screen.queryByLabelText("グラフの表示設定")).toBeNull();
+  expect(screen.getByText(/摂取7日平均 − 推定TDEE14日平均/)).toBeVisible();
+  expect(screen.getByText("方向未判定")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "消費と摂取" }));
+  expect(screen.getByText("日別の推定TDEE")).toBeVisible();
+});

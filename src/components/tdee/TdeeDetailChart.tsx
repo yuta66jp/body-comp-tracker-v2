@@ -1,12 +1,30 @@
 "use client";
 
 import { useId } from "react";
-import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, Bar, ReferenceLine, type BarShapeProps, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useIsDark } from "@/lib/hooks/useIsDark";
 import type { TdeeDay } from "@/lib/utils/tdeeTimeline";
+import { getBalanceStatus, isBalanced } from "@/lib/utils/energyBalance";
 import { amount } from "./format";
 
-export type ChartMode = "both" | "tdee";
+const barLabels = { good: "目標と同じ方向", neutral: "ほぼ均衡", bad: "逆方向", unknown: "方向未判定" };
+const barColors = { good: "#0b9679", neutral: "#73869e", bad: "#d86278", unknown: "#9a8fad" };
+
+function balanceBar(row: TdeeDay) {
+  if (row.balance === null) return null;
+  if (!row.phase && !isBalanced(row.balance)) return "unknown";
+  return getBalanceStatus(row.balance, row.phase);
+}
+
+function renderBar({ x, y, width, height, payload }: BarShapeProps) {
+  const row: TdeeDay = payload;
+  const tone = balanceBar(row);
+  if (!tone || x == null || y == null || width == null || height == null) return <g />;
+  return <rect x={x} y={Math.min(y, y + height)} width={Math.max(width, 0.4)}
+    height={Math.max(1, Math.abs(height))} rx={Math.min(3, width / 4)} fill={barColors[tone]} />;
+}
+
+export type ChartMode = "both" | "tdee" | "net";
 interface Props {
   data: TdeeDay[];
   mode: ChartMode;
@@ -35,9 +53,13 @@ function visibleLines(data: TdeeDay[], mode: ChartMode, daily: boolean, profile:
 export function TdeeDetailChart({ data, mode, daily, profile }: Props) {
   const id = useId();
   const dark = useIsDark();
-  const lines = visibleLines(data, mode, daily, profile, dark);
+  const bars = mode === "net";
+  const lines = bars ? [] : visibleLines(data, mode, daily, profile, dark);
   const tick = { fontSize: 11, fill: dark ? "#aabdd7" : "#5d708a" };
-  if (!lines.length) return <p className="py-12 text-center text-sm">この期間に表示できるデータはありません。</p>;
+  if (bars && !data.some(row => row.balance !== null)) {
+    return <p className="py-12 text-center text-sm">摂取7日平均と推定TDEE14日平均が揃うと、収支を確認できます。</p>;
+  }
+  if (!bars && !lines.length) return <p className="py-12 text-center text-sm">この期間に表示できるデータはありません。</p>;
 
   return (
     <>
@@ -54,9 +76,11 @@ export function TdeeDetailChart({ data, mode, daily, profile }: Props) {
             <XAxis dataKey="date" tick={tick} tickLine={false} axisLine={false} tickMargin={8}
               tickFormatter={(v: string) => v.slice(5).replace("-", "/")} interval="preserveStartEnd" minTickGap={23} />
             <YAxis width={46} tick={tick} tickLine={false} axisLine={false} allowDecimals={false}
-              domain={[(v: number) => Math.floor((v - 30) / 50) * 50, (v: number) => Math.ceil((v + 30) / 50) * 50]}
-              tickFormatter={(v: number) => amount(v)} />
-            <Tooltip formatter={value => amount(Number(value), false, " kcal")} />
+              domain={bars ? [(v: number) => Math.min(-100, v - 50), (v: number) => Math.max(100, v + 50)] : [(v: number) => Math.floor((v - 30) / 50) * 50, (v: number) => Math.ceil((v + 30) / 50) * 50]}
+              tickFormatter={(v: number) => amount(v, bars)} />
+            <Tooltip formatter={value => amount(Number(value), bars, " kcal/日")} />
+            {bars && <ReferenceLine y={0} stroke={tick.fill} strokeWidth={1.25} />}
+            {bars && <Bar dataKey="balance" name="平均収支" maxBarSize={32} shape={renderBar} isAnimationActive={false} />}
             {lines.map(({ key, label, color, dash }) => {
               const common = { dataKey: key, name: label, stroke: color, connectNulls: false, isAnimationActive: false,
                 dot: ({ cx, cy, index }: { cx?: number; cy?: number; index: number }) =>
@@ -71,6 +95,12 @@ export function TdeeDetailChart({ data, mode, daily, profile }: Props) {
         </ResponsiveContainer>
       </div>
       <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+        {bars && (Object.keys(barLabels) as (keyof typeof barLabels)[]).map(tone => (
+          tone !== "unknown" || data.some(row => balanceBar(row) === "unknown")
+            ? <span key={tone} className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: barColors[tone] }} />{barLabels[tone]}
+              </span> : null
+        ))}
         {lines.map(({ key, label, color, dash }) => <span key={key} className="inline-flex items-center gap-1.5">
           <svg width="21" height="8" aria-hidden><path d="M0 4H21" stroke={color} strokeWidth={2.5} strokeDasharray={dash} /></svg>
           {label}
