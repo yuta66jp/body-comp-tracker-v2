@@ -1,7 +1,7 @@
 /**
  * forecast_backtest_runs / forecast_backtest_metrics テーブルの read 責務を集約する。
  *
- * - fetchLatestRuns()          : 最新 20 件の run を取得し、daily / sma7 それぞれの最新 run を返す
+ * - fetchLatestRuns()          : 系列ごとに最新と前回の実行を返す
  * - fetchMetrics()             : 指定 run_id のメトリクスを取得する
  * - fetchFlaggedLogsForRun()   : 指定日付範囲の cheat / travel フラグ付き daily_logs を取得する
  *                                (除外日一覧の再導出に使用)
@@ -78,7 +78,7 @@ function isRunComparable(current: ForecastBacktestRun, prev: ForecastBacktestRun
 }
 
 /**
- * 有効な指標のある最新 20 件の run を取得し、daily / sma7 それぞれの最新 run と直前 run を返す。
+ * 正の件数の指標がある実行を、系列で絞ってから2件ずつ読む。
  * 旧来の run (config.series_type なし) は daily として扱う。
  *
  * 戻り値:
@@ -96,24 +96,29 @@ export async function fetchLatestRuns(): Promise<QueryResult<{
   prevDailyRunComparable: boolean;
   /** true = 前回 sma7 run と実行条件が一致し、前回比として比較可能。false = 条件が異なり比較不可。 */
   prevSma7RunComparable: boolean;
+  dailyError: boolean;
+  sma7Error: boolean;
 }>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("forecast_backtest_runs")
-    // 保存中・保存失敗・旧バッチの空実行を件数制限より前に除く。
-    .select("*, forecast_backtest_metrics!inner(n_predictions)")
-    .gt("forecast_backtest_metrics.n_predictions", 0)
-    .order("created_at", { ascending: false })
-    .limit(20);
-
-  if (error) {
-    console.error("[fetchLatestRuns] forecast_backtest_runs fetch error:", error.message);
-    return { kind: "error", message: error.message };
+  async function series(name: "daily" | "sma7") {
+    try {
+      const query = supabase.from("forecast_backtest_runs")
+        .select("*, forecast_backtest_metrics!inner(n_predictions)")
+        .gt("forecast_backtest_metrics.n_predictions", 0);
+      const filter = name === "daily"
+        ? "config->>series_type.is.null,config->>series_type.eq.daily"
+        : "config->>series_type.eq.sma7";
+      const result = await query.or(filter).order("created_at", { ascending: false })
+        .order("id", { ascending: false }).limit(2);
+      return { rows: (result.data ?? []).filter(r => getSeriesType(r) === name), error: result.error };
+    } catch {
+      return { rows: [], error: { message: "検証履歴を取得できませんでした" } };
+    }
   }
-
-  const runs = (data as ForecastBacktestRun[]) ?? [];
-  const dailyRuns = runs.filter((r) => getSeriesType(r) === "daily");
-  const sma7Runs  = runs.filter((r) => getSeriesType(r) === "sma7");
+  const [daily, sma7] = await Promise.all([series("daily"), series("sma7")]);
+  if (daily.error && sma7.error) return { kind: "error", message: daily.error.message };
+  const dailyRuns = daily.rows;
+  const sma7Runs = sma7.rows;
 
   // 前回 run が存在する場合のみ比較可能性を判定する。
   // 前回 run が存在しない場合は true にしておくが、prev metrics が空なので MaeDeltaBadge は表示されない。
@@ -125,6 +130,8 @@ export async function fetchLatestRuns(): Promise<QueryResult<{
   return {
     kind: "ok",
     data: {
+      dailyError: !!daily.error,
+      sma7Error: !!sma7.error,
       dailyRun:              dailyRuns[0] ?? null,
       sma7Run:               sma7Runs[0]  ?? null,
       prevDailyRun:          dailyRuns[1] ?? null,
@@ -165,8 +172,7 @@ export async function fetchMetrics(runId: string): Promise<QueryResult<ForecastB
  * 用途: BacktestExcludedDates コンポーネントが除外日一覧を再導出するために使用する。
  *       (除外日は DB に保存されていないため、フロント側で run.config + daily_logs から再構築する)
  *
- * ベストエフォート: エラー時は空配列を返しページをブロックしない。
- * 意図的に QueryResult 化しない: 除外日一覧表示は補助情報であり、失敗してもページ全体に影響しない。
+ * タグの取得失敗は除外日のない正常な状態と区別する。
  *
  * @param minDate - 取得開始日 (YYYY-MM-DD、含む)
  * @param maxDate - 取得終了日 (YYYY-MM-DD、含む)
@@ -174,7 +180,7 @@ export async function fetchMetrics(runId: string): Promise<QueryResult<ForecastB
 export async function fetchFlaggedLogsForRun(
   minDate: string,
   maxDate: string,
-): Promise<Array<{ log_date: string; is_cheat_day: boolean | null; is_travel_day: boolean | null }>> {
+): Promise<QueryResult<Array<{ log_date: string; is_cheat_day: boolean | null; is_travel_day: boolean | null }>>> {
   const supabase = await createClient();
   const { data, error } = await fetchAllPages((from, to) =>
     supabase
@@ -186,9 +192,22 @@ export async function fetchFlaggedLogsForRun(
       .range(from, to)
   );
 
-  if (error) {
-    console.error("[fetchFlaggedLogsForRun] daily_logs fetch error:", error.message);
-    return [];
-  }
-  return (data as Array<{ log_date: string; is_cheat_day: boolean | null; is_travel_day: boolean | null }>) ?? [];
+  return error ? { kind: "error", message: "イベントを取得できませんでした" } : { kind: "ok", data };
+}
+
+export type Target = { model_name: string; horizon_days: number; target_date: string };
+export async function fetchTargets(runId: string): Promise<QueryResult<Target[]>> {
+  const db = await createClient();
+  const { data, error } = await fetchAllPages((from, to) => db.from("forecast_backtest_predictions")
+    .select("model_name,horizon_days,target_date", { count: "exact" }).eq("run_id", runId)
+    .order("target_date").order("id").range(from, to));
+  return error ? { kind: "error", message: "対象日を取得できませんでした" } : { kind: "ok", data };
+}
+
+export function verifiedTargets(m: Pick<ForecastBacktestMetric, "model_name" | "horizon_days" | "n_predictions" | "eval_policy">,
+  targets: Target[], excluded?: Set<string>) {
+  if (!m.n_predictions || (m.eval_policy !== "all_days" && !excluded)) return null;
+  const dates = targets.filter(t => t.model_name === m.model_name && t.horizon_days === m.horizon_days &&
+    (m.eval_policy === "all_days" || !excluded?.has(t.target_date))).map(t => t.target_date).sort();
+  return dates.length === m.n_predictions && new Set(dates).size === dates.length ? dates : null;
 }

@@ -69,17 +69,18 @@ export default async function ForecastAccuracyPage() {
   }
 
   // metrics と除外日用フラグログを並列取得
-  const [dailyMetricsResult, sma7MetricsResult, prevDailyMetricsResult, prevSma7MetricsResult, flaggedLogs] = await Promise.all([
+  const [dailyMetricsResult, sma7MetricsResult, prevDailyMetricsResult, prevSma7MetricsResult, tags] = await Promise.all([
     dailyRun     ? fetchMetrics(dailyRun.id)     : Promise.resolve({ kind: "ok" as const, data: [] }),
     sma7Run      ? fetchMetrics(sma7Run.id)      : Promise.resolve({ kind: "ok" as const, data: [] }),
     // 前回 run の metrics (前回比バッジ用。run 不在時は正常系として空配列)
     prevDailyRun ? fetchMetrics(prevDailyRun.id) : Promise.resolve({ kind: "ok" as const, data: [] }),
     prevSma7Run  ? fetchMetrics(prevSma7Run.id)  : Promise.resolve({ kind: "ok" as const, data: [] }),
-    // dailyRun の除外日一覧再導出用 (ベストエフォート: 失敗しても空配列)
+    // dailyRun の除外日一覧再導出用 (取得失敗時は再構成しない)
     dailyRun?.train_min_date && dailyRun?.train_max_date
       ? fetchFlaggedLogsForRun(dailyRun.train_min_date, dailyRun.train_max_date)
-      : Promise.resolve([]),
+      : Promise.resolve({ kind: "ok" as const, data: [] }),
   ]);
+  const flaggedLogs = tags.kind === "ok" ? tags.data : [];
 
   const dailyMetrics     = dailyMetricsResult.kind     === "ok" ? dailyMetricsResult.data     : [];
   const sma7Metrics      = sma7MetricsResult.kind      === "ok" ? sma7MetricsResult.data      : [];
@@ -101,7 +102,7 @@ export default async function ForecastAccuracyPage() {
   const parsedRunConfig = dailyRun ? parseRunConfig(dailyRun.config) : null;
 
   const excludedDateEntries = (() => {
-    if (!hasExcludePolicy || !parsedRunConfig) return null;
+    if (tags.kind === "error" || !hasExcludePolicy || !parsedRunConfig) return null;
     const { recoveryDays, manualEventPeriods } = parsedRunConfig;
     return {
       entries: buildExclusionList(flaggedLogs, recoveryDays, manualEventPeriods),
@@ -112,7 +113,7 @@ export default async function ForecastAccuracyPage() {
 
   // 長期イベントブロック除外の再導出 (#480)
   const longEventDetails = (() => {
-    if (!hasLongEventPolicy || !parsedRunConfig) return null;
+    if (tags.kind === "error" || !hasLongEventPolicy || !parsedRunConfig) return null;
     const { longEventThreshold, longEventRecoveryDays, manualEventPeriods } = parsedRunConfig;
     const blocks = buildLongEventBlocks(flaggedLogs, manualEventPeriods, longEventThreshold);
     const exclusionEntries = buildLongEventExclusionList(
@@ -136,6 +137,8 @@ export default async function ForecastAccuracyPage() {
       }
     >
       <div className="space-y-6">
+        {(tags.kind === "error" || runsResult.data.dailyError || runsResult.data.sma7Error) &&
+          <p role="status">一部の検証条件を取得できませんでした</p>}
         {/* ── 単日 vs 7日平均 比較 ── */}
         <BacktestComparison
           dailyTime={dailyRun && formatRunTime(dailyRun.created_at)}

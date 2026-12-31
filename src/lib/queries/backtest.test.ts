@@ -5,7 +5,7 @@
  * 成功・空・エラーケースを検証する。
  */
 
-import { fetchLatestRuns, fetchMetrics } from "./backtest";
+import { fetchLatestRuns, fetchMetrics, verifiedTargets } from "./backtest";
 
 // ── Mock ──────────────────────────────────────────────────────────────────────
 
@@ -29,8 +29,8 @@ describe("fetchLatestRuns", () => {
 
   function setupRunsChain(result: ChainResult) {
     mockLimit.mockReturnValue(Promise.resolve(result));
-    mockOrder.mockReturnValue({ limit: mockLimit });
-    mockGt.mockReturnValue({ order: mockOrder });
+    mockOrder.mockReturnValue({ limit: mockLimit, order: mockOrder });
+    mockGt.mockReturnValue({ or: () => ({ order: mockOrder }) });
     mockSelect.mockReturnValue({ gt: mockGt });
     mockFrom.mockReturnValue({ select: mockSelect });
   }
@@ -49,6 +49,17 @@ describe("fetchLatestRuns", () => {
       expect(result.data.dailyRun?.id).toBe("run-1");
       expect(result.data.sma7Run?.id).toBe("run-2");
     }
+  });
+
+  it("単日の最新20件より古い週平均と片側の取得失敗を区別する", async () => {
+    const rows = Array.from({ length: 21 }, (_, i) => ({ id: i, config: {} }));
+    setupRunsChain({ data: rows, error: null });
+    mockLimit.mockResolvedValueOnce({ data: rows.slice(0, 2) })
+      .mockResolvedValueOnce({ data: [{ id: "old", config: { series_type: "sma7" } }] });
+    expect(await fetchLatestRuns()).toMatchObject({ data: { sma7Run: { id: "old" } } });
+    expect(mockLimit).toHaveBeenCalledWith(2);
+    mockLimit.mockResolvedValueOnce({ error: { message: "failed" } });
+    expect(await fetchLatestRuns()).toMatchObject({ kind: "ok", data: { dailyError: true, sma7Error: false } });
   });
 
   it("正常系: series_type なしの run は daily として扱う", async () => {
@@ -146,4 +157,13 @@ describe("fetchMetrics", () => {
       expect(result.message).toBe("DB error");
     }
   });
+});
+
+it("件数が一致する個票からのみ対象日を復元する", () => {
+  const m = { model_name: "test", horizon_days: 7, n_predictions: 1, eval_policy: "all_days" };
+  const rows = [{ ...m, target_date: "2030-01-07" }];
+  expect(verifiedTargets(m, rows)).toEqual(["2030-01-07"]);
+  expect(verifiedTargets(m, [])).toBeNull();
+  expect(verifiedTargets({ ...m, eval_policy: "unknown" }, rows)).toBeNull();
+  expect(verifiedTargets({ ...m, horizon_days: 30 }, rows)).toBeNull();
 });
