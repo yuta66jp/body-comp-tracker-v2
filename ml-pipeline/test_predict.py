@@ -616,3 +616,31 @@ def test_atomic_weekly_attempts():
     client.rpc.return_value.execute.return_value.data = None
     with pytest.raises(SystemExit):
         save_attempts(client, snap, rows)
+
+def test_weekly_score_corrections():
+    from datetime import datetime, timezone
+    from weekly_context import snapshot
+    from weekly_score import revision, errors
+
+    row = dict(id="one", user_id=_OWNER_ID, origin="2026-01-04", horizon=7, mode="served",
+               week_start="2026-01-05", week_end="2026-01-11", forecast_week_scores=[])
+    logs = [dict(user_id=_OWNER_ID, log_date=f"2026-01-{i:02}", weight=70.5, is_travel_day=i == 6)
+            for i in range(5, 12)]
+
+    def score(day, n):
+        return revision(snapshot(_OWNER_ID, datetime(2026, 1, day, tzinfo=timezone.utc),
+                                 logs[:n], []), row)
+
+    assert score(10, 5)["status"] == "pending"
+    assert score(11, 7)["actual"] is None
+    assert score(12, 5)["status"] == "insufficient"
+    for i, count in enumerate([7, 7, 6, 7]):
+        logs[-1]["weight"] = 71 if i == 1 else 70.5
+        current = score(12, count)
+        assert current["revision"] == i + 1 and current["events"] == ["travel"]
+        assert (current["actual"] is None) == (count == 6)
+        row["forecast_week_scores"] = [current]
+        assert score(13, count) is None
+    models = {"a": dict(status="ready", value=70.2), "b": dict(status="failed")}
+    assert errors(models, None) == {}
+    assert errors(models, current["actual"])["a"] == pytest.approx({"error": -.3, "absolute": .3})
