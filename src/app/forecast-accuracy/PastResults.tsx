@@ -2,7 +2,7 @@
 
 import { formatRunTime } from "@/lib/utils/backtestComparison";
 import { ForecastAccuracyRefreshButton } from "@/components/charts/ForecastAccuracyRefreshButton";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, ChartNoAxesColumn } from "lucide-react";
 import { MODEL_DESCRIPTIONS } from "@/components/charts/ModelInfoTooltip";
 import type { PastData } from "@/lib/queries/backtest";
@@ -13,7 +13,7 @@ const segment = "min-h-11 rounded-lg px-3 text-sm font-medium text-slate-600 ari
 const panel = "rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 md:p-6";
 const muted = "text-sm text-slate-600 dark:text-slate-400";
 
-export function PastResults({ data }: { data: PastData }) {
+export function PastResults({ data, onDate }: { data: PastData; onDate?: (date: string | null) => void }) {
   const [series, setSeries] = useState<"daily" | "sma7">("sma7");
   const [policy, setPolicy] = useState("all_days");
   const [selected, setSelected] = useState(7);
@@ -30,6 +30,8 @@ export function PastResults({ data }: { data: PastData }) {
   const config = cfg && typeof cfg === "object" && !Array.isArray(cfg) ? cfg : {};
   const value = (key: string) => typeof config[key] === "number" ? String(config[key]) : "不明";
   const names = new Map([["all_days", "全日"], ["exclude_flagged_plus_recovery", "通常日"], ["exclude_long_event_blocks", "長期除外後"]]);
+  const end = rows.filter(measured).every(m => current?.dates[m.id]?.length) ? dates.at(-1) ?? null : null;
+  useEffect(() => { onDate?.(end); }, [end, onDate]);
   const failed = data.failures.length > 0;
   return <div className="space-y-4">
     <p className={muted}>過去の記録を使った再計算です。当時の予測実績とは別に集計しています。</p>

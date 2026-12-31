@@ -31,7 +31,8 @@ it.each([
 ])("拒否時は再ログインを案内し、再試行に成功したときだけ表示を更新する %#", async ({ Button, action }) => {
   (action as jest.Mock).mockResolvedValueOnce(denied).mockResolvedValueOnce({ ok: true });
   render(<Button />);
-  const button = screen.getByRole("button", { name: "表示を更新" });
+  const name = Button === ForecastAccuracyRefreshButton ? "再読み込み" : "表示を更新";
+  const button = screen.getByRole("button", { name });
   fireEvent.click(button);
   expect((await screen.findByRole("alert")).textContent).toBe(AUTH_REQUIRED_MESSAGE);
   expect(action).toHaveBeenCalledTimes(1);
@@ -39,7 +40,7 @@ it.each([
   expect(screen.queryByText(/表示を更新しました/)).toBeNull();
 
   // 拒否の案内が出ても、更新中のボタンはまだクリックできないことがある。
-  const retryButton = await screen.findByRole("button", { name: "表示を更新" });
+  const retryButton = await screen.findByRole("button", { name });
   expect(retryButton).toBeEnabled();
   fireEvent.click(retryButton);
   await screen.findByText(/表示を更新しました/);
