@@ -39,9 +39,9 @@ export function TdeeKpiCard(props: Props) {
               {label}
               {period && <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{period}</span>}
             </h2>
-            <p className={`flex items-baseline gap-1 tabular-nums sm:mt-2 ${i === 0 ? "mt-1 w-full text-4xl" : "text-xl"} sm:text-3xl lg:text-4xl`}>
+            <p className={`flex flex-wrap items-baseline gap-1 tabular-nums sm:mt-2 ${i === 0 ? "mt-1 w-full text-4xl" : "text-xl"} sm:text-3xl lg:text-4xl`}>
               <strong className={`font-semibold tracking-tight ${i === 2 ? ink : "text-slate-900 dark:text-slate-50"}`}>{amount(value, i === 2)}</strong>
-              {value !== null && <span className="text-xs text-slate-500 sm:text-sm dark:text-slate-400">kcal/日</span>}
+              {value !== null && <span className="text-xs whitespace-nowrap text-slate-500 sm:text-sm dark:text-slate-400">kcal/日</span>}
             </p>
           </div>
         ))}
@@ -49,7 +49,7 @@ export function TdeeKpiCard(props: Props) {
           <Badge aria-hidden size={14} />{grades[confidence.level]}
         </span>
         <div className="col-span-full flex min-h-12 flex-wrap items-center justify-between gap-x-1 border-t border-slate-100 text-xs sm:row-start-2 sm:pl-28 sm:text-sm dark:border-slate-700">
-          <span className="text-slate-700 dark:text-slate-200">
+          <span className="py-2 text-slate-700 dark:text-slate-200">
             {confidence.level === "previous" && balance !== null ? "前回の収支を表示中" : describeBalance(balance)}
           </span>
           <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}

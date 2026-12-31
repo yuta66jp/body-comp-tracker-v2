@@ -87,9 +87,11 @@ export function TdeeExplorer({ source, children }: { source: TimelineSource; chi
     <>
       <section onKeyDown={e => {
         if (e.key !== "Escape" || e.target instanceof HTMLSelectElement) return;
-        if (chosen) close();
-        else if (open) { setOpen(false); settings.current?.focus(); }
-      }} aria-label="消費・摂取・収支の推移" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm md:p-5 dark:border-slate-700 dark:bg-slate-900">
+        if (open && (!chosen || (e.target instanceof HTMLElement && e.target.closest("fieldset")))) {
+          setOpen(false);
+          settings.current?.focus();
+        } else if (chosen) close();
+      }} aria-label="消費・摂取・収支の推移" className="@container min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm md:p-5 dark:border-slate-700 dark:bg-slate-900">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
           <div role="group" aria-label="グラフの種類" className="mr-auto hidden rounded-xl bg-slate-100 p-1 md:flex dark:bg-slate-800">
             {modes.map(([key, label]) => (
@@ -99,12 +101,12 @@ export function TdeeExplorer({ source, children }: { source: TimelineSource; chi
               </button>
             ))}
           </div>
-          <select className={field + " flex-1 md:hidden"} aria-label="グラフの種類" value={mode} onChange={event => switchMode(event.target.value as ChartMode)}>
+          <select className={field + " flex-1 @max-[17.5rem]:flex-auto @max-[17.5rem]:basis-full md:hidden"} aria-label="グラフの種類" value={mode} onChange={event => switchMode(event.target.value as ChartMode)}>
             {modes.map(([key, label]) => <option key={key} value={key}>{key === "net" ? "収支" : label}</option>)}
           </select>
-          <label className="relative min-w-0">
+          <label className="relative min-w-0 @max-[17.5rem]:flex-1">
             <CalendarDays size={15} aria-hidden className="pointer-events-none absolute top-1/2 left-2 hidden -translate-y-1/2 text-slate-500 sm:block" />
-            <select aria-label="グラフと日別の表示期間" className={field + " max-w-full sm:pl-7"}
+            <select aria-label="グラフと日別の表示期間" className={field + " max-w-full sm:pl-7 @max-[17.5rem]:w-full"}
               value={period} onChange={event => changePeriod((Number(event.target.value) || event.target.value) as TdeePeriod)}>
               {tdeePeriods.map(p => <option key={p} value={p}>{p}日間</option>)}
               <option value="all">全期間</option>
@@ -131,12 +133,12 @@ export function TdeeExplorer({ source, children }: { source: TimelineSource; chi
             {selectedSeason && (selectedSeason.phase === "Bulk" ? "増量期　" : "減量期　")}{days[0]?.date}〜{days.at(-1)?.date}
           </p>
         )}
-        {failure ? <p role="alert">履歴を取得できませんでした。<button type="button" className="min-h-11 text-blue-700" onClick={() => changePeriod(period)}>再試行</button></p>
+        {failure ? <p role="alert">履歴を取得できませんでした。<button type="button" className="min-h-11 text-blue-700 dark:text-blue-300" onClick={() => changePeriod(period)}>再試行</button></p>
           : loading ? <p role="status">履歴を読み込み中…</p>
           : days.length === 0 ? <p>この期間には記録がありません。</p>
           : <TdeeDetailChart data={days} mode={mode} daily={daily} profile={profile}
               selected={chosen ? index : null} onPick={pick} seekRef={seek} />}
-        {chosen && <div ref={detail}><TdeeDayDetail day={chosen} mode={mode} profile={profile}
+        {chosen && <div ref={detail} className="scroll-my-20"><TdeeDayDetail day={chosen} mode={mode} profile={profile}
           first={index === 0} last={index === days.length - 1} move={step} onClose={close} /></div>}
       </section>
       {children}

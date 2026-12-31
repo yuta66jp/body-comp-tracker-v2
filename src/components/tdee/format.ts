@@ -1,4 +1,13 @@
-import { getBalanceStatus, type CurrentPhase } from "@/lib/utils/energyBalance";
+import type { TdeeDay } from "@/lib/utils/tdeeTimeline";
+import { getBalanceStatus, isBalanced, type CurrentPhase } from "@/lib/utils/energyBalance";
+
+export const barLabels = { good: "目標と同じ方向", neutral: "ほぼ均衡", bad: "逆方向", unknown: "方向未判定" };
+
+export function balanceBar(row: TdeeDay) {
+  if (row.balance === null) return null;
+  if (!row.phase && !isBalanced(row.balance)) return "unknown";
+  return getBalanceStatus(row.balance, row.phase);
+}
 
 export function amount(value: number | null, signed = false, unit = "") {
   if (value == null || !Number.isFinite(value)) return "—";

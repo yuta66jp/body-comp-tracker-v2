@@ -4,18 +4,10 @@ import { useId, useRef, useState, type PointerEvent, type RefObject } from "reac
 import { Area, Bar, ReferenceLine, type BarShapeProps, CartesianGrid, ComposedChart, Line, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { useIsDark } from "@/lib/hooks/useIsDark";
 import type { TdeeDay } from "@/lib/utils/tdeeTimeline";
-import { getBalanceStatus, isBalanced } from "@/lib/utils/energyBalance";
 import { longDate } from "./TdeeDayDetail";
-import { amount } from "./format";
+import { amount, balanceBar, barLabels } from "./format";
 
-const barLabels = { good: "目標と同じ方向", neutral: "ほぼ均衡", bad: "逆方向", unknown: "方向未判定" };
 const barColors = { good: "#0b9679", neutral: "#73869e", bad: "#d86278", unknown: "#9a8fad" };
-
-function balanceBar(row: TdeeDay) {
-  if (row.balance === null) return null;
-  if (!row.phase && !isBalanced(row.balance)) return "unknown";
-  return getBalanceStatus(row.balance, row.phase);
-}
 
 function renderBar({ x, y, width, height, payload }: BarShapeProps) {
   const row: TdeeDay = payload;
@@ -67,10 +59,14 @@ function DateSelector({ data, mode, selected, onPick, seekRef }: Props) {
   };
   const offset = (index: number) => mode === "net" || !last ? (index + 0.5) / data.length : index / last;
   const focus = selected ?? hover;
+  const day = data[current]!;
+  const values = mode === "net" ? "平均収支 " + amount(day.balance, true, " kcal/日")
+    : "推定TDEE14日平均 " + amount(day.tdee14d, false, " kcal/日") + "、" +
+      (mode === "both" ? "摂取7日平均 " + amount(day.intake, false, " kcal/日") : "推定TDEE7日平均 " + amount(day.tdee7d, false, " kcal/日"));
   return (
     <div role="slider" tabIndex={0} ref={seekRef} aria-label="グラフで日付を選択"
-      aria-valuemin={0} aria-valuemax={last} aria-valuenow={current} aria-valuetext={longDate(data[current]!.date)}
-      className="absolute inset-x-0 top-2 right-[14px] bottom-[30px] left-[46px] cursor-crosshair touch-pan-y select-none focus-visible:outline-2 focus-visible:outline-blue-500"
+      aria-valuemin={0} aria-valuemax={last} aria-valuenow={current} aria-valuetext={longDate(day.date) + "、" + values}
+      className="absolute top-2 right-[14px] bottom-[30px] left-[46px] scroll-my-20 cursor-crosshair touch-pan-y select-none focus-visible:outline-2 focus-visible:outline-blue-500"
       onKeyDown={e => {
         const keys: Record<string, number> = { Home: 0, End: last, ArrowLeft: current - 1, ArrowDown: current - 1,
           ArrowRight: current + 1, ArrowUp: current + 1, Enter: current, " ": current };
@@ -87,13 +83,17 @@ function DateSelector({ data, mode, selected, onPick, seekRef }: Props) {
       onPointerMove={e => {
         if (!drag.current) {
           if (e.pointerType === "mouse" && selected === null) setHover(at(e));
-        } else if (drag.current.id === e.pointerId && Math.abs(e.clientX - drag.current.x) > 7) onPick(at(e));
+        } else if (drag.current.id === e.pointerId) {
+          const dx = Math.abs(e.clientX - drag.current.x);
+          if (dx > 7 && dx > Math.abs(e.clientY - drag.current.y)) onPick(at(e));
+        }
       }}
       onPointerUp={e => {
         const start = drag.current;
         if (!start || start.id !== e.pointerId) return;
         drag.current = null;
-        if (Math.abs(e.clientY - start.y) < 10 || Math.abs(e.clientX - start.x) > 7) onPick(at(e));
+        const dy = Math.abs(e.clientY - start.y);
+        if (dy < 10 || Math.abs(e.clientX - start.x) > dy) onPick(at(e));
       }}
       onPointerLeave={() => setHover(null)}
       onPointerCancel={() => { drag.current = null; setHover(null); }}>
