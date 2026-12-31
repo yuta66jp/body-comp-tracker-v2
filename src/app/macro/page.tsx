@@ -10,7 +10,6 @@ import {
   calcDailyMacro,
   calcMacroDiff,
 } from "@/lib/utils/calcMacro";
-import type { MacroTargets } from "@/lib/utils/calcMacro";
 import { toJstDateStr } from "@/lib/utils/date";
 import { fetchMacroDailyLogs } from "@/lib/queries/dailyLogs";
 import { fetchMacroTargets } from "@/lib/queries/settings";
@@ -20,7 +19,7 @@ export const revalidate = 3600;
 
 export default async function MacroPage() {
   const today = toJstDateStr();
-  const [logsResult, targetsResult, seasonResult] = await Promise.all([
+  const [logsResult, targets, seasonResult] = await Promise.all([
     fetchMacroDailyLogs(60, today),
     fetchMacroTargets(),
     fetchActiveSeason(),
@@ -29,7 +28,6 @@ export default async function MacroPage() {
   // 集計・グラフ・表のすべてに、当日までの同じ実績を渡す。
   const logs = logsResult.kind === "ok" ? logsResult.data : [];
 
-  const { calTarget, ...targets }: MacroTargets & { calTarget: number | null } = targetsResult;
   const kpi = seasonResult.kind === "ok" ? calcMacroKpi(logs, today, seasonResult.data) : null;
   const dailyData = calcDailyMacro(logs, 60, today, seasonResult.kind === "ok" ? seasonResult.data : null);
 
@@ -46,6 +44,12 @@ export default async function MacroPage() {
         </div>
       ) : (
         <div className="space-y-6">
+          {targets.kind === "error" && (
+            <StatusNotice status="caution">目標を取得できませんでした。実績は引き続き確認できます。</StatusNotice>
+          )}
+          {targets.calorieSource === "legacy" && (
+            <p className="text-sm text-slate-600 dark:text-slate-300">カロリーは旧設定の目標を使用しています。</p>
+          )}
           {kpi && seasonResult.kind === "ok" ? (
             <>
               <MacroKpiCards
@@ -72,7 +76,7 @@ export default async function MacroPage() {
 
           {/* 既存: 日次栄養内訳テーブル（モバイルでエッジブリード） */}
           <TableScroll>
-            <MacroDailyTable data={dailyData} calTarget={calTarget} />
+            <MacroDailyTable data={dailyData} calTarget={targets.calories} />
           </TableScroll>
         </div>
       )}

@@ -52,15 +52,13 @@ export async function fetchSettingsRows(): Promise<QueryResult<Setting[]>> {
   return { kind: "ok", data: (data as Setting[]) ?? [] };
 }
 
-/**
- * マクロ目標キーをピンポイントで取得し、MacroTargets と calTarget を返す。
- *
- * 取得キー: target_calories_kcal / target_protein_g / target_fat_g / target_carbs_g / goal_calories
- * フォールバック: エラー時は全 null を返す（ベストエフォート）。
- * macro/page.tsx では fetchMacroDailyLogs が別途 QueryResult を返すため、
- * 目標値が null のときは "目標未設定" として扱い、ページはブロックしない。
- */
-export async function fetchMacroTargets(): Promise<MacroTargets & { calTarget: number | null }> {
+export type MacroTargetResult = MacroTargets & {
+  kind: "ok" | "error";
+  calorieSource: "current" | "legacy" | null;
+};
+
+/** 栄養画面の各表示で共有する現在の目標。取得失敗時は実績のみで閲覧を継続する。 */
+export async function fetchMacroTargets(): Promise<MacroTargetResult> {
   const supabase = await createClient();
   const keys = ["target_calories_kcal", "target_protein_g", "target_fat_g", "target_carbs_g", "goal_calories"];
   const { data, error } = await supabase
@@ -69,17 +67,20 @@ export async function fetchMacroTargets(): Promise<MacroTargets & { calTarget: n
     .in("key", keys);
   if (error) {
     console.error("[fetchMacroTargets] settings fetch error:", error.message, { code: error.code });
+    return { kind: "error", calorieSource: null, calories: null, protein: null, fat: null, carbs: null };
   }
   const map: Record<string, number | null> = {};
   for (const row of (data as { key: string; value_num: number | null }[]) ?? []) {
     map[row.key] = row.value_num;
   }
+  const current = map["target_calories_kcal"];
+  const legacy = map["goal_calories"];
   return {
-    calories: map["target_calories_kcal"] ?? null,
+    kind: "ok",
+    calorieSource: current != null ? "current" : legacy != null ? "legacy" : null,
+    calories: current ?? legacy ?? null,
     protein:  map["target_protein_g"]     ?? null,
     fat:      map["target_fat_g"]         ?? null,
     carbs:    map["target_carbs_g"]       ?? null,
-    // 後方互換: MacroDailyTable 用 (旧 goal_calories → target_calories_kcal にフォールバック)
-    calTarget: map["target_calories_kcal"] ?? map["goal_calories"] ?? null,
   };
 }
