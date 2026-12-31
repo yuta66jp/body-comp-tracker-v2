@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useTransition } from "react";
+import { useState, useRef, useMemo, useTransition } from "react";
 import { Plus, Trash2, Save, ChevronDown, ChevronUp, X } from "lucide-react";
 import { mutate } from "swr";
 import type { FoodMaster, RecipeItem } from "@/lib/supabase/types";
@@ -45,6 +45,7 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
   const [menus, setMenus] = useState<MenuEntry[]>(initialMenus);
   const [editing, setEditing] = useState<EditingMenu | null>(null);
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [addFood, setAddFood] = useState("");
   const [addAmount, setAddAmount] = useState("100");
   const [addCategory, setAddCategory] = useState("すべて");
@@ -129,6 +130,10 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
 
   async function handleSave() {
     if (!editing || invalidAddition || invalidItems) return;
+    if (addFood) {
+      addButton.current?.focus();
+      return;
+    }
     setListError(null);
     if (!editing.name.trim()) return setSaveError("セット名は必須です");
     if (editing.items.length === 0) return setSaveError("1品以上追加してください");
@@ -248,12 +253,12 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
               ))}
             </div>
           )}
-          <div className="flex gap-2">
+          <div className="grid grid-cols-[5rem_auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_auto_auto]">
             <select
               aria-label="セットに追加する食品"
               value={addFood}
               onChange={(e) => setAddFood(e.target.value)}
-              className="flex-1 rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm outline-none focus:border-amber-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+              className="col-span-full min-w-0 w-full sm:col-span-1 rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm outline-none focus:border-amber-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
             >
               <option value="">食品を選択...</option>
               {filteredFoodsForAdd.map((f) => (
@@ -274,27 +279,33 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
             />
             <span className="self-center text-xs text-gray-400 dark:text-slate-500">g</span>
             <button
+              ref={addButton}
+              type="button"
               onClick={addItemToEditing}
               aria-label="セットに食品を追加"
               disabled={!addFood || invalidAddition || !!invalidItems}
-              className="rounded-lg bg-amber-500 px-3 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40 dark:bg-amber-700 dark:hover:bg-amber-600"
+              className="flex min-h-11 items-center justify-center gap-1 rounded-lg bg-blue-700 px-1 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-40"
             >
-              <Plus size={14} />
+              <Plus size={14} />セットに追加
             </button>
           </div>
+          {addFood && (
+            <div role="status" className="flex flex-wrap items-center justify-between text-xs text-amber-800 dark:text-amber-200">
+              未追加・合計に含まれません
+              <button type="button" className="min-h-11 underline" onClick={() => { setAddFood(""); setAddAmount("100"); }}>選択を取り消す</button>
+            </div>
+          )}
 
           {(invalidAddition || invalidItems) && (
             <p role="alert" className="text-xs text-rose-500">{MENU_AMOUNT_ERROR}</p>
           )}
 
-          {/* レシピ一覧（カロリー降順で表示）*/}
+          <p className="text-sm">追加済みの食品 {editing.items.length}品</p>
           {editing.items.length > 0 && (
             <ul className="rounded-lg border border-gray-100 bg-white divide-y divide-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:divide-slate-700/60">
-              {sortRecipeItemsByCalories(editing.items, foodMap).map((ri) => {
+              {editing.items.map((ri, originalIdx) => {
                 const kcal = calcRecipeItemKcal(ri, foodMap);
-                // 削除は元の items 配列のインデックスで行う
-                const originalIdx = editing.items.findIndex((i) => i.name === ri.name);
-                const raw = editing.items[originalIdx]?.amountInput ?? String(ri.amount);
+                const raw = ri.amountInput ?? String(ri.amount);
                 const invalid = parseMenuAmount(raw) === null;
                 return (
                   <li key={ri.name} className="flex items-center justify-between px-3 py-2 text-sm">
