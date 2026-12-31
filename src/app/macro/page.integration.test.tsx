@@ -167,3 +167,41 @@ it("目標取得エラーを未設定と誤認せず実績と比較を残す", a
   expect(card).toHaveTextContent("2,000");
   expect(card).toHaveTextContent("前週比 +100 kcal");
 });
+async function week(end: string | string[]) {
+  return MacroPage({ searchParams: Promise.resolve({ end }) });
+}
+
+it("7日ずつ移動し、前期間も再計算する。未来方向と直近へのリンクは最新週に出さない", async () => {
+  jest.setSystemTime(new Date("2026-12-30T00:00Z"));
+  mockRows = [row("2026-12-16", 1700), row("2026-12-23", 1800), row("2026-12-30", 2400)];
+  const view = render(await MacroPage());
+  expect(screen.getByRole("link", { name: "前の7日間" })).toHaveAttribute("href", "/macro?end=2026-12-23");
+  expect(screen.getByRole("button", { name: "次の7日間" })).toBeDisabled();
+  expect(screen.queryByText("直近へ")).not.toBeInTheDocument();
+  view.rerender(await week("2026-12-23"));
+  expect(screen.getByRole("navigation", { name: "集計期間" })).toHaveTextContent("12/17 〜 12/23");
+  expect(screen.getByRole("link", { name: "次の7日間" })).toHaveAttribute("href", "/macro");
+  expect(screen.getByRole("link", { name: "直近へ" })).toHaveAttribute("href", "/macro");
+  expect(screen.getByText("12/10〜12/16")).toBeVisible();
+  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("前週比 +100 kcal");
+  expect(mockLte).toHaveBeenLastCalledWith("log_date", "2026-12-23");
+  expect((MacroStackedChart as jest.Mock).mock.calls.at(-1)[0].data.at(-1).fullDate).toBe("2026-12-23");
+});
+
+it("初回取得の範囲外も読み直し、空の週も移動できる", async () => {
+  mockRows = [row("2025-12-31", 1700)];
+  const view = render(await week("2026-01-02"));
+  expect(screen.getByRole("navigation")).toHaveTextContent("2025/12/27 〜 2026/01/02");
+  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("1,700");
+  view.rerender(await week("2025-12-26"));
+  expect(screen.getByRole("link", { name: "次の7日間" })).toHaveAttribute("href", "/macro?end=2026-01-02");
+  expect(screen.queryByText("週平均カロリー")).not.toBeInTheDocument();
+});
+
+it.each(["2027-01-01", "2026-02-30", "abc", ["2026-12-01", "2026-12-02"]].map(end => ({ end })))(
+  "未来日・不正・複数の末日 $end は今日に戻す", async ({ end }) => {
+    render(await week(end));
+    expect(mockLte).toHaveBeenCalledWith("log_date", "2026-12-29");
+    expect(screen.getByRole("button", { name: "次の7日間" })).toBeDisabled();
+  }
+);

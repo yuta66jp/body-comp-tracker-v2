@@ -10,29 +10,35 @@ import {
   calcDailyMacro,
   calcMacroDiff,
 } from "@/lib/utils/calcMacro";
-import { toJstDateStr } from "@/lib/utils/date";
+import { MacroWeekNav } from "@/components/macro/MacroWeekNav";
+import { isValidDateParam, toJstDateStr } from "@/lib/utils/date";
 import { fetchMacroDailyLogs } from "@/lib/queries/dailyLogs";
 import { fetchMacroTargets } from "@/lib/queries/settings";
 import { fetchActiveSeason } from "@/lib/queries/seasons";
 
 export const revalidate = 3600;
 
-export default async function MacroPage() {
+export default async function MacroPage({ searchParams }: {
+  searchParams?: Promise<{ end?: string | string[] }>;
+} = {}) {
   const today = toJstDateStr();
+  const requested = (await searchParams)?.end;
+  const end = typeof requested === "string" && isValidDateParam(requested) && requested < today
+    ? requested : today;
   const [logsResult, targets, seasonResult] = await Promise.all([
-    fetchMacroDailyLogs(60, today),
+    fetchMacroDailyLogs(60, end),
     fetchMacroTargets(),
     fetchActiveSeason(),
   ]);
 
-  // 集計・グラフ・表のすべてに、当日までの同じ実績を渡す。
+  // 集計・グラフ・表のすべてに、表示末日までの同じ実績を渡す。
   const logs = logsResult.kind === "ok" ? logsResult.data : [];
 
-  const kpi = seasonResult.kind === "ok" ? calcMacroKpi(logs, today, seasonResult.data) : null;
-  const dailyData = calcDailyMacro(logs, 60, today, seasonResult.kind === "ok" ? seasonResult.data : null);
+  const kpi = seasonResult.kind === "ok" ? calcMacroKpi(logs, end, seasonResult.data) : null;
+  const dailyData = calcDailyMacro(logs, 60, end, seasonResult.kind === "ok" ? seasonResult.data : null);
 
   return (
-    <PageShell title="栄養分析">
+    <PageShell titleSlot={<MacroWeekNav today={today} end={end} />}>
 
       {logsResult.kind === "error" ? (
         <StatusNotice status="error" className="mb-5">
@@ -40,7 +46,7 @@ export default async function MacroPage() {
         </StatusNotice>
       ) : logs.length === 0 ? (
         <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-700">
-          今日までの実績はまだありません。食事を記録するとグラフが表示されます。
+          {end === today ? "今日までの実績はまだありません。" : "この期間に記録はありません。"}
         </div>
       ) : (
         <div className="space-y-6">
