@@ -211,3 +211,39 @@ export function verifiedTargets(m: Pick<ForecastBacktestMetric, "model_name" | "
     (m.eval_policy === "all_days" || !excluded?.has(t.target_date))).map(t => t.target_date).sort();
   return dates.length === m.n_predictions && new Set(dates).size === dates.length ? dates : null;
 }
+
+export type PastRun = {
+  run: ForecastBacktestRun;
+  metrics: ForecastBacktestMetric[];
+  dates: Record<string, string[] | null>;
+  targetError: boolean;
+  minimumDays: number | null;
+};
+export type PastData = { daily: PastRun | null; sma7: PastRun | null; failures: string[] };
+
+export async function fetchPast(): Promise<PastData> {
+  const failed = { daily: null, sma7: null, failures: ["単日", "7日平均"] };
+  const runs = await fetchLatestRuns().catch(() => null);
+  if (!runs || runs.kind === "error") return failed;
+  const failures: string[] = [];
+  async function load(run: ForecastBacktestRun | null, name: string, error: boolean) {
+    if (error) failures.push(name);
+    if (!run) return null;
+    const [metrics, targets] = await Promise.all([
+      fetchMetrics(run.id).catch(() => null), fetchTargets(run.id).catch(() => null),
+    ]);
+    if (metrics?.kind !== "ok") {
+      failures.push(name);
+      return null;
+    }
+    const dates: PastRun["dates"] = {};
+    for (const metric of metrics.data) {
+      dates[metric.id] = targets?.kind === "ok" ? verifiedTargets(metric, targets.data) : null;
+    }
+    return { run, metrics: metrics.data, dates, minimumDays: cfgNum(run, "sma7_min_periods"),
+      targetError: targets?.kind !== "ok" };
+  }
+  const { dailyRun, dailyError, sma7Run, sma7Error } = runs.data;
+  const [daily, sma7] = await Promise.all([load(dailyRun, "単日", dailyError), load(sma7Run, "7日平均", sma7Error)]);
+  return { daily, sma7, failures };
+}
