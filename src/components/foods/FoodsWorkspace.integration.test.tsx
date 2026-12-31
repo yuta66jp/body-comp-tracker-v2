@@ -87,6 +87,7 @@ it("2件の使用先を1件ずつ外し、再度確認するまで単品を削�
   </SWRConfig>);
   const remove = () => fireEvent.click(screen.getAllByRole("button", { name: "鶏むね肉を削除" })[0]!);
   for (const [i, menu] of menus.entries()) {
+    click("鶏むね肉の操作");
     remove();
     expect(screen.getByText("使用中のセット " + (2 - i) + "件")).toBeVisible();
     click(menu.name + "を編集");
@@ -97,6 +98,7 @@ it("2件の使用先を1件ずつ外し、再度確認するまで単品を削�
     await screen.findByText(/セットを保存しました/);
     fireEvent.click(tab("単品"));
   }
+  click("鶏むね肉の操作");
   remove();
   expect(screen.getByText(/使用中のセット 0件/)).toBeVisible();
   click("キャンセル");
@@ -106,6 +108,7 @@ it("2件の使用先を1件ずつ外し、再度確認するまで単品を削�
 
 it("セットが取得できない時に削除を保留する", () => {
   render(view("menus"));
+  click("鶏むね肉の操作");
   fireEvent.click(screen.getAllByRole("button", { name: "鶏むね肉を削除" })[0]!);
   expect(screen.getByText(/使用先を確認できません/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "削除" })).toBeNull();

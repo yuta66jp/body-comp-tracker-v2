@@ -75,7 +75,7 @@ for (const { path, navLabel } of MAIN_PAGES) {
     // Next.js の Application error ページが出ていないこと
     await expect(page.getByText("Application error")).not.toBeVisible();
     if (path === "/foods") {
-      await expect(page.getByRole("cell", { name: SMOKE_FOOD, exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: SMOKE_FOOD + "の詳細", exact: true })).toBeVisible();
     }
   });
 }

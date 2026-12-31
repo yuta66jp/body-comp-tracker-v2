@@ -103,10 +103,6 @@ export function useCatalog<T extends Item>(items: T[], kind: Kind, values: (item
             {!active && <span className="hidden md:inline">{count}件　</span>}{kind === "単品" ? "100gあたり" : kind === "料理" ? "1食あたり" : "1セット合計"}
           </span>
         </div>
-        {kind !== "単品" && <div className="hidden items-center gap-4 md:flex" aria-label="並び順">
-          {columns.map(([key, text]) => <button type="button" key={key} onClick={() => sort(key)} aria-pressed={sortKey === key}
-            className="py-2 text-sm">{text}{key === sortKey ? (sortDir === "asc" ? " ↑" : " ↓") : ""}</button>)}
-        </div>}
         {active && <div className="flex flex-wrap items-center gap-3 text-sm">
           <span aria-live="polite">{count}件</span>
           <button type="button" className="min-h-11 underline" onClick={clear}>条件を解除</button>

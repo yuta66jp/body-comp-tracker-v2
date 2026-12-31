@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useMemo, useTransition } from "react";
+import { CatalogList } from "./CatalogList";
 import { useCatalog } from "./useCatalog";
 import { RegisterButton } from "./FoodsControls";
-import { Trash2, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { mutate } from "swr";
 import type { FoodMaster, TablesInsert } from "@/lib/supabase/types";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
@@ -39,16 +39,6 @@ const EMPTY_FOOD: NewFood = {
   category: "",
 };
 
-type SortKey = "name" | "calories" | "protein" | "fat" | "carbs";
-type SortDir = "asc" | "desc";
-
-function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; sortDir: SortDir }) {
-  if (col !== sortKey) return <ChevronsUpDown size={12} className="inline ml-1 text-slate-300 dark:text-slate-600" />;
-  return sortDir === "asc"
-    ? <ChevronUp size={12} className="inline ml-1 text-blue-500" />
-    : <ChevronDown size={12} className="inline ml-1 text-blue-500" />;
-}
-
 export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }: FoodTableProps) {
   const [foods, setFoods] = useState<FoodMaster[]>(initialFoods);
   const [showForm, setShowForm] = useState(false);
@@ -70,7 +60,6 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
   }, [foods]);
 
   const catalog = useCatalog(foods, "単品", food => food);
-  const { visible: visibleFoods, sort: handleSort, sortKey, sortDir } = catalog;
 
   function startNew(name = "") {
     setForm({ ...EMPTY_FOOD, name });
@@ -158,17 +147,6 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
   function confirmAndDelete(name: string) {
     guard.request(() => { closeForm(); setConfirmDelete(name); });
   }
-
-  // th 側: padding / font のみ。整列もクリック領域も button 側で担う
-  const thSortCls = () =>
-    "px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500";
-
-  // ソートボタン: w-full flex で th 全体に広げ、列の種別で整列を切り替える
-  const sortBtnCls = (key: SortKey) =>
-    `w-full flex items-center ${key === "name" ? "justify-start" : "justify-end"} ` +
-    "select-none cursor-pointer hover:text-slate-700 dark:hover:text-slate-200 transition-colors " +
-    "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 " +
-    "focus-visible:outline-blue-400 rounded-sm";
 
   const references = confirmDelete === null ? [] : usedBy(menus, confirmDelete);
 
@@ -295,139 +273,18 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
         </fieldset>
       )}
 
-      {/* ── 食品リスト ── */}
-      <div className="rounded-2xl border border-slate-100 bg-white dark:border-slate-700 dark:bg-slate-900 shadow-sm dark:shadow-none overflow-hidden order-5">
-
-        {/* モバイル: カードリスト (md 未満) */}
-        <div className="md:hidden divide-y divide-slate-50 dark:divide-slate-700/60">
-          {visibleFoods.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-400">
-              {catalog.active ? "該当なし" : "食品が登録されていません"}
-            </p>
-          ) : (
-            visibleFoods.map((food) => (
-              <div key={food.name} className="flex items-start gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  {/* 食品名 + カテゴリバッジ */}
-                  <div className="flex flex-wrap items-baseline gap-1.5">
-                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100">{food.name}</span>
-                    {food.category && (
-                      <span className="rounded-full bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                        {food.category}
-                      </span>
-                    )}
-                  </div>
-                  {/* kcal */}
-                  <div className="mt-0.5 flex items-baseline gap-1">
-                    <span className="tabular-nums text-base font-bold text-slate-700 dark:text-slate-200">{food.calories}</span>
-                    <span className="text-xs text-slate-400 dark:text-slate-500">kcal</span>
-                  </div>
-                  {/* PFC */}
-                  <div className="mt-1 flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-                    <span>P <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">{food.protein}g</span></span>
-                    <span>F <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">{food.fat}g</span></span>
-                    <span>C <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">{food.carbs}g</span></span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => confirmAndDelete(food.name)}
-                  disabled={isPending || showForm}
-                  className="flex-shrink-0 p-2 -mr-1 text-slate-300 dark:text-slate-600 hover:text-rose-500 disabled:opacity-40"
-                  aria-label={`${food.name}を削除`}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* デスクトップ: テーブル (md+) */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-              <tr>
-                <th
-                  className={thSortCls()}
-                  aria-sort={sortKey === "name" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-                >
-                  <button type="button" onClick={() => handleSort("name")} className={sortBtnCls("name")}>
-                    食品名 <SortIcon col="name" sortKey={sortKey} sortDir={sortDir} />
-                  </button>
-                </th>
-                <th
-                  className={thSortCls()}
-                  aria-sort={sortKey === "calories" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-                >
-                  <button type="button" onClick={() => handleSort("calories")} className={sortBtnCls("calories")}>
-                    kcal <SortIcon col="calories" sortKey={sortKey} sortDir={sortDir} />
-                  </button>
-                </th>
-                <th
-                  className={thSortCls()}
-                  aria-sort={sortKey === "protein" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-                >
-                  <button type="button" onClick={() => handleSort("protein")} className={sortBtnCls("protein")}>
-                    P (g) <SortIcon col="protein" sortKey={sortKey} sortDir={sortDir} />
-                  </button>
-                </th>
-                <th
-                  className={thSortCls()}
-                  aria-sort={sortKey === "fat" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-                >
-                  <button type="button" onClick={() => handleSort("fat")} className={sortBtnCls("fat")}>
-                    F (g) <SortIcon col="fat" sortKey={sortKey} sortDir={sortDir} />
-                  </button>
-                </th>
-                <th
-                  className={thSortCls()}
-                  aria-sort={sortKey === "carbs" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-                >
-                  <button type="button" onClick={() => handleSort("carbs")} className={sortBtnCls("carbs")}>
-                    C (g) <SortIcon col="carbs" sortKey={sortKey} sortDir={sortDir} />
-                  </button>
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                  カテゴリ
-                </th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {visibleFoods.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-8 text-center text-sm text-slate-400">
-                    {catalog.active ? "該当なし" : "食品が登録されていません"}
-                  </td>
-                </tr>
-              ) : (
-                visibleFoods.map((food) => (
-                  <tr key={food.name} className="border-b border-slate-50 dark:border-slate-700/60 hover:bg-slate-50 dark:hover:bg-slate-800">
-                    <td className="px-4 py-2.5 font-medium text-slate-800 dark:text-slate-100">{food.name}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{food.calories}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{food.protein}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{food.fat}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{food.carbs}</td>
-                    <td className="px-4 py-2.5 text-slate-400 dark:text-slate-500 text-xs">{food.category ?? "—"}</td>
-                    <td className="px-4 py-2.5 text-right">
-                      <button
-                        onClick={() => confirmAndDelete(food.name)}
-                        disabled={isPending || showForm}
-                        className="text-slate-300 dark:text-slate-600 hover:text-rose-500 disabled:opacity-40"
-                        aria-label={`${food.name}を削除`}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {catalog.pager}
-      </div>
+      <CatalogList kind="単品" catalog={catalog} values={food => food}
+        empty={catalog.active ? "該当なし" : "食品が登録されていません"}
+        description={food => food.category || "未分類"} disabled={isPending || showForm}
+        detail={(food, close) => <FoodUsage references={usedBy(menus, food.name)}
+          open={onEditSet && (name => { close(); onEditSet(name); })} />}
+        copy={food => {
+          startNew();
+          setForm({ name: food.name + "（コピー）", category: food.category ?? "",
+            calories: String(food.calories ?? ""), protein: String(food.protein ?? ""),
+            fat: String(food.fat ?? ""), carbs: String(food.carbs ?? "") });
+        }}
+        remove={food => confirmAndDelete(food.name)} />
     </div>
   );
 }
