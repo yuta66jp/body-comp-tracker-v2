@@ -541,3 +541,27 @@ def test_weekly_candidate_dates():
     assert compare(7, [])["mean"]["value"] == 70
     assert compare(7, [])["hybrid"]["status"] == "failed"
     assert compare(7, [(data.day + DAY, None)] + daily[7:])["np"]["reason"] == "np:invalid"
+
+def test_weekly_trends(monkeypatch):
+    from types import SimpleNamespace
+    from statsmodels.tsa.holtwinters import Holt
+    from weekly_models import trends, Estimate
+
+    data = weekly_case([70] * 28)
+    k = Estimate(71)
+    assert not trends(data, 7, k, "normal")
+    for phase in ("transition", "unknown"):
+        assert trends(data, 14, k, phase)["k_holt"]["status"] == "ineligible"
+    assert trends(data, 14, k, "normal")["k_holt"]["value"] == 70.5
+    rows = trends(data, 30, k, "transition")
+    assert set(rows) == {"k_local", "k_holt"}
+    assert all(x["value"] == 70.5 for x in rows.values())
+    assert trends(weekly_case([70] * 10), 30, k, "normal")["k_local"]["status"] == "held"
+    for slope in (-.02, .02):
+        data = weekly_case([70 + i * slope + math.sin(i) * .1 for i in range(60)])
+        result = trends(data, 30, Estimate(70), "normal")
+        assert (result["k_holt"]["value"] - 70) * slope > 0
+        assert result["k_local"]["status"] in ("ready", "failed")
+        assert result["k_local"].get("reason") in (None, "local:not_converged")
+    monkeypatch.setattr(Holt, "fit", lambda self: SimpleNamespace(mle_retvals=SimpleNamespace(success=False)))
+    assert trends(data, 14, k, "normal")["k_holt"]["reason"] == "holt:not_converged"
