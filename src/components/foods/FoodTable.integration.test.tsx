@@ -76,13 +76,13 @@ describe("FoodTable — 初期データ表示", () => {
 describe("FoodTable — 追加フォーム", () => {
   it("追加ボタンをクリックするとフォームが表示される", () => {
     render(<FoodTable initialFoods={[]} />);
-    fireEvent.click(screen.getByText("追加"));
+    fireEvent.click(screen.getByText("単品を登録"));
     expect(screen.getByText("新規食品を追加 (100g あたり)")).toBeInTheDocument();
   });
 
   it("キャンセルボタンでフォームが閉じる", () => {
     render(<FoodTable initialFoods={[]} />);
-    fireEvent.click(screen.getByText("追加"));
+    fireEvent.click(screen.getByText("単品を登録"));
     fireEvent.click(screen.getByText("キャンセル"));
     expect(screen.queryByText("新規食品を追加 (100g あたり)")).not.toBeInTheDocument();
   });
@@ -93,7 +93,7 @@ describe("FoodTable — 追加フォーム", () => {
 describe("FoodTable — バリデーション", () => {
   beforeEach(() => {
     render(<FoodTable initialFoods={[]} />);
-    fireEvent.click(screen.getByText("追加"));
+    fireEvent.click(screen.getByText("単品を登録"));
   });
 
   it("食品名が空のとき「食品名は必須です」を表示", async () => {
@@ -122,7 +122,7 @@ describe("FoodTable — 保存成功", () => {
     jest.useFakeTimers();
     mockInsertFood.mockResolvedValue({ error: null });
     render(<FoodTable initialFoods={[]} />);
-    fireEvent.click(screen.getByText("追加"));
+    fireEvent.click(screen.getByText("単品を登録"));
   });
 
   afterEach(() => {
@@ -150,7 +150,7 @@ describe("FoodTable — 保存成功", () => {
     await waitFor(() => {
       expect(screen.getByText("✓ 保存しました")).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByText("追加"));
+    fireEvent.click(screen.getByText("単品を登録"));
     fireEvent.change(screen.getAllByRole("textbox")[1]!, { target: { value: "次の食品" } });
     act(() => { jest.advanceTimersByTime(1500); });
     expect(screen.getByDisplayValue("次の食品")).toBeInTheDocument();
@@ -163,7 +163,7 @@ describe("FoodTable — 保存失敗", () => {
   beforeEach(() => {
     mockInsertFood.mockResolvedValue({ error: "duplicate key value" });
     render(<FoodTable initialFoods={[]} />);
-    fireEvent.click(screen.getByText("追加"));
+    fireEvent.click(screen.getByText("単品を登録"));
   });
 
   afterEach(() => {
@@ -323,7 +323,7 @@ it("保存中の二重送信を防ぎ、失敗後も入力を維持して再試�
   let finish!: (result: { error: string }) => void;
   mockInsertFood.mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce({ error: null });
   render(<FoodTable initialFoods={[]} />);
-  fireEvent.click(screen.getByText("追加"));
+  fireEvent.click(screen.getByText("単品を登録"));
   fireEvent.change(screen.getAllByRole("textbox")[1]!, { target: { value: "試作" } });
   for (const input of screen.getAllByRole("spinbutton")) fireEvent.change(input, { target: { value: "1" } });
   const save = screen.getByText("保存");

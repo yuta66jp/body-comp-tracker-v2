@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useMemo, useTransition } from "react";
-import { Trash2, Plus, Search, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
+import { RegisterButton } from "./FoodsControls";
+import { Trash2, Search, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { mutate } from "swr";
 import type { FoodMaster, TablesInsert } from "@/lib/supabase/types";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
@@ -11,6 +12,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 interface FoodTableProps {
   initialFoods: FoodMaster[];
+  onFoodsChange?: (foods: FoodMaster[]) => void;
 }
 
 type NewFood = {
@@ -41,7 +43,7 @@ function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; s
     : <ChevronDown size={12} className="inline ml-1 text-blue-500" />;
 }
 
-export function FoodTable({ initialFoods }: FoodTableProps) {
+export function FoodTable({ initialFoods, onFoodsChange }: FoodTableProps) {
   const [foods, setFoods] = useState<FoodMaster[]>(initialFoods);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("すべて");
@@ -90,7 +92,7 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
     }
   }
 
-  const guard = useDraftGuard(Object.values(form).some(Boolean), isSaving, closeForm);
+  const guard = useDraftGuard(Object.values(form).some(Boolean), isSaving, closeForm, showForm);
 
   function closeForm() {
     setShowForm(false);
@@ -143,8 +145,9 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
     setIsSaving(false);
     if (err) return setError(err);
 
-    // 成功パス: リストを更新し、成功を表示してから1.2秒後に閉じる
-    setFoods((prev) => [...prev, payload as FoodMaster].sort((a, b) => a.name.localeCompare(b.name)));
+    const next = [...foods, payload as FoodMaster].sort((a, b) => a.name.localeCompare(b.name));
+    setFoods(next);
+    onFoodsChange?.(next);
     void mutate("food_master"); // FoodPicker (useFoodList) の SWR キャッシュを無効化
     closeForm();
     setSaveSuccess(true);
@@ -158,7 +161,9 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
         return;
       }
       setListError(null);
-      setFoods((prev) => prev.filter((f) => f.name !== name));
+      const next = foods.filter(f => f.name !== name);
+      setFoods(next);
+      onFoodsChange?.(next);
       void mutate("food_master"); // FoodPicker (useFoodList) の SWR キャッシュを無効化
     });
   }
@@ -201,21 +206,9 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
         />
       </div>
 
-      {/* ── セクションヘッダー（mobile: 2番目 / desktop: 最上位）── */}
-      <div className="flex items-center justify-between order-2 md:order-1">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">食品マスタ</h2>
-          <p className="text-xs text-slate-400 dark:text-slate-500">100g あたりの栄養値</p>
-        </div>
-        <button
-          disabled={showForm || isPending}
-          onClick={() => { setShowForm(true); setSaveSuccess(false); setListError(null); }}
-          className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 dark:bg-blue-800 dark:hover:bg-blue-700"
-        >
-          <Plus size={15} />
-          追加
-        </button>
-      </div>
+      <RegisterButton name="単品" disabled={showForm || isPending}
+        onClick={() => { setShowForm(true); setSaveSuccess(false); setListError(null); }} />
+      <p className="order-3 text-xs text-slate-600 dark:text-slate-300">100gあたり</p>
 
       {/* ── カテゴリフィルター ── */}
       {categories.length > 1 && (

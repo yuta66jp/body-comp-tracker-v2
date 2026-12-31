@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { DraftContext } from "./FoodsControls";
+import { useEffect, useContext, useState, type KeyboardEvent } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
-export function useDraftGuard(dirty: boolean, busy: boolean, close: () => void) {
+export function useDraftGuard(dirty: boolean, busy: boolean, close: () => void, open = true) {
   const [discard, setDiscard] = useState<(() => void) | null>(null);
 
   function request(next = close) {
@@ -11,6 +12,13 @@ export function useDraftGuard(dirty: boolean, busy: boolean, close: () => void) 
     if (dirty) setDiscard(() => next);
     else next();
   }
+
+  const activeRef = useContext(DraftContext);
+  useEffect(() => {
+    if (!activeRef || !open) return;
+    activeRef.current = afterClose => request(() => { close(); afterClose(); });
+    return () => { activeRef.current = null; };
+  });
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;

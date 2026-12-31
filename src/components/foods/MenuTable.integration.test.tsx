@@ -133,7 +133,7 @@ describe("MenuTable — 初期データ表示", () => {
 describe("MenuTable — 新規セットフォーム", () => {
   it("新規セットボタンでフォームが表示される", () => {
     render(<MenuTable initialMenus={[]} foods={FOODS} />);
-    fireEvent.click(screen.getByText("新規セット"));
+    fireEvent.click(screen.getByText("セットを登録"));
     expect(screen.getByPlaceholderText("セット名（例: 鶏飯セット）")).toBeInTheDocument();
   });
 });
@@ -143,7 +143,7 @@ describe("MenuTable — 新規セットフォーム", () => {
 describe("MenuTable — バリデーション", () => {
   beforeEach(() => {
     render(<MenuTable initialMenus={[]} foods={FOODS} />);
-    fireEvent.click(screen.getByText("新規セット"));
+    fireEvent.click(screen.getByText("セットを登録"));
   });
 
   it("セット名が空のとき「セット名は必須です」を表示", async () => {
@@ -170,7 +170,7 @@ describe("MenuTable — 保存成功（新規）", () => {
     jest.useFakeTimers();
     mockInsertMenu.mockResolvedValue({ error: null });
     render(<MenuTable initialMenus={[]} foods={FOODS} />);
-    fireEvent.click(screen.getByText("新規セット"));
+    fireEvent.click(screen.getByText("セットを登録"));
   });
 
   afterEach(() => {
@@ -364,7 +364,7 @@ describe("セットの分量", () => {
   });
 
   it.each(["", "0", "-1", "0.5", "10000", "1e2"])("分量「%s」を100gに置き換えず、追加も保存もしない", amount => {
-    fireEvent.click(screen.getByText("新規セット"));
+    fireEvent.click(screen.getByText("セットを登録"));
     change(screen.getByPlaceholderText("セット名（例: 鶏飯セット）"), "新セット");
     expect(screen.getByLabelText("セットに追加する分量 (g)")).toHaveValue(100);
     pick(amount);
@@ -375,7 +375,7 @@ describe("セットの分量", () => {
   });
 
   it("小数同士の合算で不要な桁が残らない", () => {
-    fireEvent.click(screen.getByText("新規セット"));
+    fireEvent.click(screen.getByText("セットを登録"));
     pick("1.1");
     pick("2.2");
     expect(screen.getByLabelText("鶏むね肉の分量 (g)")).toHaveValue(3.3);
@@ -384,7 +384,7 @@ describe("セットの分量", () => {
   it("1.5gと同一食品の1gを合算し、保存・再表示の分量と合計を保つ", async () => {
     jest.useFakeTimers();
     try {
-      fireEvent.click(screen.getByText("新規セット"));
+      fireEvent.click(screen.getByText("セットを登録"));
       change(screen.getByPlaceholderText("セット名（例: 鶏飯セット）"), "新セット");
       pick("1.5");
       expect(screen.getByLabelText("鶏むね肉の分量 (g)")).toHaveValue(1.5);
@@ -454,7 +454,7 @@ it("保存失敗後も下書きを保持し、編集対象を変更する前に�
   fireEvent.change(screen.getByLabelText("白米の分量 (g)"), { target: { value: "88" } });
   fireEvent.click(screen.getByText("保存"));
   await screen.findByText(/再試行してください/);
-  fireEvent.click(screen.getByText("新規セット"));
+  fireEvent.click(screen.getByText("セットを登録"));
   fireEvent.click(screen.getByText("入力を続ける"));
   const amount = screen.getByLabelText("白米の分量 (g)");
   expect(amount).toHaveValue(88);
