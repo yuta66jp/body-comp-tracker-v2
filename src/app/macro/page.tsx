@@ -63,16 +63,13 @@ export default async function MacroPage({ searchParams }: {
             <p className="text-sm text-slate-600 dark:text-slate-300">カロリーは旧設定の目標を使用しています。</p>
           )}
           {kpi && (
-            <>
-              <MacroKpiCards
-                kpi={kpi}
-                targets={targets}
-                diff={calcMacroDiff(kpi.weekly, targets)}
-                days={dailyData.slice(-14)}
-                emptyReason={reason}
-              />
-              {kpi.weekly.days > 0 && <MacroPfcSummary ratio={kpi.weekly.pfcRatio} />}
-            </>
+            <MacroKpiCards
+              kpi={kpi}
+              targets={targets}
+              diff={calcMacroDiff(kpi.weekly, targets)}
+              days={dailyData.slice(-14)}
+              emptyReason={reason}
+            />
           )}
           {!kpi && (
             <StatusNotice status="error">
@@ -86,7 +83,10 @@ export default async function MacroPage({ searchParams }: {
               日次グラフと表には入力中の食事も表示します。確定するまで週平均・前週比には含みません。
             </p>
           )}
-          {hasRatio && <MacroStackedChart data={dailyData} />}
+          <div className={hasRatio && kpi?.weekly.days ? "grid gap-4 md:grid-cols-[minmax(0,1.6fr)_minmax(288px,1fr)]" : ""}>
+            {hasRatio && <MacroStackedChart data={dailyData} />}
+            {kpi && kpi.weekly.days > 0 && <MacroPfcSummary ratio={kpi.weekly.pfcRatio} days={kpi.weekly.pfcDays} />}
+          </div>
 
           {/* 既存: 日次栄養内訳テーブル（モバイルでエッジブリード） */}
           {hasMeals && (

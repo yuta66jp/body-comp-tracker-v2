@@ -297,3 +297,21 @@ it("4項目の表示平均どうしで比較し、PCとスマホの比較軸・�
   expect(calorieSummary()).toHaveTextContent("目標差−172 kcal");
   expect(screen.getByRole("button", { name: "目標差" })).toHaveAttribute("aria-pressed", "true");
 });
+it("PFCは3項目が揃う日の熱量比のみを表示し、0%の名前と開閉状態を保つ", async () => {
+  mockRows = [
+    { ...row("2026-12-28"), protein: null },
+    { ...row("2026-12-29"), protein: 0, fat: 10, carbs: 0 },
+  ];
+  const view = render(await MacroPage());
+  const button = screen.getByRole("button", { name: "PFCバランス" });
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(button);
+  expect(button).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByLabelText("PFCの熱量比")).toHaveTextContent("タンパク質0%脂質100%炭水化物0%");
+  expect(screen.getByText("対象")).toHaveTextContent("対象1日");
+  expect(screen.queryByText(/重量比|バランス良好/)).not.toBeInTheDocument();
+  mockRows = [{ ...row("2026-12-28"), protein: null }];
+  view.rerender(await MacroPage());
+  expect(screen.queryByLabelText("PFCの熱量比")).not.toBeInTheDocument();
+  expect(screen.getByText(/熱量比を算出できません/)).toBeVisible();
+});
