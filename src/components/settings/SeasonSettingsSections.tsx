@@ -10,6 +10,7 @@ interface SeasonSettingsSectionsProps {
   weightLogs: Array<{ log_date: string; weight: number | null }>;
   today: string;
   readError?: boolean;
+  logsError?: boolean;
 }
 
 export function SeasonSettingsSections(props: SeasonSettingsSectionsProps) {
