@@ -51,6 +51,11 @@ def batch_client(monkeypatch, caplog):
         table=tables.__getitem__, from_=tables.__getitem__,
     )
     client.rpc.return_value.execute.return_value.data = owner
+    # Simulate a database that has not enabled the weekly rollout yet.
+    client.rpc.side_effect = lambda name, args: (
+        SimpleNamespace(execute=lambda: SimpleNamespace(data="off"))
+        if name == "weekly_forecast_mode" else client.rpc.return_value
+    )
     monkeypatch.setitem(sys.modules, "supabase", SimpleNamespace(create_client=lambda url, key: client))
     monkeypatch.setenv("SUPABASE_URL", "https://example.invalid")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "synthetic")

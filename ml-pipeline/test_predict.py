@@ -644,3 +644,56 @@ def test_weekly_score_corrections():
     models = {"a": dict(status="ready", value=70.2), "b": dict(status="failed")}
     assert errors(models, None) == {}
     assert errors(models, current["actual"])["a"] == pytest.approx({"error": -.3, "absolute": .3})
+
+@pytest.mark.parametrize("mode,scenario", [("preview","ok"), ("served","ok"), ("served","failure"),
+                                           ("served","score"), ("served","insufficient")])
+def test_daily_and_weekly_batch(batch_client, monkeypatch, mode, scenario):
+    from datetime import datetime, timezone
+    from unittest.mock import Mock
+    import predict
+    import weekly_store
+    import weekly_score
+    import weekly_context
+
+    owner = batch_client.owner
+    logs = batch_client.rows[:70] if scenario != "insufficient" else []
+    snap = weekly_context.snapshot(owner, datetime(2026, 3, 11, tzinfo=timezone.utc), logs, [])
+    monkeypatch.setattr(predict, "weekly_mode", lambda client: mode)
+    monkeypatch.setattr(weekly_context, "read_snapshot", lambda *args: snap)
+    scores, saved = Mock(), Mock()
+    monkeypatch.setattr(weekly_score, "score_history", scores)
+    monkeypatch.setattr(weekly_store, "save_attempts", saved)
+    forecast = Mock(return_value=pd.DataFrame({"ds": pd.date_range("2026-03-12", periods=180), "yhat": 70.1}))
+    monkeypatch.setattr(predict, "run_model", forecast)
+    if scenario == "failure":
+        forecast.side_effect = RuntimeError
+        with pytest.raises(SystemExit):
+            predict.main()
+    else:
+        predict.main(score_only=scenario == "score")
+    scores.assert_called_once()
+    assert forecast.call_count == int(scenario not in ("score", "insufficient"))
+    assert batch_client.table("predictions").upsert.call_count == int(scenario == "ok")
+    if scenario == "score":
+        saved.assert_not_called()
+        return
+    rows = saved.call_args.args[-1]
+    assert len(rows) == 3
+    assert rows[0]["mode"] == ("attempt" if not logs else mode)
+    if logs:
+        assert rows[0]["models"]["theta_k"]["value"] == 70
+        assert rows[0]["models"]["np"]["status"] == ("ready" if scenario == "ok" else "failed")
+
+
+def test_weekly_deployment_modes():
+    from unittest.mock import Mock
+    from predict import weekly_mode
+
+    client = Mock()
+    exc = RuntimeError("public.weekly_forecast_mode missing")
+    exc.code = "PGRST202"
+    client.rpc.side_effect = exc
+    assert weekly_mode(client) == "off"
+    exc.code = "other"
+    with pytest.raises(RuntimeError):
+        weekly_mode(client)
