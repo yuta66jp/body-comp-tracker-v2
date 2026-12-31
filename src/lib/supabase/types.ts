@@ -300,6 +300,63 @@ export type Database = {
         }
         Relationships: []
       }
+      forecast_weeks: {
+        Row: {
+          id: string
+          user_id: string
+          origin: string
+          horizon: number
+          cutoff: string
+          input_version: string
+          created_at: string
+          observed_until: string | null
+          trained_until: string | null
+          week_start: string
+          week_end: string
+          representative: boolean
+          definition: string
+          context: Json
+          mode: string
+          models: Json
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          origin: string
+          horizon: number
+          cutoff: string
+          input_version: string
+          created_at?: string
+          observed_until?: string | null
+          trained_until?: string | null
+          week_start: string
+          week_end: string
+          representative: boolean
+          definition: string
+          context: Json
+          mode: string
+          models: Json
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          origin?: string
+          horizon?: number
+          cutoff?: string
+          input_version?: string
+          created_at?: string
+          observed_until?: string | null
+          trained_until?: string | null
+          week_start?: string
+          week_end?: string
+          representative?: boolean
+          definition?: string
+          context?: Json
+          mode?: string
+          models?: Json
+        }
+        Relationships: []
+      }
       forecast_backtest_metrics: {
         Row: {
           bias: number | null
