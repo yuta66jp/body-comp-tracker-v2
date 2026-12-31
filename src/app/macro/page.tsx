@@ -50,7 +50,7 @@ export default async function MacroPage({ searchParams }: {
           ログデータの取得中にエラーが発生しました。ページを再読み込みしてください。
         </StatusNotice>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-3 text-slate-900 md:space-y-4 dark:text-slate-100 [&_button]:scroll-mb-20 [&_button]:scroll-mt-20 [&_select]:scroll-mb-20 [&_select]:scroll-mt-20 [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-blue-600 dark:[&_:focus-visible]:outline-blue-300">
           {targets.kind === "error" && (
             <StatusNotice status="caution">目標を取得できませんでした。実績は引き続き確認できます。</StatusNotice>
           )}

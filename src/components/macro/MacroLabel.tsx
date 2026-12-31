@@ -10,7 +10,7 @@ const badges = {
 
 export function MacroLabel({ metric }: { metric: MacroMetric }) {
   return (
-    <span className="flex min-w-0 items-center gap-1.5 font-medium text-slate-700 md:gap-2 md:text-sm dark:text-slate-200">
+    <span className="flex min-w-0 items-center gap-1.5 text-left text-balance font-medium text-slate-700 md:gap-2 md:text-sm dark:text-slate-200">
       <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-md text-xs font-bold md:size-6 ${badges[metric.key]}`}>
         {metric.key === "calories" ? <Flame size={15} /> : metric.key[0]?.toUpperCase()}
       </span>

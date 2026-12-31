@@ -36,7 +36,7 @@ export function MacroDayDetail({ day, targets, metric, first, last, move, close 
   const ratio = pfcEnergyShare(day.protein, day.fat, day.carbs);
   return (
     <section id="macro-day-detail" ref={panel} tabIndex={-1} aria-label="選択日の栄養内訳" aria-live="polite" aria-atomic="true"
-      className="scroll-mb-20 rounded-2xl border border-blue-200 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm md:px-5 dark:border-blue-800 dark:bg-slate-900 dark:text-slate-100"
+      className="col-span-full scroll-mb-20 scroll-mt-20 rounded-2xl border border-blue-200 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm md:px-5 dark:border-blue-800 dark:bg-slate-900 dark:text-slate-100"
       onKeyDown={event => {
         if (event.key === "Escape") close();
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -45,7 +45,7 @@ export function MacroDayDetail({ day, targets, metric, first, last, move, close 
         }
       }}>
       <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
           <h3 className="font-semibold">{dayLabel(day)}</h3>
           <span className="text-xs text-slate-600 dark:text-slate-300">
             {nutritionStateLabels[day.state]}{day.draft ? "（週集計外）" : day.excluded ? `（${day.excluded}・週集計外）` : ""}

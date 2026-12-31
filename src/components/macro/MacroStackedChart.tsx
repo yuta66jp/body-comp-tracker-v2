@@ -58,6 +58,7 @@ export function MacroStackedChart({ data, metric, targets, bulkStart, selected, 
   const title = macroMetrics.find(m => m.key === metric)?.label ?? "PFC熱量比";
   const ticks = [top, top / 2, 0];
   const count = points.length;
+  const longTicks = new Set([0, 1, 2, 3, 4].map(k => Math.round((count - 1) * k / 4)));
   const boundary = points.findIndex(p => p.day.fullDate === bulkStart);
   const has = (state: string) => points.some(p => p.state === state);
 
@@ -76,8 +77,8 @@ export function MacroStackedChart({ data, metric, targets, bulkStart, selected, 
 
   return (
     <div className="mt-3 text-xs text-slate-600 dark:text-slate-300">
-      <div role="group" aria-label={`${title}（${unit}）の日別推移`} className="relative ml-10 mt-5">
-        <div aria-hidden className="relative h-[132px] md:h-[clamp(155px,14vw,210px)]">
+      <div role="group" aria-label={`${title}（${unit}）の日別推移`} className="relative ml-10 mt-4 md:mt-5">
+        <div aria-hidden className="relative h-[128px] md:h-[clamp(155px,14vw,210px)]">
           {ticks.map(t => (
             <div key={t} className="absolute inset-x-0 border-t border-slate-200 dark:border-slate-700" style={{ bottom: 100 * t / top + "%" }}>
               <span className="absolute right-full -translate-y-1/2 pr-2 text-[11px] tabular-nums">{t.toLocaleString("ja-JP")}{ratio && "%"}</span>
@@ -109,7 +110,7 @@ export function MacroStackedChart({ data, metric, targets, bulkStart, selected, 
         <div className="absolute inset-0 flex">
           {points.map(({ day, state }, i) => {
             const picked = selected === day.fullDate;
-            const tick = count === 7 || i === count - 1 || i % Math.ceil(count / 4) === 0;
+            const tick = count === 7 || longTicks.has(i);
             return (
               <div key={day.fullDate} className="relative flex min-w-0 flex-1 flex-col items-center justify-end">
                 <button
@@ -118,7 +119,7 @@ export function MacroStackedChart({ data, metric, targets, bulkStart, selected, 
                   aria-label={`${dayLabel(day)}の内訳・${nutritionStateLabels[day.state]}`}
                   aria-pressed={picked}
                   tabIndex={picked || (!selected && i === count - 1) ? 0 : -1}
-                  className="absolute inset-x-0 top-0 -bottom-6 z-10 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-blue-600 aria-pressed:bg-blue-500/10 aria-pressed:ring-2 aria-pressed:ring-blue-600 dark:aria-pressed:ring-blue-300"
+                  className="absolute inset-x-0 top-0 -bottom-6 z-10 cursor-pointer touch-pan-y rounded-sm focus-visible:outline-2 focus-visible:outline-blue-600 aria-pressed:bg-blue-500/10 aria-pressed:ring-2 aria-pressed:ring-blue-600 dark:aria-pressed:ring-blue-300"
                   onClick={() => onSelect(day.fullDate)}
                   onKeyDown={event => {
                     if (event.key === "Escape") onClose();
@@ -141,7 +142,7 @@ export function MacroStackedChart({ data, metric, targets, bulkStart, selected, 
           })}
         </div>
       </div>
-      <div className="mt-9 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+      <div className="mt-8 flex flex-wrap items-center justify-center gap-x-3 md:mt-9 md:gap-x-4 gap-y-1.5">
         {ratio && pfcSeries.map(s => <span key={s.key} className="inline-flex items-center gap-1"><i aria-hidden className={`size-2 rounded-full ${s.color}`} />{s.label}</span>)}
         {target !== null && <span className="inline-flex items-center gap-1.5"><i aria-hidden className="w-5 border-t-2 border-dashed" />目標 {target.toLocaleString("ja-JP")} {unit}</span>}
         {points.some(p => p.day.draft) && <span className="inline-flex items-center gap-1"><i aria-hidden className={`size-3 rounded-sm ${hatch}`} />入力中</span>}
