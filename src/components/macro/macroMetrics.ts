@@ -17,3 +17,8 @@ export function signedAmount(value: number) {
   const sign = value > 0 ? "+" : value < 0 ? "−" : "";
   return sign + Math.abs(value).toLocaleString("ja-JP");
 }
+export const pfcSeries = [
+  { key: "proteinPct", label: "タンパク質", color: "bg-[#447df3] dark:bg-[#679bff]" },
+  { key: "fatPct", label: "脂質", color: "bg-[#eca62f] dark:bg-[#f1b353]" },
+  { key: "carbsPct", label: "炭水化物", color: "bg-[#14af93] dark:bg-[#33c7a7]" },
+] as const;

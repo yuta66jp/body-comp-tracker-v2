@@ -1,82 +1,54 @@
 "use client";
 
+import { useId, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import type { PfcKcalRatio } from "@/lib/utils/calcMacro";
+import { pfcSeries } from "./macroMetrics";
 
-interface MacroPfcSummaryProps {
-  ratio: PfcKcalRatio | null;
-}
-
-interface BarSegment {
-  label: string;
-  pct: number;
-  kcal: number;
-  color: string;
-  textColor: string;
-}
-
-function pfcInterpretation(ratio: PfcKcalRatio): string {
-  const { proteinPct, fatPct, carbsPct } = ratio;
-  if (proteinPct >= 30 && fatPct <= 30) return "高タンパク・低脂質バランス";
-  if (proteinPct < 20) return "タンパク質がやや低め";
-  if (fatPct > 40) return "脂質が高め";
-  if (carbsPct > 55) return "炭水化物寄り";
-  return "バランス良好";
-}
-
-export function MacroPfcSummary({ ratio }: MacroPfcSummaryProps) {
-  if (!ratio) {
-    return (
-      <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-        <h2 className="mb-2 text-base font-semibold text-gray-700 dark:text-slate-200">今週の PFC 熱量比</h2>
-        <p className="text-sm text-gray-400 dark:text-slate-500">データ不足のため表示できません（P/F/C いずれかが未入力）</p>
-      </div>
-    );
-  }
-
-  const segments: BarSegment[] = [
-    { label: "P", pct: ratio.proteinPct, kcal: ratio.proteinKcal, color: "bg-blue-500 dark:bg-blue-500/75",    textColor: "text-blue-600" },
-    { label: "F", pct: ratio.fatPct,     kcal: ratio.fatKcal,     color: "bg-amber-400 dark:bg-amber-400/75",  textColor: "text-amber-600" },
-    { label: "C", pct: ratio.carbsPct,   kcal: ratio.carbsKcal,   color: "bg-emerald-500 dark:bg-emerald-500/75", textColor: "text-emerald-600" },
-  ];
-
+export function MacroPfcSummary({ ratio, days }: { ratio: PfcKcalRatio | null; days: number }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const p = ratio?.proteinPct ?? 0;
+  const pf = p + (ratio?.fatPct ?? 0);
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <div className="mb-4 flex items-baseline justify-between">
-        <h2 className="text-base font-semibold text-gray-700 dark:text-slate-200">今週の PFC 熱量比</h2>
-        <span className="text-xs text-gray-400 dark:text-slate-500">PFC由来 {ratio.totalKcal.toLocaleString()} kcal 基準</span>
-      </div>
-
-      {/* 積み上げバー */}
-      <div className="flex h-6 w-full overflow-hidden rounded-full">
-        {segments.map((seg) => (
-          <div
-            key={seg.label}
-            className={`${seg.color} flex items-center justify-center transition-all`}
-            style={{ width: `${seg.pct}%` }}
-          >
-            {seg.pct >= 10 && (
-              <span className="text-xs font-bold text-white">{seg.pct}%</span>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {/* 凡例 */}
-      <div className="mt-3 flex flex-wrap gap-4">
-        {segments.map((seg) => (
-          <div key={seg.label} className="flex items-center gap-1.5">
-            <div className={`h-3 w-3 rounded-sm ${seg.color}`} />
-            <span className="text-xs text-gray-600 dark:text-slate-300">
-              {seg.label === "P" ? "タンパク質" : seg.label === "F" ? "脂質" : "炭水化物"}
-              {" "}<span className={`font-semibold ${seg.textColor}`}>{seg.pct}%</span>
-              <span className="ml-1 text-gray-400 dark:text-slate-500">({seg.kcal.toLocaleString()} kcal)</span>
+    <section aria-label="PFCバランス" className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white px-4 text-slate-900 shadow-sm md:p-5 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+      <h2 className="text-base font-semibold">
+        <span className="hidden md:inline">PFCバランス</span>
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+          className="flex min-h-14 w-full items-center justify-between gap-2 text-left md:hidden">
+          PFCバランス
+          {ratio && !open && (
+            <span aria-hidden className="ml-auto flex h-2 w-1/3 max-w-32 overflow-hidden rounded-full">
+              {pfcSeries.map(s => <span key={s.key} className={s.color} style={{ width: ratio[s.key] + "%" }} />)}
             </span>
-          </div>
-        ))}
+          )}
+          <ChevronDown size={18} aria-hidden className={open ? "rotate-180" : ""} />
+        </button>
+      </h2>
+      <div id={id} className={`${open ? "flex" : "hidden"} flex-1 flex-wrap items-center justify-evenly gap-4 pb-4 md:flex md:py-4`}>
+        {ratio ? (
+          <>
+            <div className="grid aspect-square w-[clamp(105px,14vw,170px)] shrink-0 place-items-center rounded-full [--p:#447df3] [--f:#eca62f] [--c:#14af93] dark:[--p:#679bff] dark:[--f:#f1b353] dark:[--c:#33c7a7]"
+              style={{ backgroundImage: `conic-gradient(var(--p) 0 ${p}%, var(--f) ${p}% ${pf}%, var(--c) ${pf}% 100%)` }}>
+              <span className="grid aspect-square w-[76%] place-content-center rounded-full bg-white text-center text-xs text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                対象<strong className="mt-0.5 text-lg text-slate-800 dark:text-slate-100">{days}日</strong>
+              </span>
+            </div>
+            <dl aria-label="PFCの熱量比" className="flex min-w-[125px] max-w-48 flex-1 flex-col gap-3 tabular-nums lg:gap-5">
+              {pfcSeries.map(s => (
+                <div key={s.key} className="flex flex-wrap items-center justify-between gap-x-2">
+                  <dt className="flex items-center gap-1.5 text-xs text-slate-700 lg:text-[13px] dark:text-slate-200">
+                    <span aria-hidden className={`size-2.5 rounded-full ${s.color}`} />{s.label}
+                  </dt>
+                  <dd className="text-lg font-semibold">{ratio[s.key]}<span className="ml-0.5 text-xs">%</span></dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        ) : (
+          <p className="text-sm text-slate-600 dark:text-slate-300">3項目が揃い、換算熱量が正の日がないため、熱量比を算出できません。</p>
+        )}
       </div>
-
-      {/* 読解補助文 */}
-      <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{pfcInterpretation(ratio)}</p>
-    </div>
+    </section>
   );
 }
