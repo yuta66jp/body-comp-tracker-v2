@@ -17,6 +17,7 @@ import { GoalNavigator } from "@/components/dashboard/GoalNavigator";
 import { ForecastChart } from "@/components/charts/ForecastChart";
 
 // 品質・週次・月別表示は実装を通し、DBと無関係な画面部品だけを分離する。
+jest.mock("@/lib/queries/weeklyForecasts", () => ({ fetchHomeWeeks: jest.fn(async () => ({ kind: "ok", data: [] })) }));
 jest.mock("@/lib/queries/dailyLogs", () => ({
   fetchDashboardDailyLogs: jest.fn(),
   fetchDashboardPredictions: jest.fn(async () => ({ kind: "ok", data: [] })),
