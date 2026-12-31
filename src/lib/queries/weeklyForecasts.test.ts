@@ -1,0 +1,58 @@
+import { createClient } from "@/lib/supabase/server";
+import type { Tables } from "@/lib/supabase/types";
+import { selectWeeks, fetchHomeWeeks, fetchWeekHistory } from "./weeklyForecasts";
+
+jest.mock("@/lib/supabase/server", () => ({ createClient: jest.fn() }));
+
+const ready = { role: "primary", status: "ready", value: 70, config: {}, version: "v1" };
+const row = {
+  id: "a", user_id: "owner", mode: "served", cutoff: "2030-01-06T03:00:00Z", origin: "2030-01-06",
+  week_start: "2030-01-07", week_end: "2030-01-13", horizon: 7, models: { theta_k: ready },
+  representative: true, context: {}, observed_until: null, trained_until: null, definition: "v1",
+  input_version: "a", created_at: "2030-01-06T03:01:00Z",
+};
+const score: Tables<"forecast_week_scores"> = {
+  user_id: row.user_id, forecast_id: row.id, week_start: row.week_start, week_end: row.week_end,
+  scored_at: "2030-01-14", status: "scored", actual: 71, actual_version: "a",
+  revision: 1, valid_days: 7, missing: [], events: [], phase: {},
+};
+
+function mockDb(...pages: unknown[]) {
+  const chain = { then: (resolve: (value: unknown) => void) => resolve(pages.shift()) };
+  for (const name of ["select", "order", "limit", "range", "neq", "eq"]) {
+    Object.assign(chain, { [name]: jest.fn(() => chain) });
+  }
+  (createClient as jest.Mock).mockResolvedValue({ from: () => chain });
+}
+
+test("初回提供と最新の採点だけを保持し別所有者を混ぜない", () => {
+  const attempt = { ...row, mode: "attempt", cutoff: "2030-01-06T04:00:00Z", id: "b" };
+  const [week] = selectWeeks([attempt, { ...row, forecast_week_scores: [{ ...score, revision: 2 }, score] }, attempt]);
+  expect(week?.id).toBe("a");
+  expect(week?.score?.revision).toBe(2);
+  expect(week).not.toHaveProperty("user_id");
+  expect(selectWeeks([{ ...row, mode: "preview" }])).toEqual([]);
+  expect(() => selectWeeks([row, { ...row, user_id: "other" }])).toThrow();
+  expect(() => selectWeeks([{ ...row, forecast_week_scores: [{ ...score, valid_days: 5 }] }])).toThrow();
+});
+
+test("複数ページを取り切り、採点取得の失敗を空履歴と区別する", async () => {
+  const page = { data: [row], count: 2 };
+  mockDb(page, { data: [{ ...row, id: "b", mode: "attempt" }], count: 2 });
+  expect(await fetchWeekHistory()).toMatchObject({ kind: "ok", data: { weeks: [{ id: "a" }], scoreError: false } });
+  const error = { error: { code: "failure", message: "private" } };
+  mockDb(error, { data: [row], count: 1 });
+  expect(await fetchWeekHistory()).toMatchObject({ kind: "ok", data: { scoreError: true } });
+  mockDb(error, error);
+  const failed = await fetchWeekHistory();
+  expect(failed.kind).toBe("error");
+  expect(JSON.stringify(failed)).not.toContain("private");
+});
+
+test("最新が保留なら古い成功に置き換えない", async () => {
+  const held = { ...row, mode: "attempt", models: { theta_k: {
+    role: "primary", version: "v1", status: "held", reason: "stale", config: {},
+  } } };
+  mockDb({ data: [held] }, { data: [] }, { data: [] });
+  expect(await fetchHomeWeeks()).toMatchObject({ kind: "ok", data: [{ primary: { status: "held" } }] });
+});
