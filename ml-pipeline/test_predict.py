@@ -461,3 +461,25 @@ def test_weekly_cutoff_and_coverage():
                  [dict(row, updated_at="2026-03-01T00:01:00+00:00")]):
         with pytest.raises(ValueError):
             calendar(rows, _OWNER_ID, cutoff)
+
+def test_weekly_damped_filter():
+    from weekly_kalman import State, kalman, event_noise, DAY
+
+    x = State(70).step(71)
+    var = .25 + .96 ** 2 * .0025 + .14 ** 2
+    assert x.level == pytest.approx(70 + var / (var + .25))
+    assert x.slope == pytest.approx(.96 ** 2 * .0025 / (var + .25))
+    assert x.step(None).level == pytest.approx(x.level + .96 * x.slope)
+    assert State(70).step(90) == State(70).step(85)
+    for direction in (-1, 0, 1):
+        data = weekly_case([70 + direction * i / 50 for i in range(50)] + [None] * 30)
+        results = kalman(data)
+        assert results == kalman(data)
+        assert all(math.isfinite(y) for y in results.values())
+        assert (results[30] - results[7]) * direction > 0 if direction else results[30] == 70
+    tagged = weekly_case([70, None, None], [1, 2])
+    assert [event_noise(tagged, tagged.day + i * DAY) for i in range(-1, 5)] == [1, 9, 9, 5, 2, 1]
+    steady = [70] * 21
+    assert kalman(weekly_case(steady + [71], [20]))[7] < kalman(weekly_case(steady + [71]))[7]
+    assert kalman(weekly_case(steady + [71], [21])) == kalman(weekly_case(steady + [71]))
+    assert kalman(weekly_case(steady + [72]))[7] < kalman(weekly_case(steady + [72] * 5))[7]
