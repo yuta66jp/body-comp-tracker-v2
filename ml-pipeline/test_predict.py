@@ -413,3 +413,20 @@ def test_predict_stops_if_owner_changes_during_training(batch_client, monkeypatc
         predict.main()
     batch_client.table("predictions").upsert.assert_not_called()
     assert batch_client.owner not in caplog.text and batch_client.other not in caplog.text
+
+def test_weekly_calendar():
+    import json
+    from datetime import datetime
+    from pathlib import Path
+    from weekly import forecast_day, representative, target_week
+
+    cases = Path(__file__).with_name("weekly_cases.json")
+    for time, day, main, horizon, start, end in json.loads(cases.read_text()):
+        origin = forecast_day(datetime.fromisoformat(time.replace("Z", "+00:00")))
+        assert origin.isoformat() == day
+        assert representative(origin) == main
+        assert [d.isoformat() for d in target_week(origin, horizon)] == [start, end]
+    with pytest.raises(ValueError):
+        target_week(origin, 90)
+    with pytest.raises(ValueError):
+        forecast_day(datetime(2030, 1, 6))

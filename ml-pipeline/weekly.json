@@ -1,0 +1,15 @@
+{
+  "version": "weekly-v1",
+  "representativeIsoDay": 7,
+  "horizons": [7, 14, 30],
+  "models": {
+    "theta_k": "Theta ＋ カルマン",
+    "k_mean": "カルマン ＋ 直近7日平均",
+    "np": "NeuralProphet",
+    "mean": "直近7日平均",
+    "hybrid": "3モデル併用",
+    "k_holt": "カルマン ＋ 減衰Holt",
+    "k_local": "カルマン ＋ 局所線形"
+  },
+  "primary": { "7": "theta_k", "14": "k_mean", "30": "k_mean" }
+}
