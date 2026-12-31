@@ -133,7 +133,6 @@ export default async function TdeePage() {
   const theoreticalWeightChange = calcTheoreticalWeightChangePerWeek(balance);
   const evidence = tdeeEvidence(amounts.week, enrichedRows, estimate.date, avgTdee14d !== null,
     enrichedAvailability.status === "fresh" && estimate.date === today && season !== undefined && rawLogsResult.kind === "ok");
-  const confidence = evidence.confidence;
   const interpretation = buildTdeeInterpretation(balance, theoreticalWeightChange, measuredWeightChange);
 
   // テーブル用: rawLogs を主軸にして直近14日を表示（enriched にない新規エントリも反映）
@@ -180,7 +179,10 @@ export default async function TdeePage() {
           balance={balance}
           theoreticalWeightChange={theoreticalWeightChange}
           measuredWeightChange={measuredWeightChange}
-          confidence={confidence}
+          today={today}
+          evidence={evidence}
+          errors={{ raw: rawLogsResult.kind === "error", estimate: !hasEnrichedData,
+            season: season === undefined, settings: settingsResult.kind === "error" }}
           interpretation={interpretation}
         />
         <TdeeDetailChart data={chartData} avgTdee14d={avgTdee14d} />
