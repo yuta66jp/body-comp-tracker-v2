@@ -265,7 +265,7 @@ export function SeasonHistoryExplorer({
             {seasonsUnavailable ? "シーズン履歴を読み込めません。再読み込みしてください。" : (
               <>
                 <p>シーズン履歴がありません。</p>
-                <Link href="/settings" className="inline-flex min-h-11 items-center font-semibold text-blue-700 underline dark:text-blue-300">
+                <Link href="/settings#settings-season" className="inline-flex min-h-11 items-center font-semibold text-blue-700 underline dark:text-blue-300">
                   設定からシーズンを開始する
                 </Link>
               </>

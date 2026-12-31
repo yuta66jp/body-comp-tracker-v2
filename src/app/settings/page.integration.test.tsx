@@ -33,6 +33,7 @@ jest.mock("@/components/settings/GoogleHealthSection", () => ({ GoogleHealthSect
 jest.mock("@/components/settings/ExportSection", () => ({ ExportSection: () => null }));
 jest.mock("@/components/settings/ImportSection", () => ({ ImportSection: () => null }));
 
+import { resolveSettingPage } from "@/components/settings/SettingsMenu";
 import SettingsPage from "./page";
 import { saveSettings } from "./actions";
 import { updateSeasonGoal, updateSeasonPlanStart } from "./seasonActions";
@@ -135,6 +136,25 @@ describe("SettingsPageの通常設定の読み込み", () => {
     rerender(await SettingsPage());
     expect(screen.queryByText(/まだ記録がありません/)).toBeNull();
     expect(screen.getByText(/データ品質レポート/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["#settings-heading-macro", "macro"], ["#settings-season", "season"],
+    ["?google_health=cancelled#settings-heading-macro", "health"],
+    ["#settings-health", "health"], ["#other", null], ["", null],
+  ])("設定リンクの行き先を決める %s", (suffix, expected) => {
+    expect(resolveSettingPage(new URL("https://example.test/settings" + suffix))).toBe(expected);
+  });
+
+  it("直接リンクと履歴移動では見出しに移動し、入力は保持する", async () => {
+    history.replaceState(null, "", "/settings#settings-heading-macro");
+    render(await SettingsPage());
+    await waitFor(() => expect(document.getElementById("detail-macro")).toHaveFocus());
+    fireEvent.change(screen.getByPlaceholderText("2000"), { target: { value: "2200" } });
+    history.replaceState(null, "", "/settings");
+    fireEvent(window, new PopStateEvent("popstate"));
+    await waitFor(() => expect(document.getElementById("menu-macro")).toHaveFocus());
+    expect(screen.getByPlaceholderText("2000")).toHaveValue(2200);
   });
 
   it("6つの入口から詳細を切り替えても入力と未保存表示が残る", async () => {
