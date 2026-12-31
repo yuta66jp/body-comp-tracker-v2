@@ -1,10 +1,11 @@
 "use client";
 
-import { useId } from "react";
-import { Area, Bar, ReferenceLine, type BarShapeProps, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useId, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { Area, Bar, ReferenceLine, type BarShapeProps, CartesianGrid, ComposedChart, Line, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { useIsDark } from "@/lib/hooks/useIsDark";
 import type { TdeeDay } from "@/lib/utils/tdeeTimeline";
 import { getBalanceStatus, isBalanced } from "@/lib/utils/energyBalance";
+import { longDate } from "./TdeeDayDetail";
 import { amount } from "./format";
 
 const barLabels = { good: "目標と同じ方向", neutral: "ほぼ均衡", bad: "逆方向", unknown: "方向未判定" };
@@ -30,6 +31,9 @@ interface Props {
   mode: ChartMode;
   daily: boolean;
   profile: boolean;
+  selected: number | null;
+  onPick: (index: number) => void;
+  seekRef: RefObject<HTMLDivElement | null>;
 }
 
 interface Series {
@@ -50,7 +54,56 @@ function visibleLines(data: TdeeDay[], mode: ChartMode, daily: boolean, profile:
   return lines.filter(line => data.some(row => row[line.key] !== null));
 }
 
-export function TdeeDetailChart({ data, mode, daily, profile }: Props) {
+function DateSelector({ data, mode, selected, onPick, seekRef }: Props) {
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const last = data.length - 1;
+  const current = selected ?? last;
+  const clamp = (i: number) => Math.max(0, Math.min(last, i));
+  const at = (e: PointerEvent<HTMLDivElement>) => {
+    const bounds = e.currentTarget.getBoundingClientRect();
+    const fraction = (e.clientX - bounds.left) / Math.max(1, bounds.width);
+    return clamp(mode === "net" ? Math.floor(fraction * data.length) : Math.round(fraction * last));
+  };
+  const offset = (index: number) => mode === "net" || !last ? (index + 0.5) / data.length : index / last;
+  const focus = selected ?? hover;
+  return (
+    <div role="slider" tabIndex={0} ref={seekRef} aria-label="グラフで日付を選択"
+      aria-valuemin={0} aria-valuemax={last} aria-valuenow={current} aria-valuetext={longDate(data[current]!.date)}
+      className="absolute inset-x-0 top-2 right-[14px] bottom-[30px] left-[46px] cursor-crosshair touch-pan-y select-none focus-visible:outline-2 focus-visible:outline-blue-500"
+      onKeyDown={e => {
+        const keys: Record<string, number> = { Home: 0, End: last, ArrowLeft: current - 1, ArrowDown: current - 1,
+          ArrowRight: current + 1, ArrowUp: current + 1, Enter: current, " ": current };
+        const target = keys[e.key];
+        if (typeof target === "number") { e.preventDefault(); onPick(clamp(target)); }
+      }}
+      onPointerDown={e => {
+        if (e.button !== 0 || !e.isPrimary) return;
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.focus({ preventScroll: true });
+        if (e.pointerType === "mouse") onPick(at(e));
+      }}
+      onPointerMove={e => {
+        if (!drag.current) {
+          if (e.pointerType === "mouse" && selected === null) setHover(at(e));
+        } else if (drag.current.id === e.pointerId && Math.abs(e.clientX - drag.current.x) > 7) onPick(at(e));
+      }}
+      onPointerUp={e => {
+        const start = drag.current;
+        if (!start || start.id !== e.pointerId) return;
+        drag.current = null;
+        if (Math.abs(e.clientY - start.y) < 10 || Math.abs(e.clientX - start.x) > 7) onPick(at(e));
+      }}
+      onPointerLeave={() => setHover(null)}
+      onPointerCancel={() => { drag.current = null; setHover(null); }}>
+      {focus !== null && <span aria-hidden className="pointer-events-none absolute inset-y-0 border-l border-dashed border-slate-500 dark:border-slate-300" style={{ left: offset(focus) * 100 + "%" }} />}
+    </div>
+  );
+}
+
+export function TdeeDetailChart(props: Props) {
+  const { data, mode, daily, profile } = props;
   const id = useId();
   const dark = useIsDark();
   const bars = mode === "net";
@@ -65,7 +118,7 @@ export function TdeeDetailChart({ data, mode, daily, profile }: Props) {
     <>
       <div className="relative mt-3 h-[164px] min-w-0 sm:h-[230px]">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} margin={{ top: 8, right: 14, bottom: 0, left: 0 }}>
+          <ComposedChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 14, bottom: 0, left: 0 }}>
             <defs>
               {lines.map(line => <linearGradient key={line.key} id={id + line.key} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={line.color} stopOpacity={0.14} />
@@ -78,7 +131,6 @@ export function TdeeDetailChart({ data, mode, daily, profile }: Props) {
             <YAxis width={46} tick={tick} tickLine={false} axisLine={false} allowDecimals={false}
               domain={bars ? [(v: number) => Math.min(-100, v - 50), (v: number) => Math.max(100, v + 50)] : [(v: number) => Math.floor((v - 30) / 50) * 50, (v: number) => Math.ceil((v + 30) / 50) * 50]}
               tickFormatter={(v: number) => amount(v, bars)} />
-            <Tooltip formatter={value => amount(Number(value), bars, " kcal/日")} />
             {bars && <ReferenceLine y={0} stroke={tick.fill} strokeWidth={1.25} />}
             {bars && <Bar dataKey="balance" name="平均収支" maxBarSize={32} shape={renderBar} isAnimationActive={false} />}
             {lines.map(({ key, label, color, dash }) => {
@@ -93,6 +145,7 @@ export function TdeeDetailChart({ data, mode, daily, profile }: Props) {
             })}
           </ComposedChart>
         </ResponsiveContainer>
+        <DateSelector {...props} />
       </div>
       <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
         {bars && (Object.keys(barLabels) as (keyof typeof barLabels)[]).map(tone => (
