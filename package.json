@@ -34,7 +34,7 @@
     "eslint-config-next@16.5.3": {
       "eslint-plugin-react-hooks": "7.0.1"
     },
-    "glob@>=10 <14": "14.0.9",
+    "glob@>=10 <14": "15.0.20",
     "parse5@7": "8.1.1",
     "postcss": "8.5.23",
     "test-exclude@7.0.2": {
