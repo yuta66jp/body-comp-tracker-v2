@@ -225,7 +225,7 @@ describe("MonthlyGoalPlanSection — インライン編集", () => {
     expect(called[0]).toMatchObject({ month: "2026-03", targetWeight: 73 });
   });
 
-  it("不正値 (0) を入力して blur すると元の値に戻り onOverridesChange は呼ばれない", async () => {
+  it("不正値 (0) を入力して blur しても入力を保持し onOverridesChange は呼ばれない", async () => {
     const onOverridesChange = jest.fn();
 
     render(
@@ -242,9 +242,36 @@ describe("MonthlyGoalPlanSection — インライン編集", () => {
     fireEvent.blur(input);
 
     await waitFor(() => {
-      // 0 は不正値なので onOverridesChange は呼ばれない
+      expect(input).toHaveValue(0);
+      expect(input).toHaveAttribute("aria-invalid", "true");
       expect(onOverridesChange).not.toHaveBeenCalled();
     });
+  });
+
+  it("Tab移動と同値のEnterで自動は変わらず、固定は明示操作だけ", () => {
+    const onOverridesChange = jest.fn();
+    render(<ControlledSection goalWeight={70} contestDate="2026-06-30" currentWeight={75} onOverridesChange={onOverridesChange} />);
+    const input = screen.getByLabelText("2026年3月 目標体重") as HTMLInputElement;
+    fireEvent.blur(input);
+    fireEvent.change(input, { target: { value: Number(input.value).toFixed(2) } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.blur(input);
+    expect(onOverridesChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "2026年3月 この値で固定" }));
+    expect(onOverridesChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["", "250", "20", "200"])("範囲を確認して入力を保持する %s", value => {
+    const onOverridesChange = jest.fn();
+    render(<ControlledSection goalWeight={70} contestDate="2026-06-30" currentWeight={75} onOverridesChange={onOverridesChange} />);
+    const input = screen.getByLabelText("2026年3月 目標体重");
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+    expect(onOverridesChange).toHaveBeenCalledTimes(value === "20" || value === "200" ? 1 : 0);
+    if (!onOverridesChange.mock.calls.length) {
+      expect(input).toHaveValue(value ? Number(value) : null);
+      expect(input).toHaveAccessibleDescription("20〜200 kgで入力してください");
+    }
   });
 
   it("Enter キー押下でもコミットが実行される", async () => {
@@ -336,11 +363,9 @@ describe("MonthlyGoalPlanSection — 複数月 override", () => {
 
     await waitFor(() => expect(onOverridesChange).toHaveBeenCalledTimes(1));
 
-    // 2回目: 2026-05 を 71 kg に設定
-    const may = screen.getByRole("spinbutton", { name: "2026年5月 目標体重" });
-    fireEvent.change(may, { target: { value: "71" } });
-    fireEvent.blur(may);
-
+    // 再配分された自動値と同じ値を固定する。
+    expect(screen.getByLabelText("2026年5月 目標体重")).toHaveValue(71);
+    fireEvent.click(screen.getByRole("button", { name: "2026年5月 この値で固定" }));
     await waitFor(() => expect(onOverridesChange).toHaveBeenCalledTimes(2));
 
     // 最後の呼び出しで両方の override が含まれている

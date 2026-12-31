@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveSeasonPlanOverrides } from "@/app/settings/seasonActions";
 import type { SeasonLifecycleResult } from "@/app/settings/seasonActions";
@@ -38,6 +38,9 @@ export function SeasonMonthlyGoalPlanSection({
     baseSignature: initialSignature,
     overrides: initialOverrides,
   }));
+  const [inputPending, setInputPending] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const initialPlanStartDate = initialSeason?.monthlyPlanStartDate ?? initialSeason?.startDate ?? "";
   const [resetConfirming, setResetConfirming] = useState(false);
@@ -45,7 +48,7 @@ export function SeasonMonthlyGoalPlanSection({
   const overrides = draft.baseSignature === initialSignature
     ? draft.overrides
     : initialOverrides;
-  const dirty = overrideSignature(overrides) !== initialSignature;
+  const dirty = inputPending || overrideSignature(overrides) !== initialSignature;
   useEffect(() => {
     onEditingChange?.(dirty || busy || resetConfirming);
   }, [dirty, busy, resetConfirming, onEditingChange]);
@@ -71,8 +74,13 @@ export function SeasonMonthlyGoalPlanSection({
     });
   }, [initialSeason, overrides]);
 
+  const handleInputState = useCallback((pending: boolean, error: boolean) => {
+    setInputPending(pending);
+    setInvalid(error);
+  }, []);
+
   async function save(nextOverrides: MonthlyGoalOverride[], resetAll: boolean) {
-    if (!initialSeason) return;
+    if (!initialSeason || invalid || busy) return;
     setBusy(true);
     setMessage(null);
     let result: SeasonLifecycleResult;
@@ -131,6 +139,8 @@ export function SeasonMonthlyGoalPlanSection({
         <>
           <div className="mt-5">
             <MonthlyGoalPlanSection
+              key={revision}
+              onInputState={handleInputState}
               goalWeight={initialSeason.targetWeight}
               contestDate={initialSeason.targetDate}
               phase={initialSeason.phase}
@@ -153,6 +163,7 @@ export function SeasonMonthlyGoalPlanSection({
               hidden={!dirty}
               disabled={!dirty || busy}
               onClick={() => {
+                if (inputPending) setRevision(v => v + 1);
                 setDraft({ baseSignature: initialSignature, overrides: initialOverrides });
                 setMessage(null);
               }}
@@ -163,7 +174,7 @@ export function SeasonMonthlyGoalPlanSection({
             <button
               type="button"
               hidden={!dirty}
-              disabled={!dirty || busy || bulkLimitViolations.length > 0}
+              disabled={!dirty || invalid || busy || bulkLimitViolations.length > 0}
               onClick={() => void save(overrides, false)}
               className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40"
             >
@@ -171,7 +182,7 @@ export function SeasonMonthlyGoalPlanSection({
             </button>
             <button
               type="button"
-              disabled={overrides.length === 0 || busy}
+              disabled={overrides.length === 0 || invalid || busy}
               onClick={() => setResetConfirming(true)}
               className="rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-600 disabled:opacity-40 dark:border-rose-800 dark:text-rose-300"
             >
