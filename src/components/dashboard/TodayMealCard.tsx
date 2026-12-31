@@ -47,7 +47,7 @@ export function TodayMealCard({ today, goals, onOpen }: Props) {
         </button>
         {!goals ? <p className="mt-3 text-sm text-rose-700 dark:text-rose-300">設定目標を取得できませんでした。</p> :
           Object.values(goals).some(value => value == null) && (
-            <Link className="inline-block py-3 text-sm font-medium text-blue-700 dark:text-blue-300" href="/settings#settings-heading-macro">設定で目標マクロを入力</Link>
+            <Link className="inline-block py-3 text-sm font-medium text-blue-700 dark:text-blue-300" href="/settings#settings-heading-macro">設定で摂取目標を入力</Link>
           )}
         {today.suggestSeason && <SeasonLink />}
       </section>
@@ -139,7 +139,7 @@ export function TodayMealCard({ today, goals, onOpen }: Props) {
               </div>
               {!goals ? <p className="mt-3 text-xs text-rose-700 dark:text-rose-300">設定目標を取得できませんでした。</p> :
                 Object.values(goals).some(value => value == null) && (
-                  <Link href="/settings#settings-heading-macro" className="mt-3 inline-block py-1 text-sm font-medium text-blue-700 underline dark:text-blue-300">設定で目標マクロを入力</Link>
+                  <Link href="/settings#settings-heading-macro" className="mt-3 inline-block py-1 text-sm font-medium text-blue-700 underline dark:text-blue-300">設定で摂取目標を入力</Link>
                 )}
               {today.suggestSeason && <SeasonLink />}
             </>

@@ -133,7 +133,7 @@ describe("今日の食事", () => {
       render(<DashboardQuickActions todayMeal={{ ...todayMeal, log: row }} goals={{ ...goals, goalCalories: null }} googleHealthStatus={makeStatus()} />);
       expect(screen.getByRole("button", { name: "食事を記録" })).toBeVisible();
       expect(screen.queryByText("1,780")).toBeNull();
-      expect(screen.getByRole("link", { name: "設定で目標マクロを入力" })).toHaveAttribute("href", "/settings#settings-heading-macro");
+      expect(screen.getByRole("link", { name: "設定で摂取目標を入力" })).toHaveAttribute("href", "/settings#settings-heading-macro");
     }
   );
 
@@ -144,7 +144,7 @@ describe("今日の食事", () => {
     expect(screen.getByText("22 g / 未設定")).toBeVisible();
     expect(screen.getByText("不明 / 60 g")).toBeVisible();
     expect(screen.getByText("残り 198 g")).toBeVisible();
-    expect(screen.getByRole("link", { name: "設定で目標マクロを入力" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "設定で摂取目標を入力" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "食事を追記" })).toBeNull();
   });
 
@@ -167,7 +167,7 @@ describe("今日の食事", () => {
   it("ログや設定の取得失敗を未設定と取り違えない", () => {
     const view = render(<DashboardQuickActions todayMeal={todayMeal} goals={null} googleHealthStatus={makeStatus()} />);
     expect(screen.getByText(/設定目標を取得できません/)).toBeVisible();
-    expect(screen.queryByText("設定で目標マクロを入力")).toBeNull();
+    expect(screen.queryByText("設定で摂取目標を入力")).toBeNull();
     view.rerender(<DashboardQuickActions todayMeal={{ ...todayMeal, failed: true }} goals={goals} googleHealthStatus={makeStatus()} />);
     expect(screen.getByText(/今日の記録を取得できません/)).toBeVisible();
     expect(screen.queryByText("1,780")).toBeNull();

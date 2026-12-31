@@ -176,22 +176,42 @@ describe("SettingsForm — PFC kcal 整合性警告", () => {
   it("差分が閾値以内（100 kcal）のとき警告が表示されない", () => {
     // target: 2040 → |2040 - 1940| = 100 ≤ 100 → 警告なし
     render(<SettingsForm initialSettings={makeMacroSettings(150, 60, 200, 2040)} />);
-    expect(screen.queryByText(/どちらを正として管理するか/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/入力値をご確認ください/)).not.toBeInTheDocument();
   });
 
   it("差分が閾値超過（101 kcal 以上）のとき警告が表示される", () => {
     // target: 2100 → |2100 - 1940| = 160 > 100 → 警告あり
     render(<SettingsForm initialSettings={makeMacroSettings(150, 60, 200, 2100)} />);
-    expect(screen.getByText(/どちらを正として管理するか/)).toBeInTheDocument();
+    expect(screen.getByText(/入力値をご確認ください/)).toBeInTheDocument();
   });
 
   it("警告メッセージに目標カロリー・PFC由来kcal・差分が含まれる", () => {
     // target: 2100, PFC: 1940, diff: 160
     render(<SettingsForm initialSettings={makeMacroSettings(150, 60, 200, 2100)} />);
-    const warning = screen.getByText(/どちらを正として管理するか/);
+    const warning = screen.getByText(/入力値をご確認ください/);
     expect(warning.textContent).toContain("2100");
     expect(warning.textContent).toContain("1940");
     expect(warning.textContent).toContain("160");
+  });
+
+  it("2,200 kcalのPFCと比較して100と101の境界と大小を判別する", () => {
+    const { rerender } = render(<SettingsForm initialSettings={makeMacroSettings(150, 60, 265, 2300)} />);
+    expect(screen.queryByText(/入力値をご確認ください/)).toBeNull();
+    rerender(<SettingsForm initialSettings={makeMacroSettings(150, 60, 265, 2301)} />);
+    expect(screen.getByText(/目標カロリーが101 kcal/)).toBeInTheDocument();
+    rerender(<SettingsForm initialSettings={makeMacroSettings(150, 60, 265, 2099)} />);
+    expect(screen.getByText(/PFCの熱量が101 kcal/)).toBeInTheDocument();
+  });
+
+  it("旧目標のみなら栄養での利用を説明し、新しい入力欄には転記しない", () => {
+    const old = { key: "goal_calories", value_num: 2150, value_str: null, updated_at: null };
+    const { rerender } = render(<SettingsForm initialSettings={[old]} />);
+    expect(screen.getByText(/旧目標の2,150 kcal/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("2000")).toHaveValue(null);
+    rerender(<SettingsForm initialSettings={[old, ...makeMacroSettings(150, 60, 265, 2200)]} />);
+    expect(screen.queryByText(/旧目標/)).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("2000"), { target: { value: "" } });
+    expect(screen.getByText(/保存後、栄養ページでは旧目標/)).toBeInTheDocument();
   });
 
   it("PFC が未入力のとき警告が表示されない", () => {
@@ -200,7 +220,7 @@ describe("SettingsForm — PFC kcal 整合性警告", () => {
       { key: "target_calories_kcal", value_num: 2000, value_str: null, updated_at: null },
     ];
     render(<SettingsForm initialSettings={settings} />);
-    expect(screen.queryByText(/どちらを正として管理するか/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/入力値をご確認ください/)).not.toBeInTheDocument();
   });
 
   it("target_calories_kcal が未入力のとき警告が表示されない", () => {
@@ -211,13 +231,13 @@ describe("SettingsForm — PFC kcal 整合性警告", () => {
       { key: "target_carbs_g",   value_num: 200, value_str: null, updated_at: null },
     ];
     render(<SettingsForm initialSettings={settings} />);
-    expect(screen.queryByText(/どちらを正として管理するか/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/入力値をご確認ください/)).not.toBeInTheDocument();
   });
 
   it("警告が表示されていても保存ボタンが有効のまま（保存をブロックしない）", () => {
     mockSaveSettings.mockResolvedValue({ ok: true });
     render(<SettingsForm initialSettings={makeMacroSettings(150, 60, 200, 2100)} />);
-    expect(screen.getByText(/どちらを正として管理するか/)).toBeInTheDocument();
+    expect(screen.getByText(/入力値をご確認ください/)).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("2000"), { target: { value: "2101" } });
     const saveButton = screen.getByRole("button", { name: /保存/ });
     expect(saveButton).not.toBeDisabled();
@@ -226,12 +246,12 @@ describe("SettingsForm — PFC kcal 整合性警告", () => {
   it("入力変更で警告表示がリアルタイムに更新される", () => {
     // 初期: target=2100, PFC=1940 → 差分 160 → 警告あり
     render(<SettingsForm initialSettings={makeMacroSettings(150, 60, 200, 2100)} />);
-    expect(screen.getByText(/どちらを正として管理するか/)).toBeInTheDocument();
+    expect(screen.getByText(/入力値をご確認ください/)).toBeInTheDocument();
 
     // target_calories_kcal を 1940 に変更 → 差分 0 → 警告消える
     const calInput = screen.getByPlaceholderText("2000") as HTMLInputElement;
     fireEvent.change(calInput, { target: { value: "1940" } });
-    expect(screen.queryByText(/どちらを正として管理するか/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/入力値をご確認ください/)).not.toBeInTheDocument();
   });
 });
 
