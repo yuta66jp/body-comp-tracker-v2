@@ -5,6 +5,7 @@ import type { TimelineSource } from "@/lib/utils/tdeeTimeline";
 import { loadTdeeHistory } from "@/app/tdee/actions";
 import { TdeeExplorer } from "./TdeeExplorer";
 
+jest.mock("recharts", () => ({ ResponsiveContainer: () => null }));
 jest.mock("@/app/tdee/actions", () => ({ loadTdeeHistory: jest.fn() }));
 
 const today = "2026-12-30";
@@ -40,4 +41,23 @@ it("取得失敗時は全期間と誤認させず再試行する", async () => {
   change("all");
   fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
   expect(await screen.findByText(/2020[-/]0?5[-/]0?1/)).toBeInTheDocument();
+});
+
+it("初期2本、TDEE推移、設定の追加系列を切り替え、期間は維持", () => {
+  render(<TdeeExplorer source={source} />);
+  expect(screen.getByText("推定TDEE 14日平均")).toBeVisible();
+  expect(screen.getByText("摂取 7日平均")).toBeVisible();
+  expect(screen.queryByText("日別の推定TDEE")).toBeNull();
+  change("14");
+  fireEvent.click(screen.getByRole("button", { name: "TDEE推移" }));
+  expect(screen.getByText("推定TDEE 7日平均")).toBeVisible();
+  expect(screen.queryByText("摂取 7日平均")).toBeNull();
+  const toggle = screen.getByRole("button", { name: "グラフの表示設定" });
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByLabelText("日別の推定TDEE"));
+  fireEvent.click(screen.getByLabelText(/設定値からの推定/));
+  fireEvent.click(toggle);
+  expect(screen.getByText("日別の推定TDEE")).toBeVisible();
+  expect(screen.getByText("設定値からの推定")).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "グラフと日別の表示期間" })).toHaveValue("14");
 });
