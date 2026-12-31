@@ -77,7 +77,7 @@ it("CSVの複数バッチを保存後に1回だけ更新し、認証切れでも
   const { container } = render(<ImportSection />);
   fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
   fireEvent.click(await screen.findByRole("button", { name: "インポートを確認" }));
-  fireEvent.click(await screen.findByRole("button", { name: "実行する" }));
+  fireEvent.click(await screen.findByRole("button", { name: "51件を取り込む" }));
   await screen.findByText("51 件をインポートしました");
   expect(screen.getByRole("alert").textContent).toContain(AUTH_REQUIRED_MESSAGE);
   expect(importDailyLogs).toHaveBeenCalledTimes(2);
