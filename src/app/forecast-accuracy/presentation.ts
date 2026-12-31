@@ -24,3 +24,10 @@ export function reasonText(w: Week) {
     ["theta:short_history", "計算に必要な期間の記録が不足しています"],
   ]).get(w.primary.reason ?? "") ?? "予測値を算出できませんでした";
 }
+
+const parts = new Map([["kalman", "カルマン"], ["theta", "Theta"], ["mean", "直近7日平均"],
+  ["np", "NeuralProphet"], ["holt", "減衰Holt"], ["local", "局所線形"]]);
+
+export function recipe(weights?: Record<string, number>) {
+  return Object.entries(weights ?? {}).map(([key, v]) => (parts.get(key) ?? key) + " " + v * 100 + "%").join(" ＋ ");
+}
