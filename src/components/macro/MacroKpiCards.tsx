@@ -1,7 +1,9 @@
 "use client";
 
-import { mealDaysLabel } from "@/lib/utils/nutritionRecord";
-import { TrendingDown, TrendingUp, Minus } from "lucide-react";
+import { useId, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { MacroDetails } from "./MacroDetails";
+import type { MacroDay } from "@/lib/utils/calcMacro";
 import type { MacroTargetResult } from "@/lib/queries/settings";
 import type { MacroKpiData, MacroTargets, MacroDiff } from "@/lib/utils/calcMacro";
 
@@ -9,49 +11,8 @@ interface MacroKpiCardsProps {
   kpi:     MacroKpiData;
   targets: MacroTargetResult;
   diff:    MacroDiff;
-  /** "Cut" | "Bulk" | null. null 時は Cut として扱う */
-  phase?:  string | null;
-}
-
-// ─── 週次体重変化の評価 ────────────────────────────────────────────────────────
-
-interface PaceInfo {
-  label: string;
-  /** カード内の短い注意喚起文 */
-  note:  string;
-  /** Tailwind text カラークラス */
-  color: string;
-}
-
-/**
- * weightChangeRate (% / 週) と phase に応じた表示情報を返す。
- *
- * 判定帯域は Cut / Bulk 共通:
- *   < -1.5% | -1.5〜-1.0% | -1.0〜-0.5% | -0.5〜-0.1%
- *   | -0.1〜+0.1% | +0.1〜+0.5% | >= +0.5%
- *
- * ラベルと注意喚起文だけ phase で切り替える。
- * Cut では減量ペースの適否・筋量維持リスクを、
- * Bulk では増量ペースの適否・脂肪増加リスクを伝える。
- */
-function getPaceInfo(rate: number, isBulk: boolean): PaceInfo {
-  if (isBulk) {
-    if (rate < -1.5) return { label: "減少しすぎています",  note: "増量方針から外れている可能性があります",     color: "text-rose-500"    };
-    if (rate < -1.0) return { label: "減少傾向です",        note: "摂取量不足の可能性があります",               color: "text-rose-500"    };
-    if (rate < -0.5) return { label: "やや減少しています",  note: "増量にはやや不足気味です",                   color: "text-amber-600"   };
-    if (rate < -0.1) return { label: "やや緩やかです",      note: "もう少し増量幅を出せる可能性があります",     color: "text-amber-600"   };
-    if (rate < +0.1) return { label: "横ばいです",          note: "維持寄りで、増量としては控えめです",         color: "text-amber-600"   };
-    if (rate < +0.5) return { label: "適正ペースです",      note: "良いペースで進んでいます",                   color: "text-emerald-600" };
-    return             { label: "増量が速すぎます",         note: "脂肪増加が大きくなる可能性があります",       color: "text-rose-500"    };
-  }
-  // Cut（デフォルト）
-  if (rate < -1.5) return { label: "減量が速すぎます",    note: "筋量維持や回復に影響する可能性があります",   color: "text-rose-500"    };
-  if (rate < -1.0) return { label: "やや速めです",        note: "コンディション低下に注意してください",       color: "text-amber-600"   };
-  if (rate < -0.5) return { label: "適正ペースです",      note: "良いペースで進んでいます",                   color: "text-emerald-600" };
-  if (rate < -0.1) return { label: "やや緩やかです",      note: "もう少し減量幅を出せる可能性があります",     color: "text-amber-600"   };
-  if (rate < +0.1) return { label: "横ばいです",          note: "摂取量または活動量の調整余地があります",     color: "text-amber-600"   };
-  if (rate < +0.5) return { label: "やや増加しています",  note: "減量方針から少し外れている可能性があります", color: "text-rose-500"    };
-  return             { label: "増加しています",           note: "摂取量や特殊日の影響を確認してください",     color: "text-rose-500"    };
+  days: MacroDay[];
+  emptyReason: string;
 }
 
 function DiffBadge({ value, unit }: { value: number | null; unit: string }) {
@@ -70,16 +31,10 @@ function WeekDelta({ curr, prev, unit }: { curr: number | null; prev: number | n
   return <span className={`text-xs ${color}`}>前週比 {sign}{d.toLocaleString()} {unit}</span>;
 }
 
-export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps) {
-  const { weekly, prevWeekly, weightChangeRate, period } = kpi;
-  const showYear = period.prevStart.slice(0, 4) !== period.end.slice(0, 4);
-  const formatDate = (date: string) => (showYear ? date : date.slice(5)).replaceAll("-", "/");
-  const isBulk = phase === "Bulk";
-
-  const pace = weightChangeRate !== null
-    ? getPaceInfo(weightChangeRate, isBulk)
-    : null;
-
+export function MacroKpiCards({ kpi, targets, diff, days, emptyReason }: MacroKpiCardsProps) {
+  const { weekly, prevWeekly } = kpi;
+  const [open, setOpen] = useState(false);
+  const id = useId();
   const macros: { key: keyof MacroTargets; label: string; actual: number | null; prevActual: number | null; unit: string }[] = [
     { key: "protein", label: "タンパク質", actual: weekly.avgProtein,  prevActual: prevWeekly.avgProtein,  unit: "g" },
     { key: "fat",     label: "脂質",       actual: weekly.avgFat,      prevActual: prevWeekly.avgFat,      unit: "g" },
@@ -88,26 +43,15 @@ export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps)
 
   return (
     <div className="space-y-4">
-      <div className="space-y-1 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-        <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1">
-          <dt className="font-medium">今週</dt>
-          <dd className="flex flex-wrap gap-x-3 font-medium">
-            <span>{formatDate(period.start)}〜{formatDate(period.end)}</span>
-            <span className="text-balance">{mealDaysLabel(weekly.days, weekly.mealDays)}</span>
-          </dd>
-          <dt className="text-xs text-slate-500 dark:text-slate-400">前週</dt>
-          <dd className="flex flex-wrap gap-x-3 text-xs text-slate-500 dark:text-slate-400">
-            <span>{formatDate(period.prevStart)}〜{formatDate(period.prevEnd)}</span>
-            <span className="text-balance">{mealDaysLabel(prevWeekly.days, prevWeekly.mealDays)}</span>
-          </dd>
-        </dl>
-        {period.bulkStart && period.bulkStart > period.prevStart && (
-          <p className="text-xs">今シーズンの増量計画開始日（{formatDate(period.bulkStart)}）以降のみ集計しています。</p>
-        )}
+      <div className="flex items-center gap-3">
+        <h2 className="font-semibold">1日平均</h2>
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+          className="flex min-h-11 items-center gap-1 text-sm text-slate-600 dark:text-slate-300">
+          集計の詳細 <ChevronDown aria-hidden size={16} className={open ? "rotate-180" : ""} />
+        </button>
       </div>
-      {/* 上段: kcal + 週次体重変化 */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {/* kcal カード */}
+      {weekly.days === 0 ? <p className="text-sm">{emptyReason}</p> : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
           <p className="text-sm font-medium text-gray-500 dark:text-slate-400">週平均カロリー</p>
           <p className="mt-2 text-3xl font-bold text-gray-900 dark:text-slate-300">
@@ -130,37 +74,6 @@ export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps)
           )}
         </div>
 
-        {/* 週次体重変化カード */}
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-gray-500 dark:text-slate-400">週次体重変化</p>
-            {pace !== null ? (
-              weightChangeRate! < 0
-                ? <TrendingDown size={20} className={pace.color} />
-                : weightChangeRate! > 0
-                ? <TrendingUp size={20} className={pace.color} />
-                : <Minus size={20} className="text-gray-300 dark:text-slate-600" />
-            ) : <Minus size={20} className="text-gray-300 dark:text-slate-600" />}
-          </div>
-          <p className="mt-2 text-3xl font-bold text-gray-900 dark:text-slate-300">
-            {weightChangeRate !== null
-              ? `${weightChangeRate > 0 ? "+" : ""}${weightChangeRate.toFixed(2)}%`
-              : "—"}
-          </p>
-          {pace !== null ? (
-            <>
-              <p className={`mt-1 text-sm font-medium ${pace.color}`}>{pace.label}</p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{pace.note}</p>
-            </>
-          ) : (
-            <p className="mt-1 text-sm font-medium text-gray-400 dark:text-slate-500">—</p>
-          )}
-          <p className="mt-2 text-xs text-slate-400">体重を記録した日の平均を前週と比較</p>
-        </div>
-      </div>
-
-      {/* 下段: P / F / C 目標差分カード */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {macros.map(({ key, label, actual, prevActual, unit }) => (
           <div key={key} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
             <p className="text-sm font-medium text-gray-500 dark:text-slate-400">{label}（週平均）</p>
@@ -179,6 +92,10 @@ export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps)
             </div>
           </div>
         ))}
+        </div>
+      )}
+      <div id={id} hidden={!open}>
+        {open && <MacroDetails kpi={kpi} targets={targets} days={days} />}
       </div>
     </div>
   );
