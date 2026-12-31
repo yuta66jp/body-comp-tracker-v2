@@ -44,6 +44,7 @@ interface MonthlyGoalPlanSectionProps {
   planStartWeight?: number | null;
   overrides: MonthlyGoalOverride[];
   onOverridesChange: (overrides: MonthlyGoalOverride[]) => void;
+  onInputState?: (pending: boolean, invalid: boolean) => void;
 }
 
 // ─── 表示ラベル ───────────────────────────────────────────────────────────────
@@ -78,6 +79,11 @@ function warningLabel(w: MonthlyGoalWarning, deadlineLabel: string): string {
 }
 
 // ─── ヘルパー ─────────────────────────────────────────────────────────────────
+
+function validWeight(raw: string) {
+  const n = parseStrictNumber(raw);
+  return n !== null && n >= 20 && n <= 200;
+}
 
 /** "YYYY-MM" → "YYYY年M月" */
 function fmtMonth(ym: string): string {
@@ -122,6 +128,7 @@ export function MonthlyGoalPlanSection({
   planStartWeight,
   overrides,
   onOverridesChange,
+  onInputState,
 }: MonthlyGoalPlanSectionProps) {
   const deadlineLabel = phase === "Bulk" ? "目標日" : "コンテスト日";
 
@@ -159,6 +166,7 @@ export function MonthlyGoalPlanSection({
       planStartWeight={planStartWeight}
       overrides={overrides}
       onOverridesChange={onOverridesChange}
+      onInputState={onInputState}
       deadlineLabel={deadlineLabel}
       phase={phase}
     />
@@ -198,6 +206,7 @@ interface PlanContentProps {
   planStartWeight?: number | null;
   overrides: MonthlyGoalOverride[];
   onOverridesChange: (overrides: MonthlyGoalOverride[]) => void;
+  onInputState?: (pending: boolean, invalid: boolean) => void;
   deadlineLabel: string;
   phase?: string;
 }
@@ -212,6 +221,7 @@ function PlanContent({
   planStartWeight,
   overrides,
   onOverridesChange,
+  onInputState,
   deadlineLabel,
   phase,
 }: PlanContentProps) {
@@ -234,12 +244,6 @@ function PlanContent({
     [currentWeight, today, goalWeight, contestDate, overrides, phase, planStartDate, planStartMonth, planStartWeight]
   );
 
-  // plan.entries の month + targetWeight の両方を含む signature を作成する。
-  // 月構造が変わった場合だけでなく、goalWeight / contestDate / currentWeight の変更で
-  // targetWeight が再計算された場合も inputValues を再同期する必要があるため。
-  const planSignature = plan.entries
-    .map((e) => `${e.month}:${e.targetWeight}`)
-    .join(",");
   const bulkLimitViolations =
     phase === "Bulk" && planStartDate
       ? findBulkMonthlyGainLimitViolations({
@@ -249,21 +253,13 @@ function PlanContent({
         })
       : [];
 
-  const [inputValues, setInputValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      plan.entries.map((e) => [e.month, e.targetWeight.toFixed(1)])
-    )
-  );
-
+  // 入力中の月だけを保持し、他の月は再配分後の値を直接使う。
+  const [inputValues, setInputValues] = useState<Record<string, string>>({});
+  const pending = Object.keys(inputValues).length > 0;
+  const invalid = Object.values(inputValues).some(raw => !validWeight(raw));
   useEffect(() => {
-    setInputValues(
-      Object.fromEntries(
-        plan.entries.map((e) => [e.month, e.targetWeight.toFixed(1)])
-      )
-    );
-    // planSignature が変わったとき (月構造変化 or targetWeight 変化) に再同期する
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planSignature]);
+    onInputState?.(pending, invalid);
+  }, [pending, invalid, onInputState]);
 
   // プランに errors がある場合はエラー表示
   if (!plan.isValid) {
@@ -293,26 +289,24 @@ function PlanContent({
    * override 配列に upsert し、親に通知する。
    * buildMonthlyGoalPlan が全体を再構築するため、他月の manual override は保持される。
    */
-  function handleCommit(month: string) {
-    const raw = inputValues[month] ?? "";
-    const parsed = parseStrictNumber(raw);
+  function clearInput(month: string) {
+    setInputValues(prev => {
+      const next = { ...prev };
+      delete next[month];
+      return next;
+    });
+  }
 
-    if (parsed === null || parsed < 20 || parsed > 200) {
-      // 不正値: 元の plan 値に戻す
-      const entry = plan.entries.find((e) => e.month === month);
-      if (entry) {
-        setInputValues((prev) => ({
-          ...prev,
-          [month]: entry.targetWeight.toFixed(1),
-        }));
-      }
-      return;
-    }
-
-    // override 配列に upsert する (他月の override はすべて保持)
-    const newOverrides = upsertOverride(overrides, { month, targetWeight: parsed });
-    onOverridesChange(newOverrides);
-    // inputValues は planSignature 変化で useEffect により再同期される
+  function handleCommit(month: string, pin = false) {
+    const entry = plan.entries.find(e => e.month === month);
+    if (!entry) return;
+    const display = entry.targetWeight.toFixed(1);
+    const raw = inputValues[month] ?? display;
+    if (!validWeight(raw)) return;
+    const targetWeight = parseStrictNumber(raw)!;
+    clearInput(month);
+    if (targetWeight === Number(display) && !pin) return;
+    onOverridesChange(upsertOverride(overrides, { month, targetWeight }));
   }
 
   /**
@@ -320,6 +314,7 @@ function PlanContent({
    * override 配列からその月を削除し、buildMonthlyGoalPlan が auto に戻す。
    */
   function handleReset(month: string) {
+    clearInput(month);
     const newOverrides = overrides.filter((o) => o.month !== month);
     onOverridesChange(newOverrides);
   }
@@ -378,7 +373,9 @@ function PlanContent({
                           step="0.1"
                           min="20"
                           max="200"
-                          value={inputValues[entry.month] ?? ""}
+                          value={inputValues[entry.month] ?? entry.targetWeight.toFixed(1)}
+                          aria-invalid={entry.month in inputValues && !validWeight(inputValues[entry.month]!)}
+                          aria-describedby={entry.month in inputValues && !validWeight(inputValues[entry.month]!) ? "monthly-error-" + entry.month : undefined}
                           onChange={(e) => handleChange(entry.month, e.target.value)}
                           onBlur={() => handleCommit(entry.month)}
                           onKeyDown={(e) => {
@@ -392,6 +389,9 @@ function PlanContent({
                         />
                         <span className="text-xs text-slate-400 dark:text-slate-500">kg</span>
                       </div>
+                    )}
+                    {entry.month in inputValues && !validWeight(inputValues[entry.month]!) && (
+                      <p role="alert" id={"monthly-error-" + entry.month} className="mt-1 text-xs text-rose-600 dark:text-rose-300">20〜200 kgで入力してください</p>
                     )}
                   </td>
 
@@ -443,11 +443,14 @@ function PlanContent({
                           解除
                         </button>
                       </div>
-                    ) : (
+                    ) : (<>
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-400 dark:bg-slate-700 dark:text-slate-400">
                         自動
                       </span>
-                    )}
+                      <button type="button" className="block min-h-10 text-xs text-blue-600 dark:text-blue-300"
+                        aria-label={fmtMonth(entry.month) + " この値で固定"}
+                        onClick={() => handleCommit(entry.month, true)}>この値で固定</button>
+                    </>)}
                   </td>
 
                 </tr>

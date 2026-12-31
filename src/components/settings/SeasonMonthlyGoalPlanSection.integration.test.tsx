@@ -95,6 +95,21 @@ describe("SeasonMonthlyGoalPlanSection", () => {
     expect(screen.queryByRole("button", { name: "月別目標を保存" })).toBeNull();
   });
 
+  it("入力エラーを他の月の再配分後も保ち、保存せずに取り消せる", () => {
+    render(<SeasonMonthlyGoalPlanSection initialSeason={activeSeason} today="2026-04-01" />);
+    const input = screen.getByLabelText("2026年4月 目標体重");
+    fireEvent.change(input, { target: { value: "250" } });
+    fireEvent.blur(input);
+    const may = screen.getByLabelText("2026年5月 目標体重");
+    fireEvent.change(may, { target: { value: "71.2" } });
+    fireEvent.blur(may);
+    expect(input).toHaveValue(250);
+    expect(screen.getByRole("button", { name: "月別目標を保存" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "未保存の変更を元に戻す" }));
+    expect(screen.getByLabelText("2026年4月 目標体重")).not.toHaveValue(250);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("確認後に進行中シーズンのoverrideを全件解除する", async () => {
     render(<SeasonMonthlyGoalPlanSection initialSeason={activeSeason} today="2026-04-01" />);
 
