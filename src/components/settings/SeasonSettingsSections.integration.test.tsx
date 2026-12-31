@@ -51,7 +51,7 @@ const logs = [
 ];
 
 function openPlanStart() {
-  fireEvent.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
+  fireEvent.click(screen.getByRole("button", { name: "目標を変更" }));
   fireEvent.click(screen.getByRole("button", { name: "増量計画開始日" }));
 }
 
@@ -110,7 +110,7 @@ describe("SeasonSettingsSections", () => {
 
   it("Cutでは最終目標を編集でき、増量計画開始日の編集は表示しない", () => {
     render(<SeasonSettingsSections initialSeason={{ ...season, phase: "Cut", targetWeight: 70, monthlyPlanOverrides: [] }} weightLogs={logs} today="2026-04-10" />);
-    fireEvent.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
+    fireEvent.click(screen.getByRole("button", { name: "目標を変更" }));
     expect(screen.getByLabelText("変更後の目標日")).toBeEnabled();
     expect(screen.queryByRole("button", { name: "増量計画開始日" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("増量計画開始日")).not.toBeInTheDocument();
@@ -123,13 +123,13 @@ describe("SeasonSettingsSections", () => {
     const initialValue = (input as HTMLInputElement).value;
     await user.clear(input);
     await user.type(input, "76.2");
-    await user.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
+    await user.click(screen.getByRole("button", { name: "目標を変更" }));
     expect(input).toHaveValue(76.2);
-    expect(screen.getByRole("button", { name: "シーズン設定を編集" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "目標を変更" })).toBeDisabled();
     expect(screen.queryByLabelText("変更後の目標日")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "未保存の変更を元に戻す" }));
     expect(input).toHaveValue(Number(initialValue));
-    await user.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
+    await user.click(screen.getByRole("button", { name: "目標を変更" }));
     expect(input).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "キャンセル" }));
     expect(input).toBeEnabled();
@@ -163,7 +163,7 @@ describe("SeasonSettingsSections", () => {
     fireEvent.click(screen.getByRole("button", { name: "月別目標を保存" }));
     await waitFor(() => expect(screen.getByText("保存に失敗しました")).toBeInTheDocument());
     expect(input).toHaveValue(76.6);
-    expect(screen.getByRole("button", { name: "シーズン設定を編集" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "目標を変更" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "未保存の変更を元に戻す" })).toBeEnabled();
   });
 

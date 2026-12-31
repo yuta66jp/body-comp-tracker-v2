@@ -90,12 +90,11 @@ test("設定ページ: 設定セクションが表示できる", async ({ page }
   const settings = page.getByRole("navigation", { name: "設定項目" });
   await expect(settings.getByRole("button")).toHaveCount(6);
   await settings.getByRole("button", { name: /シーズンと体重目標/ }).click();
-  // シーズン設定と月別目標の役割を分けて表示する
-  await expect(
-    page.getByRole("button", { name: /^(シーズンを開始|次のシーズンを開始)$/ })
-  ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "シーズン設定", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "月別目標", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(シーズンを開始|目標を変更)$/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "シーズン設定" })).toBeVisible();
+  if (await page.getByRole("button", { name: "目標を変更" }).isVisible()) {
+    await expect(page.getByRole("heading", { name: "月別目標", exact: true })).toBeVisible();
+  }
   await expect(page.getByRole("heading", { name: "目標・身体情報", exact: true })).toBeHidden();
 });
 
