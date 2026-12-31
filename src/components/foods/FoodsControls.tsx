@@ -3,6 +3,9 @@
 import { createContext, type MutableRefObject } from "react";
 import { Plus } from "lucide-react";
 
+type CreateIngredient = (name: string, select: (saved: string) => void) => void;
+export const RegisterIngredient = createContext<CreateIngredient | null>(null);
+
 export type CloseDraft = (afterClose: () => void) => void;
 export const DraftContext = createContext<MutableRefObject<CloseDraft | null> | null>(null);
 

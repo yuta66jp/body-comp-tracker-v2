@@ -12,7 +12,9 @@ import type { QueryResult } from "@/lib/queries/queryResult";
 import { FoodTable } from "./FoodTable";
 import { MenuTable } from "./MenuTable";
 import { RecipeTable } from "./RecipeTable";
-import { DraftContext, type CloseDraft } from "./FoodsControls";
+import { mutate } from "swr";
+import { FoodEditor } from "./FoodEditor";
+import { RegisterIngredient, DraftContext, type CloseDraft } from "./FoodsControls";
 
 const tabs = [
   { id: "single", label: "単品", Icon: Apple },
@@ -28,6 +30,7 @@ interface WorkspaceProps {
 
 export function FoodsWorkspace({ foods, recipes, menus }: WorkspaceProps) {
   const [tab, setTab] = useState(0);
+  const [child, setChild] = useState<{ name: string; select: (saved: string) => void } | null>(null);
   const [updatedFoods, setUpdatedFoods] = useState<FoodMaster[]>();
   const [updatedMenus, setUpdatedMenus] = useState<MenuEntry[]>();
   const sets = updatedMenus ?? (menus.kind === "ok" ? menus.data : null);
@@ -39,6 +42,7 @@ export function FoodsWorkspace({ foods, recipes, menus }: WorkspaceProps) {
   const list = updatedFoods ?? (foods.kind === "ok" ? foods.data : null);
 
   function select(index: number) {
+    if (child) return;
     if (index === tab) return;
     function move() {
       setTab(index);
@@ -49,6 +53,7 @@ export function FoodsWorkspace({ foods, recipes, menus }: WorkspaceProps) {
   }
 
   useEffect(() => {
+    if (child) return;
     const followHash = () => {
       if (window.location.hash === "#recipes") {
         const move = () => setTab(1);
@@ -56,10 +61,10 @@ export function FoodsWorkspace({ foods, recipes, menus }: WorkspaceProps) {
         else move();
       }
     };
-    followHash();
+    if (window.location.hash === "#recipes" && !activeDraft.current) followHash();
     window.addEventListener("hashchange", followHash);
     return () => window.removeEventListener("hashchange", followHash);
-  }, []);
+  }, [child]);
 
   function failure(label: string) {
     return (
@@ -91,21 +96,31 @@ export function FoodsWorkspace({ foods, recipes, menus }: WorkspaceProps) {
             </button>
           ))}
         </div>
-        <DraftContext.Provider value={activeDraft}>
-          <div id="single-panel" role="tabpanel" aria-labelledby="single-tab" hidden={tab !== 0}>
-            {list ? <FoodTable initialFoods={list} onFoodsChange={setUpdatedFoods} menus={sets}
-              onEditSet={name => { select(2); editor.current?.(name); }} /> : failure("単品")}
-          </div>
-          <div id="recipes-panel" role="tabpanel" aria-labelledby="recipes-tab" hidden={tab !== 1}>
-            {!list && failure("材料の候補")}
-            {recipes.kind === "ok" ? <RecipeTable initialRecipes={recipes.data} foods={list ?? []} unavailable={!list} /> : failure("料理")}
-          </div>
-          <div id="sets-panel" role="tabpanel" aria-labelledby="sets-tab" hidden={tab !== 2}>
-            {!sets ? failure("セット") : list
-              ? <MenuTable initialMenus={sets} editor={editor} onMenusChange={setUpdatedMenus} foods={list} />
-              : <>{failure("セットの栄養計算に使う単品")}<ul>{sets.map(menu => <li key={menu.name}>{menu.name}・合計 —</li>)}</ul></>}
-          </div>
-        </DraftContext.Provider>
+        <RegisterIngredient.Provider value={list ? (name, select) => setChild({ name, select }) : null}>
+          <DraftContext.Provider value={activeDraft}>
+            <div id="single-panel" role="tabpanel" aria-labelledby="single-tab" hidden={tab !== 0}>
+              {list ? <FoodTable initialFoods={list} onFoodsChange={setUpdatedFoods} menus={sets}
+                onEditSet={name => { select(2); editor.current?.(name); }} /> : failure("単品")}
+            </div>
+            <div id="recipes-panel" role="tabpanel" aria-labelledby="recipes-tab" hidden={tab !== 1}>
+              {!list && failure("材料の候補")}
+              {recipes.kind === "ok" ? <RecipeTable initialRecipes={recipes.data} foods={list ?? []} unavailable={!list} /> : failure("料理")}
+            </div>
+            <div id="sets-panel" role="tabpanel" aria-labelledby="sets-tab" hidden={tab !== 2}>
+              {!sets ? failure("セット") : list
+                ? <MenuTable initialMenus={sets} editor={editor} onMenusChange={setUpdatedMenus} foods={list} />
+                : <>{failure("セットの栄養計算に使う単品")}<ul>{sets.map(menu => <li key={menu.name}>{menu.name}・合計 —</li>)}</ul></>}
+            </div>
+          </DraftContext.Provider>
+        </RegisterIngredient.Provider>
+        {child && list && <FoodEditor draft={{ name: child.name }} foods={list} menus={sets} nested
+          onClose={() => setChild(null)} onSaved={food => {
+            const next = [...list, food];
+            setUpdatedFoods(next);
+            void mutate("food_master", next, { revalidate: true });
+            child.select(food.name);
+            setChild(null);
+          }} />}
       </div>
     </PageShell>
   );

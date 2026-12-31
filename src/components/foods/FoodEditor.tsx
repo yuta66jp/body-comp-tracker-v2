@@ -42,13 +42,14 @@ function fields(food?: FoodMaster): NewFood {
 
 interface EditorProps {
   draft: FoodDraft;
+  nested?: boolean;
   foods: FoodMaster[];
   menus: MenuEntry[] | null;
   onClose: () => void;
   onSaved: (food: FoodMaster) => void;
 }
 
-export function FoodEditor({ draft, foods, menus, onClose, onSaved }: EditorProps) {
+export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: EditorProps) {
   const { original, copy } = draft;
   const initial = fields(original);
   const [form, setForm] = useState<NewFood>(() => copy
@@ -66,7 +67,8 @@ export function FoodEditor({ draft, foods, menus, onClose, onSaved }: EditorProp
   const categories = Array.from(new Set(foods.map(food => food.category).filter((c): c is string => !!c))).sort();
   const newCategory = categories.reduce((value, category) => value === category ? value + "_" : value, "__NEW__");
   const references = original ? usedBy(menus, original.name) : [];
-  const dirty = !!weight || (Object.keys(form) as (keyof NewFood)[]).some(key => form[key] !== initial[key]);
+  const dirty = !!weight || (Object.keys(form) as (keyof NewFood)[]).some(key =>
+    form[key] !== (nested && key === "name" ? draft.name : initial[key]));
   const guard = useDraftGuard(dirty, isSaving, onClose);
 
   function switchBasis() {
@@ -129,6 +131,7 @@ export function FoodEditor({ draft, foods, menus, onClose, onSaved }: EditorProp
         <button type="button" onClick={() => void handleAdd()} disabled={isSaving} className={saveClass}>{isSaving ? "保存中..." : "保存"}</button>
       </>}>
       <fieldset disabled={isSaving} onKeyDown={guard.onKeyDown} className="min-w-0">
+        {nested && <p className="mb-3 text-xs">登録した単品は、元の料理・セットの編集を取り消しても残ります。戻ってから材料に追加してください。</p>}
         {original && <p className="mb-3 text-xs">名前は固定です。別の商品として残す場合は「複製」を使ってください。
           {references ? "使用中のセット " + references.length + "件" : "使用先を確認できません。"}</p>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

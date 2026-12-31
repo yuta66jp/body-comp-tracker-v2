@@ -187,6 +187,7 @@ describe("MenuTable — 保存成功（新規）", () => {
     // 食品を選択して追加
     const foodSelect = screen.getByLabelText("セットに追加する食品");
     fireEvent.change(foodSelect, { target: { value: "鶏むね肉" } });
+    fireEvent.click(screen.getByRole("option", { name: /鶏むね肉 .*kcal/ }));
     // Plus アイコンを持つボタンは「新規セット」ボタンと食品追加ボタンの 2 つあるため、最後を使用
     const plusButtons = screen.getAllByRole("button").filter(
       (b) => b.querySelector("[data-testid='icon-plus']")
@@ -358,6 +359,7 @@ describe("セットの分量", () => {
   const change = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
   const pick = (value: string) => {
     change(screen.getByLabelText("セットに追加する食品"), "鶏むね肉");
+    fireEvent.click(screen.getByRole("option", { name: /鶏むね肉 .*kcal/ }));
     change(screen.getByLabelText("セットに追加する分量 (g)"), value);
     fireEvent.click(screen.getByRole("button", { name: "セットに食品を追加" }));
   };
@@ -420,7 +422,8 @@ describe("セットの分量", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/9999/);
     fireEvent.click(screen.getByText("保存"));
     expect(mockUpdateMenu).not.toHaveBeenCalled();
-    pick("1.5");
+    change(screen.getByLabelText("セットに追加する分量 (g)"), "1.5");
+    fireEvent.click(screen.getByRole("button", { name: "セットに食品を追加" }));
     expect(amount).toHaveValue(9999);
     fireEvent.click(screen.getByText("保存"));
     await screen.findByText("✓ セットを保存しました");
@@ -444,6 +447,7 @@ it("分量編集中の行を固定し、未追加分を無視して保存しな�
     expect(first).toHaveFocus();
   }
   fireEvent.change(screen.getByLabelText("セットに追加する食品"), { target: { value: "白米" } });
+  fireEvent.click(screen.getByRole("option", { name: /白米 .*kcal/ }));
   fireEvent.change(screen.getByLabelText("セットに追加する分量 (g)"), { target: { value: "55" } });
   fireEvent.click(screen.getByText("保存"));
   expect(mockUpdateMenu).not.toHaveBeenCalled();
@@ -488,6 +492,7 @@ it("未登録の食品を0扱いせず、分量を維持して代わりの単品
   fireEvent.click(screen.getByLabelText("旧商品を置き換える"));
   expect(screen.getByLabelText("セットに追加する分量 (g)")).toHaveValue(30);
   fireEvent.change(screen.getByLabelText("セットに追加する食品"), { target: { value: "ホエイ" } });
+  fireEvent.click(screen.getByRole("option", { name: /ホエイ .*kcal/ }));
   fireEvent.click(screen.getByText("保存"));
   expect(mockUpdateMenu).not.toHaveBeenCalled();
   fireEvent.click(screen.getByLabelText("置き換える"));
@@ -508,6 +513,7 @@ it("置き換えを取り消せて、再選択で同じ食品にまとめられ�
   fireEvent.click(screen.getByText("選択を取り消す"));
   fireEvent.click(screen.getByLabelText("旧商品を置き換える"));
   fireEvent.change(screen.getByLabelText("セットに追加する食品"), { target: { value: "白米" } });
+  fireEvent.click(screen.getByRole("option", { name: /白米 .*kcal/ }));
   fireEvent.click(screen.getByLabelText("置き換える"));
   expect(screen.getByLabelText("白米の分量 (g)")).toHaveValue(130);
   expect(screen.queryByLabelText("旧商品を置き換える")).toBeNull();
