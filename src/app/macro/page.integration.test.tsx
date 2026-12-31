@@ -6,7 +6,9 @@ import { dateRangeStr } from "@/lib/utils/date";
 import type { MacroDailyLog } from "@/lib/supabase/types";
 import { MacroStackedChart } from "@/components/macro/MacroStackedChart";
 
-jest.mock("@/components/macro/MacroStackedChart", () => ({ MacroStackedChart: jest.fn(() => null) }));
+jest.mock("@/components/macro/MacroStackedChart", () => ({
+  MacroStackedChart: jest.fn(jest.requireActual("@/components/macro/MacroStackedChart").MacroStackedChart),
+}));
 jest.mock("@/lib/queries/seasons", () => ({ fetchActiveSeason: jest.fn() }));
 let mockTargets: import("@/lib/queries/settings").MacroTargetResult;
 jest.mock("@/lib/queries/settings", () => ({
@@ -345,4 +347,48 @@ it("推移と日別は同じ暦日を使い、週を動かしても選択日数�
   expect(plot()).toHaveLength(60);
   period(7);
   expect(screen.queryByRole("navigation", { name: "日別のページ" })).not.toBeInTheDocument();
+});
+it("日別の選択は指標を切り替えても維持し、閉じたら棒に戻る", async () => {
+  jest.setSystemTime(new Date("2026-12-30T00:00Z"));
+  mockTargets = { ...mockTargets, calories: 2200 };
+  mockRows = [
+    { ...row("2026-12-29", 2043), protein: 132, fat: 75, carbs: 210 },
+    { ...row("2026-12-30", 620), nutrition_status: "draft" },
+  ];
+  render(await MacroPage());
+  const bar = screen.getByRole("button", { name: /12\/29.*の内訳/ });
+  const panel = () => screen.queryByRole("region", { name: "選択日の栄養内訳" });
+  expect(panel()).not.toBeInTheDocument();
+  fireEvent.click(bar);
+  expect(panel()).toHaveTextContent("2,043 kcal");
+  for (const value of ["132 g", "75 g", "210 g"]) expect(panel()).toHaveTextContent(value);
+  const metric = screen.getByRole("combobox", { name: "推移を表示する指標" });
+  fireEvent.change(metric, { target: { value: "fat" } });
+  expect(panel()).toHaveTextContent("目標 60 g（目標差 +15 g）");
+  fireEvent.change(metric, { target: { value: "calories" } });
+  fireEvent.keyDown(bar, { key: "ArrowRight" });
+  expect(panel()).toHaveTextContent("入力中（週集計外）");
+  expect(panel()).toHaveTextContent("目標まで 1,580 kcal");
+  expect(screen.getByRole("button", { name: "翌日" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "前日" }));
+  expect(bar).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "選択日の詳細を閉じる" }));
+  expect(panel()).not.toBeInTheDocument();
+  expect(bar).toHaveFocus();
+});
+
+it("欠測日を飛ばさず選択し、期間外への短縮・週移動で解除する", async () => {
+  mockRows = [row("2026-12-29"), row("2026-12-22")];
+  const view = render(await MacroPage());
+  period(14);
+  fireEvent.click(screen.getByRole("button", { name: /12\/16.*の内訳/ }));
+  expect(screen.getByRole("button", { name: "前日" })).toBeDisabled();
+  expect(screen.getByRole("region", { name: "選択日の栄養内訳" })).toHaveTextContent("栄養の記録はありません");
+  period(7);
+  expect(screen.queryByRole("button", { name: "前日" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /12\/28.*の内訳/ }));
+  period(14);
+  expect(screen.getByRole("button", { name: "前日" })).toBeVisible();
+  view.rerender(await week("2026-12-22"));
+  expect(screen.queryByRole("button", { name: "前日" })).not.toBeInTheDocument();
 });

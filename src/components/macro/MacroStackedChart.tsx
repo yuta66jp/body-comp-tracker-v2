@@ -3,6 +3,8 @@
 import { useId } from "react";
 import { BarChart, Bar, ResponsiveContainer, YAxis, type BarShapeProps } from "recharts";
 import { pfcEnergyShare, type MacroDay, type MacroTargets } from "@/lib/utils/calcMacro";
+import { nutritionStateLabels } from "@/lib/utils/nutritionRecord";
+import { dayLabel } from "./MacroDayDetail";
 import { intakeColors, macroMetrics, pfcSeries, type TrendMetric } from "./macroMetrics";
 
 interface MacroPoint {
@@ -17,6 +19,9 @@ interface MacroStackedChartProps {
   metric: TrendMetric;
   targets: MacroTargets;
   bulkStart: string | null;
+  selected: string | null;
+  onSelect: (date: string) => void;
+  onClose: () => void;
 }
 
 export function normalizeMacroPoint(d: MacroPoint) {
@@ -46,7 +51,7 @@ export function macroPlot(data: MacroDay[], metric: TrendMetric, targets: MacroT
 
 const hatch = "bg-[repeating-linear-gradient(135deg,#3b82f6_0px,#3b82f6_2px,#dbeafe_2px,#dbeafe_4px)]";
 
-export function MacroStackedChart({ data, metric, targets, bulkStart }: MacroStackedChartProps) {
+export function MacroStackedChart({ data, metric, targets, bulkStart, selected, onSelect, onClose }: MacroStackedChartProps) {
   const { points, target, unit, top } = macroPlot(data, metric, targets);
   const pattern = useId().replaceAll(":", "");
   const ratio = metric === "ratio";
@@ -71,7 +76,7 @@ export function MacroStackedChart({ data, metric, targets, bulkStart }: MacroSta
 
   return (
     <div className="mt-3 text-xs text-slate-600 dark:text-slate-300">
-      <div role="img" aria-label={`${title}（${unit}）の日別推移`} className="relative ml-10 mt-5">
+      <div role="group" aria-label={`${title}（${unit}）の日別推移`} className="relative ml-10 mt-5">
         <div aria-hidden className="relative h-[132px] md:h-[clamp(155px,14vw,210px)]">
           {ticks.map(t => (
             <div key={t} className="absolute inset-x-0 border-t border-slate-200 dark:border-slate-700" style={{ bottom: 100 * t / top + "%" }}>
@@ -101,14 +106,34 @@ export function MacroStackedChart({ data, metric, targets, bulkStart }: MacroSta
               style={{ left: 100 * boundary / count + "%" }} />
           )}
         </div>
-        <div aria-hidden className="absolute inset-0 flex">
+        <div className="absolute inset-0 flex">
           {points.map(({ day, state }, i) => {
+            const picked = selected === day.fullDate;
             const tick = count === 7 || i === count - 1 || i % Math.ceil(count / 4) === 0;
             return (
               <div key={day.fullDate} className="relative flex min-w-0 flex-1 flex-col items-center justify-end">
-                {state !== "実績" && <span className="mb-1 text-[10px] font-bold">{state === "未記録" ? "―" : state === "内訳なし" ? "◇" : "○"}</span>}
-                {day.excluded && <span className="absolute -top-3 text-[9px]">×</span>}
-                {tick && <span className={`absolute top-full mt-1.5 whitespace-nowrap text-[11px] tabular-nums ${count > 7 && i === 0 ? "left-0" : count > 7 && i === count - 1 ? "right-0" : ""}`}>
+                <button
+                  id={`macro-bar-${day.fullDate}`}
+                  type="button"
+                  aria-label={`${dayLabel(day)}の内訳・${nutritionStateLabels[day.state]}`}
+                  aria-pressed={picked}
+                  tabIndex={picked || (!selected && i === count - 1) ? 0 : -1}
+                  className="absolute inset-x-0 top-0 -bottom-6 z-10 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-blue-600 aria-pressed:bg-blue-500/10 aria-pressed:ring-2 aria-pressed:ring-blue-600 dark:aria-pressed:ring-blue-300"
+                  onClick={() => onSelect(day.fullDate)}
+                  onKeyDown={event => {
+                    if (event.key === "Escape") onClose();
+                    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                    event.preventDefault();
+                    const next = data[i + (event.key === "ArrowLeft" ? -1 : 1)];
+                    if (next) {
+                      onSelect(next.fullDate);
+                      document.getElementById("macro-bar-" + next.fullDate)?.focus({ preventScroll: true });
+                    }
+                  }}
+                />
+                {state !== "実績" && <span aria-hidden className="mb-1 text-[10px] font-bold">{state === "未記録" ? "―" : state === "内訳なし" ? "◇" : "○"}</span>}
+                {day.excluded && <span aria-hidden className="absolute -top-3 text-[9px]">×</span>}
+                {tick && <span aria-hidden className={`absolute top-full mt-1.5 whitespace-nowrap text-[11px] tabular-nums ${count > 7 && i === 0 ? "left-0" : count > 7 && i === count - 1 ? "right-0" : ""}`}>
                   {count === 7 && i !== 0 && !day.date.endsWith("-01") ? day.date.slice(3) : day.date.replace("-", "/")}
                 </span>}
               </div>
