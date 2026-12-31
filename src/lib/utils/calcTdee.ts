@@ -363,7 +363,7 @@ export function batchTdeeAverage(rows: EnrichedLogPayloadRow[], days: 7 | 14): n
   const last = rows.at(-1);
   if (!last) return null;
   const average = days === 7 ? last.avg_tdee_7d : last.avg_tdee_14d;
-  if (average !== undefined) return average;
+  if (average !== undefined) return Number.isFinite(average) ? average : null;
   const start = addDaysStr(last.log_date, 1 - days);
   if (!start) return null;
   const values = rows
@@ -372,4 +372,16 @@ export function batchTdeeAverage(rows: EnrichedLogPayloadRow[], days: 7 | 14): n
     .filter((value): value is number => value !== null && Number.isFinite(value));
   const minimum = days === 7 ? 3 : 7;
   return values.length >= minimum ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+}
+
+/** 参照できる最新の推定対象日を保持する。計算日時・画面の基準日とは別。 */
+export function tdeeAsOf(input: EnrichedLogPayloadRow[], end: string) {
+  const rows = input.filter(row => row.log_date <= end)
+    .sort((a, b) => a.log_date.localeCompare(b.log_date));
+  return {
+    rows,
+    date: rows.at(-1)?.log_date ?? null,
+    avg7: batchTdeeAverage(rows, 7),
+    avg14: batchTdeeAverage(rows, 14),
+  };
 }

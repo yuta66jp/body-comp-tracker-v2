@@ -2,7 +2,7 @@
 // 設定ページ (settings/page.tsx) と同じ revalidate = 0 とすることで判定一致を保証する。
 export const revalidate = 0;
 
-import { batchTdeeAverage } from "@/lib/utils/calcTdee";
+import { tdeeAsOf } from "@/lib/utils/calcTdee";
 import { StatusNotice } from "@/components/ui/StatusNotice";
 import { WeeklySummary } from "@/components/dashboard/WeeklySummary";
 import { homeProgress } from "@/components/dashboard/homeProgress";
@@ -126,13 +126,14 @@ export default async function DashboardPage() {
   const latestRawLogUpdatedAt: string | null | undefined =
     logsResult.kind === "error"
       ? undefined
-      : logsResult.data.reduce<string | null>((max, l) => {
+      : actualLogs.reduce<string | null>((max, l) => {
           if (!l.updated_at) return max;
           return max === null || l.updated_at > max ? l.updated_at : max;
         }, null);
   const enrichedResult = await fetchEnrichedLogs(latestRawLogUpdatedAt);
 
-  const enrichedRows = enrichedResult.rows;
+  const estimate = tdeeAsOf(enrichedResult.rows, today);
+  const enrichedRows = estimate.rows;
   const enrichedAvailability = enrichedResult.availability;
 
   const sma7 = enrichedRows
@@ -195,7 +196,8 @@ export default async function DashboardPage() {
       ? readinessMetrics.days_to_contest - daysNeeded
       : null;
 
-  const avgTdee14d = batchTdeeAverage(enrichedRows, 14);
+  const avgTdee14d = enrichedAvailability.status === "fresh" && estimate.date === today
+    ? estimate.avg14 : null;
 
   // 今月目標進捗の比較値: 最新体重優先 (単日ノイズ込みの実測値で進捗を把握する)
   // GoalNavigator のペース分析 (refWeight) は引き続き 7日平均優先のままとする

@@ -13,7 +13,7 @@ import { TdeeDetailChart } from "@/components/tdee/TdeeDetailChart";
 import { TdeeDailyTable } from "@/components/tdee/TdeeDailyTable";
 import { TdeeRefreshButton } from "@/components/tdee/TdeeRefreshButton";
 import {
-  batchTdeeAverage,
+  tdeeAsOf,
   calcTheoreticalTdee,
   calcEnergyBalance,
   calcTheoreticalWeightChangePerWeek,
@@ -55,7 +55,8 @@ export default async function TdeePage() {
   const prev7Dates = new Set(dateRangeStr(d14Start, d7End));
 
   const enrichedResult = await fetchEnrichedLogs(latestUpdatedAt);
-  const enrichedRows = enrichedResult.rows;
+  const estimate = tdeeAsOf(enrichedResult.rows, today);
+  const enrichedRows = estimate.rows;
   const enrichedAvailability = enrichedResult.availability;
 
   // current_phase — "Cut" / "Bulk" のみ有効（それ以外は null に落とす）
@@ -120,8 +121,8 @@ export default async function TdeePage() {
         theoretical: theoreticalTdee,
       }));
 
-  const avgTdee = batchTdeeAverage(enrichedRows, 7);
-  const avgTdee14d = batchTdeeAverage(enrichedRows, 14);
+  const avgTdee = estimate.avg7;
+  const avgTdee14d = estimate.avg14;
 
   // KPI: 直近7日平均カロリー — canonical は batchAvgCalories7d (enrich.py の avg_calories_7d 最終値)。
   // 旧バッチ互換 fallback: 直近7暦日の rawLogs calories 平均。
@@ -221,6 +222,9 @@ export default async function TdeePage() {
         </StatusNotice>
       )}
 
+      {estimate.date && estimate.date < today && (
+        <p className="mb-3 text-sm">推定の対象日は {estimate.date} です。</p>
+      )}
       {/* enriched_logs の状態バナー（コンテンツはブロックしない） */}
       {enrichedAvailability.status === "error" && (
         <StatusNotice status="error" className="mb-5">
