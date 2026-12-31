@@ -1,4 +1,4 @@
-import { currentBalance, tdeeWeek, summaryAmounts } from "./tdeeSummary";
+import { currentBalance, tdeeEvidence, tdeeWeek, summaryAmounts } from "./tdeeSummary";
 import type { TdeeDailyLog } from "@/lib/supabase/types";
 
 const end = "2026-12-30";
@@ -37,4 +37,24 @@ it("同じ末日でも編集後の摂取と前回の推定を混ぜない", () =
   expect(summaryAmounts(rows, end, null, last, true)).toMatchObject({ intake: 2028.2, balance: -622 });
   const saved = { ...last, rows: [{ avg_calories_7d: 2028.2 }] };
   expect(summaryAmounts(rows, end, null, saved, false)).toMatchObject({ balance: -622, previous: true });
+});
+
+it("体重4日・食事4日でも同日が1日なら信頼度は低い", () => {
+  const logs = rows.slice(0, 7).map((row, i) => ({
+    ...row, weight: i < 4 ? 70 : 0, calories: i >= 3 ? 2100 : null, nutrition_status: null,
+  }));
+  const evidence = tdeeEvidence(tdeeWeek(logs, end, null), [], end, true, true);
+  expect(evidence).toMatchObject({ weightDays: 4, foodDays: 4, pairedDays: 1, confidence: { level: "low" } });
+});
+
+it("推定日数と同日記録を分け、計算待ちを高にしない", () => {
+  const week = tdeeWeek(rows.map(row => ({ ...row, calories: 2150 })), end, null);
+  const estimates = Array.from({ length: 11 }, (_, i) => ({
+    log_date: "2026-12-" + (19 + i), weight_sma7: 72, tdee_estimated: 2650,
+  }));
+  expect(tdeeEvidence(week, estimates, end, true, true)).toMatchObject({
+    weightDays: 7, foodDays: 6, pairedDays: 6, estimatedDays: 11, draft: 1, legacy: 1, confidence: { level: "high" },
+  });
+  expect(tdeeEvidence(week, estimates, end, true, false).confidence.level).toBe("previous");
+  expect(tdeeEvidence(week, estimates.slice(-4), end, false, true).confidence.level).toBe("pending");
 });

@@ -68,6 +68,8 @@ function SignedKg({ value }: { value: number | null }) {
 
 /** 信頼度バッジ (InsightCard の badge prop として渡す) */
 function ConfidenceBadge({ confidence }: { confidence: TdeeConfidence }) {
+  if (confidence.level === "pending") return <span>判定保留</span>;
+  if (confidence.level === "previous") return <span>前回の推定</span>;
   const ICON_MAP = {
     high:   <ShieldCheck size={12} />,
     medium: <Shield size={12} />,

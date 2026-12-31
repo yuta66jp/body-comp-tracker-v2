@@ -1,9 +1,9 @@
 import type { Season } from "@/lib/domain/season";
-import type { TdeeDailyLog } from "@/lib/supabase/types";
+import type { EnrichedLogPayloadRow, TdeeDailyLog } from "@/lib/supabase/types";
 import { addDaysStr } from "./date";
 import { weeklyNutrition } from "./nutritionRecord";
 import { exclusion as nutritionExclusion } from "./calcMacro";
-import { calcEnergyBalance } from "./calcTdee";
+import { calcTdeeConfidence, calcEnergyBalance } from "./calcTdee";
 
 export type IntakeSeason = Pick<Season, "id" | "phase" | "startDate" | "monthlyPlanStartDate">;
 
@@ -40,4 +40,38 @@ export function summaryAmounts(
     }
   }
   return { week, intake: week.intake, balance: currentBalance(week.intake, estimate.avg14, current), previous: false };
+}
+
+function deviation(values: number[]) {
+  if (values.length < 2) return undefined;
+  const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
+  return Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length);
+}
+
+export function tdeeEvidence(
+  week: ReturnType<typeof tdeeWeek>, rows: EnrichedLogPayloadRow[],
+  estimateDate: string | null, hasEstimate: boolean, current: boolean,
+) {
+  const weights = new Map<string, number>();
+  for (const row of week.days) {
+    if (row.weight !== null && Number.isFinite(row.weight) && row.weight > 0) weights.set(row.log_date, row.weight);
+  }
+  const foods = new Set(week.nutritionLogs.map(row => row.log_date));
+  const pairedDays = [...foods].filter(day => weights.has(day)).length;
+  const end = estimateDate ?? week.end;
+  const start = addDaysStr(end, -13) ?? end;
+  const estimates = new Map<string, number>();
+  for (const row of rows) {
+    if (row.log_date >= start && row.log_date <= end && row.tdee_estimated !== null && Number.isFinite(row.tdee_estimated)) {
+      estimates.set(row.log_date, row.tdee_estimated);
+    }
+  }
+  const recent = [...estimates].filter(([date]) => date >= week.start && date <= week.end);
+  const confidence = calcTdeeConfidence({
+    pairedDays, hasTdeeEstimate: hasEstimate, current,
+    weightStdDev: deviation([...weights.values()]),
+    tdeeStdDev: deviation(recent.map(([, v]) => v)),
+  });
+  return { start, end, estimatedDays: estimates.size, weightDays: weights.size,
+    foodDays: foods.size, pairedDays, confidence, ...week.mealDays };
 }
