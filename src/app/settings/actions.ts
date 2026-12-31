@@ -10,13 +10,13 @@
 import { createClient, requireCurrentUser } from "@/lib/supabase/server";
 import { authRequiredMessage } from "@/lib/auth/actionErrors";
 import { revalidateAfterSettingsMutation } from "@/lib/cache/revalidate";
-import { parseSettings } from "@/lib/schemas/settingsSchema";
-import type { SettingsInput } from "@/lib/schemas/settingsSchema";
+import { EMPTY_SETTINGS_INPUT, parseSettings, parseSettingsPatch } from "@/lib/schemas/settingsSchema";
+import type { SettingsInput, SettingsPatch, SettingsValidationError } from "@/lib/schemas/settingsSchema";
 
 /** saveSettings の戻り値 */
 export type SaveSettingsResult =
   | { ok: true }
-  | { ok: false; error: string; reason?: "auth_required" };
+  | { ok: false; error: string; errors?: SettingsValidationError[]; reason?: "auth_required" };
 
 // #742以降、これらはseason lifecycle RPCだけがsettings mirrorへ書き込む。
 // 通常設定保存から除外し、古いタブや二重送信でcanonical seasonを巻き戻さない。
@@ -33,17 +33,24 @@ const SEASON_MANAGED_SETTING_KEYS = new Set([
 /**
  * 設定値を検証して Supabase の settings テーブルに upsert する。
  *
- * @param input - SettingsInput (各フィールドは文字列 or null / 省略可)
+ * @param input - 項目別の変更、または従来の全項目フォーム
  * @returns ok: true | ok: false + エラーメッセージ
  */
 export async function saveSettings(
-  input: SettingsInput
+  input: SettingsInput | SettingsPatch
 ): Promise<SaveSettingsResult> {
   // 1. バリデーション・変換（settingsSchema が canonical source）
-  const parsed = parseSettings(input);
+  if (!input || typeof input !== "object") return { ok: false, error: "保存対象を確認してください" };
+  const scoped = "group" in input;
+  if (!scoped && (Object.keys(input).length !== Object.keys(EMPTY_SETTINGS_INPUT).length ||
+    Object.keys(EMPTY_SETTINGS_INPUT).some(key => !Object.hasOwn(input, key) ||
+      typeof input[key as keyof SettingsInput] !== "string"))) {
+    return { ok: false, error: "保存対象を確認してください" };
+  }
+  const parsed = scoped ? parseSettingsPatch(input) : parseSettings(input);
   if (!parsed.ok) {
     const messages = parsed.errors.map((e) => `${e.field}: ${e.message}`).join(", ");
-    return { ok: false, error: `入力値が不正です。${messages}` };
+    return { ok: false, error: `入力値が不正です。${messages}`, errors: parsed.errors };
   }
 
   // 2. DB 保存

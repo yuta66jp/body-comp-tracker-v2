@@ -86,6 +86,17 @@ export interface SettingsInput {
   monthly_plan_overrides: string;
 }
 
+export const SETTING_GROUPS = {
+  profile: ["sex", "height_cm", "age", "activity_factor"],
+  macro: ["target_calories_kcal", "target_protein_g", "target_fat_g", "target_carbs_g"],
+} as const satisfies Record<string, readonly (keyof SettingsInput)[]>;
+
+export type SettingGroup = keyof typeof SETTING_GROUPS;
+export type SettingsPatch = {
+  group: SettingGroup;
+  values: Partial<Pick<SettingsInput, (typeof SETTING_GROUPS)[SettingGroup][number]>>;
+};
+
 /**
  * 全フィールドが空文字 ("") の SettingsInput。
  * テストで一部フィールドだけ変えたい場合のベースとして使う。
@@ -310,4 +321,22 @@ export function isSettingKey(key: string): key is SettingKey {
 
 export function isNumericSettingKey(key: string): key is NumericSettingKey {
   return isNumericKey(key);
+}
+
+/** 通常設定で明示的に変更したキーだけを保存する。 */
+export function parseSettingsPatch(input: SettingsPatch): ParseSettingsResult {
+  const invalid: ParseSettingsResult = {
+    ok: false, errors: [{ field: "settings", message: "保存対象を確認してください" }],
+  };
+  if (!input || typeof input.group !== "string" || !Object.hasOwn(SETTING_GROUPS, input.group) ||
+      Object.keys(input).some(key => key !== "group" && key !== "values") ||
+      !input.values || typeof input.values !== "object" || Array.isArray(input.values)) return invalid;
+  const allowed: readonly string[] = SETTING_GROUPS[input.group];
+  const entries = Object.entries(input.values);
+  if (!entries.length || entries.some(([key, value]) => !allowed.includes(key) || typeof value !== "string")) {
+    return invalid;
+  }
+  const parsed = parseSettings({ ...EMPTY_SETTINGS_INPUT, ...input.values });
+  if (!parsed.ok) return parsed;
+  return { ok: true, records: parsed.records.filter(({ key }) => Object.hasOwn(input.values, key)) };
 }
