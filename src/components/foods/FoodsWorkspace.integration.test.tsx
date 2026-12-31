@@ -1,13 +1,13 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SWRConfig } from "swr";
-import { RECIPE_FOOD, TEST_RECIPE } from "@/test/recipeFixtures";
-import { deleteFood, updateMenu } from "@/app/actions/foods";
+import { RECIPE_FOOD, RECIPE_INGREDIENT, TEST_RECIPE } from "@/test/recipeFixtures";
+import { deleteFood, updateMenu, updateFood } from "@/app/actions/foods";
 import { FoodsWorkspace } from "./FoodsWorkspace";
 
 const mockRefresh = jest.fn();
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
-jest.mock("@/app/actions/foods", () => ({ insertFood: jest.fn(), updateMenu: jest.fn(), deleteFood: jest.fn() }));
+jest.mock("@/app/actions/foods", () => ({ insertFood: jest.fn(), updateFood: jest.fn(), updateMenu: jest.fn(), deleteFood: jest.fn() }));
 jest.mock("@/app/actions/recipes", () => ({ saveRecipe: jest.fn(), setRecipeArchived: jest.fn() }));
 jest.mock("@/lib/clientData/fetchJson", () => ({ fetchClientData: jest.fn() }));
 
@@ -112,4 +112,50 @@ it("セットが取得できない時に削除を保留する", () => {
   fireEvent.click(screen.getAllByRole("button", { name: "鶏むね肉を削除" })[0]!);
   expect(screen.getByText(/使用先を確認できません/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "削除" })).toBeNull();
+});
+
+it("使用中の単品の栄養値は確認後にセットにだけ反映する", async () => {
+  const single = { ...RECIPE_FOOD, name: "A", calories: 100 };
+  const other = { ...RECIPE_FOOD, name: "B", calories: 70 };
+  const recipe = { ...TEST_RECIPE, ingredients: [single, other].map(({ name, calories }) => ({ ...RECIPE_INGREDIENT, name, calories, grams: 100 })) };
+  (updateFood as jest.Mock).mockResolvedValueOnce({ error: "失敗しました" }).mockResolvedValueOnce({ error: null });
+  render(<SWRConfig value={{ provider: () => new Map(), revalidateOnMount: false }}>
+    <FoodsWorkspace foods={{ kind: "ok", data: [single, other] }} recipes={{ kind: "ok", data: [recipe] }}
+      menus={{ kind: "ok", data: [{ name: "朝食", recipe: [{ name: "A", amount: 100 }, { name: "B", amount: 100 }] }] }} />
+  </SWRConfig>);
+  click("Aの操作");
+  click("Aを編集");
+  expect(screen.getByLabelText("食品名")).toHaveAttribute("readonly");
+  fireEvent.change(screen.getByLabelText("kcal"), { target: { value: "200" } });
+  click("保存");
+  click("編集に戻る");
+  expect(updateFood).not.toHaveBeenCalled();
+  click("保存");
+  click("変更を保存");
+  await screen.findByText("失敗しました");
+  expect(screen.getByLabelText("kcal")).toHaveValue(200);
+  click("保存");
+  click("変更を保存");
+  await screen.findByText("✓ 保存しました");
+  expect(updateFood).toHaveBeenCalledWith("A", expect.objectContaining({ name: "A", calories: 200 }));
+  fireEvent.click(tab("セット"));
+  expect(screen.getByRole("cell", { name: "270" })).toBeVisible();
+  fireEvent.click(tab("料理"));
+  expect(screen.getByRole("cell", { name: "170" })).toBeVisible();
+});
+
+it("使用先不明の栄養値更新を保留し、カテゴリだけなら確認なしで保存する", async () => {
+  (updateFood as jest.Mock).mockClear().mockResolvedValueOnce({ error: null });
+  render(view("menus"));
+  click("鶏むね肉の操作");
+  click("鶏むね肉を編集");
+  const input = screen.getByLabelText("kcal");
+  fireEvent.change(input, { target: { value: "100" } });
+  click("保存");
+  expect(updateFood).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: "113" } });
+  fireEvent.change(screen.getByLabelText("カテゴリ"), { target: { value: "" } });
+  click("保存");
+  await screen.findByText("✓ 保存しました");
+  expect(updateFood).toHaveBeenCalledWith("鶏むね肉", expect.objectContaining({ category: null }));
 });

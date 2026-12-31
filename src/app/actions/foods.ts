@@ -37,6 +37,25 @@ export async function insertFood(payload: FoodMasterInsert): Promise<FoodActionR
   return { error: error?.message ?? null };
 }
 
+/** 保存名はセットの参照キー。許可した栄養値とカテゴリだけを変更する。 */
+export async function updateFood(name: string, payload: FoodMasterInsert): Promise<FoodActionResult> {
+  const auth = await getCurrentUserIdForFoodAction();
+  if (!auth.ok) return { error: auth.error, reason: auth.reason };
+
+  const { calories, protein, fat, carbs, category } = payload;
+  if (!name.trim() || name !== payload.name) return { error: "登録済みの食品名は変更できません。" };
+  if (![calories, protein, fat, carbs].every(value => typeof value === "number" && Number.isFinite(value) && value >= 0)) {
+    return { error: "栄養値には0以上の数値を入力してください。" };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("food_master")
+    .update({ calories, protein, fat, carbs, category: category?.trim() || null })
+    .eq("user_id", auth.userId).eq("name", name).select("name").maybeSingle();
+  if (error || !data) return { error: error?.message ?? "更新対象が見つかりません。一覧を更新してください。" };
+  revalidateAfterFoodMutation();
+  return { error: null };
+}
+
 /** food_master からの delete（name が PK） */
 export async function deleteFood(name: string): Promise<FoodActionResult> {
   const auth = await getCurrentUserIdForFoodAction();
