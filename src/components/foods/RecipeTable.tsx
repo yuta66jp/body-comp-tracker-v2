@@ -3,7 +3,7 @@
 import { useState, useRef, useTransition } from "react";
 import { CatalogList } from "./CatalogList";
 import { FoodsDialog, saveClass, cancelClass } from "./FoodsDialog";
-import { IngredientPicker } from "./IngredientPicker";
+import { IngredientPicker, type IngredientPickerHandle } from "./IngredientPicker";
 import { useCatalog } from "./useCatalog";
 import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
@@ -35,7 +35,7 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
   const [items, setItems] = useState(() => (recipe?.ingredients ?? []).map((item) => ({ ingredient: item, grams: String(item.grams) })));
   const addButton = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState("");
-  const picker = useRef<HTMLInputElement>(null);
+  const picker = useRef<IngredientPickerHandle>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const [foodName, setFoodName] = useState("");
   const [amount, setAmount] = useState("100");
@@ -138,12 +138,12 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
           {(foodName || search) && (
             <div role="status" className="flex flex-wrap items-center justify-between text-xs text-amber-800 dark:text-amber-200">
               未追加・合計に含まれません
-              <button type="button" className="min-h-11 underline" onClick={() => {
+              <button type="button" className="min-h-11 underline" onMouseDown={event => event.preventDefault()} onClick={() => {
                 setFoodName("");
                 setSearch("");
                 setAmount("100");
                 setErrors({});
-                picker.current?.focus();
+                picker.current?.focusAfterCancel();
               }}>選択を取り消す</button>
             </div>
           )}

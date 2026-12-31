@@ -10,7 +10,7 @@ import { insertMenu, updateMenu, deleteMenu } from "@/app/actions/foods";
 import { combineMenuItems, resolveMenu } from "@/components/meal/resolveMenu";
 import { CatalogList } from "./CatalogList";
 import { FoodsDialog, saveClass } from "./FoodsDialog";
-import { IngredientPicker } from "./IngredientPicker";
+import { IngredientPicker, type IngredientPickerHandle } from "./IngredientPicker";
 import { useCatalog } from "./useCatalog";
 import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
@@ -47,7 +47,7 @@ export function sortRecipeItemsByCalories(items: RecipeItem[], foodMap: Map<stri
 export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTableProps) {
   const [menus, setMenus] = useState<MenuEntry[]>(() => initialMenus.map(menu => ({ ...menu, recipe: combineMenuItems(menu.recipe) })));
   const [editing, setEditing] = useState<EditingMenu | null>(null);
-  const picker = useRef<HTMLInputElement>(null);
+  const picker = useRef<IngredientPickerHandle>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
@@ -316,9 +316,9 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
           {(addFood || search || replaceName !== null) && (
             <div role="status" className="flex flex-wrap items-center justify-between text-xs text-amber-800 dark:text-amber-200">
               {replaceName === null ? "未追加・合計に含まれません" : `${replaceName}の置き換えは未確定です`}
-              <button type="button" className="min-h-11 underline" onClick={() => {
+              <button type="button" className="min-h-11 underline" onMouseDown={event => event.preventDefault()} onClick={() => {
                 clearSelection();
-                picker.current?.focus();
+                picker.current?.focusAfterCancel();
               }}>選択を取り消す</button>
             </div>
           )}

@@ -151,6 +151,7 @@ for (const [width, height] of [[1440, 960], [1024, 768], [390, 844], [375, 812],
       await click("選択を取り消す");
       await expect(field(page, "セットに追加する食品")).toBeFocused();
       await expect(field(page, "セットに追加する食品")).toHaveValue("");
+      await expect(field(page, "セットに追加する食品")).toHaveAttribute("aria-expanded", "false");
       await expect(field(page, "セットに追加する分量 (g)")).toHaveValue("100");
       await click(missing + "を置き換える");
       await select("セットに追加する食品", whey);
@@ -175,6 +176,9 @@ for (const [width, height] of [[1440, 960], [1024, 768], [390, 844], [375, 812],
       await expect(field(page, "追加する材料")).toBeFocused();
       await page.keyboard.insertText("次の検索");
       await expect(field(page, "追加する材料")).toHaveValue("次の検索");
+      await click("選択を取り消す");
+      await expect(field(page, "追加する材料")).toBeFocused();
+      await expect(field(page, "追加する材料")).toHaveValue("");
       await field(page, "使用量 (g)").fill("55");
       await field(page, "追加する材料").fill(pack);
       await click("この名前で単品を登録");

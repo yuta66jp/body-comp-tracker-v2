@@ -173,6 +173,7 @@ it.each([
   click("選択を取り消す");
   expect(input).toHaveFocus();
   expect(input).toHaveValue("");
+  expect(input).toHaveAttribute("aria-expanded", "false");
 
   fireEvent.change(input, { target: { value: "鶏" } });
   fireEvent.click(screen.getByRole("option", { name: /鶏むね肉 .*kcal/ }));
@@ -184,6 +185,7 @@ it.each([
   await act(async () => { await new Promise(requestAnimationFrame); });
   expect(input).toHaveFocus();
   expect(input).toHaveValue("");
+  expect(input).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByLabelText(amount)).toHaveValue(100);
   expect(screen.getByRole("dialog")).toHaveTextContent("0品");
 });
