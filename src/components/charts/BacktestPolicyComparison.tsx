@@ -1,5 +1,7 @@
 "use client";
 
+import { measured } from "@/lib/utils/backtestRanking";
+
 /**
  * BacktestPolicyComparison — 評価条件別比較: 全日 / イベント除外 / 長期イベント除外
  *
@@ -82,9 +84,9 @@ function bestModelForPolicy(
   horizon: number,
 ): { model: string; mae: number } | null {
   let best: { model: string; mae: number } | null = null;
-  for (const model of MODEL_ORDER) {
+  for (const model of new Set(metrics.map(m => m.model_name))) {
     const m = findMetric(metrics, model, horizon, policy);
-    if (!m || m.mae === null) continue;
+    if (!m || !measured(m)) continue;
     if (!best || m.mae < best.mae) best = { model, mae: m.mae };
   }
   return best;
@@ -99,7 +101,7 @@ function bestMaePerColumn(
 ): Map<string, number> {
   const best = new Map<string, number>();
   for (const m of metrics) {
-    if (m.mae === null) continue;
+    if (!measured(m)) continue;
     const key = `${m.eval_policy}:${m.horizon_days}`;
     const cur = best.get(key);
     if (cur === undefined || m.mae < cur) best.set(key, m.mae);
@@ -298,7 +300,7 @@ export function BacktestPolicyComparison({ metrics, horizons }: Props) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50 dark:divide-slate-700/60">
-            {MODEL_ORDER.map((model) => {
+            {Array.from(new Set([...MODEL_ORDER, ...metrics.map(m => m.model_name)])).map((model) => {
               const label = MODEL_LABELS[model] ?? model;
               return (
                 <tr key={model} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800">
