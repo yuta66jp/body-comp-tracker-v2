@@ -7,6 +7,7 @@ import { PageShell } from "@/components/ui/PageShell";
 import { TableScroll } from "@/components/ui/TableScroll";
 import {
   calcMacroKpi,
+  pfcEnergyShare,
   calcDailyMacro,
   calcMacroDiff,
 } from "@/lib/utils/calcMacro";
@@ -37,6 +38,15 @@ export default async function MacroPage({ searchParams }: {
   const kpi = seasonResult.kind === "ok" ? calcMacroKpi(logs, end, seasonResult.data) : null;
   const dailyData = calcDailyMacro(logs, 60, end, seasonResult.kind === "ok" ? seasonResult.data : null);
 
+  const hasMeals = dailyData.some(row => row.calories !== null);
+  const hasRatio = dailyData.some(row => pfcEnergyShare(row.protein, row.fat, row.carbs));
+  const week = dailyData.slice(-7);
+  const reason = week.some(row => row.draft)
+    ? "集計0日。入力中の記録は週平均に含みません。"
+    : week.some(row => row.excluded)
+    ? "集計0日。増量計画の集計対象になる記録はありません。"
+    : "この7日間に栄養の記録はありません。";
+
   return (
     <PageShell titleSlot={<MacroWeekNav today={today} end={end} />}>
 
@@ -44,10 +54,6 @@ export default async function MacroPage({ searchParams }: {
         <StatusNotice status="error" className="mb-5">
           ログデータの取得中にエラーが発生しました。ページを再読み込みしてください。
         </StatusNotice>
-      ) : logs.length === 0 ? (
-        <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-700">
-          {end === today ? "今日までの実績はまだありません。" : "この期間に記録はありません。"}
-        </div>
       ) : (
         <div className="space-y-6">
           {targets.kind === "error" && (
@@ -56,7 +62,7 @@ export default async function MacroPage({ searchParams }: {
           {targets.calorieSource === "legacy" && (
             <p className="text-sm text-slate-600 dark:text-slate-300">カロリーは旧設定の目標を使用しています。</p>
           )}
-          {kpi && seasonResult.kind === "ok" ? (
+          {kpi && seasonResult.kind === "ok" && kpi.weekly.days > 0 && (
             <>
               <MacroKpiCards
                 kpi={kpi}
@@ -66,24 +72,32 @@ export default async function MacroPage({ searchParams }: {
               />
               <MacroPfcSummary ratio={kpi.weekly.pfcRatio} />
             </>
-          ) : (
+          )}
+          {kpi && kpi.weekly.days === 0 && (
+            <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+              {reason}
+            </p>
+          )}
+          {!kpi && (
             <StatusNotice status="error">
               進行中のシーズンを確認できないため、週次集計を表示できません。ページを再読み込みしてください。
             </StatusNotice>
           )}
 
           {/* 既存: PFC 構成比推移（直近60日） */}
-          {dailyData.some(row => row.draft) && (
+          {kpi && kpi.weekly.days > 0 && dailyData.some(row => row.draft) && (
             <p className="text-sm text-slate-600 dark:text-slate-300">
               日次グラフと表には入力中の食事も表示します。確定するまで週平均・前週比には含みません。
             </p>
           )}
-          <MacroStackedChart data={dailyData} />
+          {hasRatio && <MacroStackedChart data={dailyData} />}
 
           {/* 既存: 日次栄養内訳テーブル（モバイルでエッジブリード） */}
-          <TableScroll>
-            <MacroDailyTable data={dailyData} calTarget={targets.calories} />
-          </TableScroll>
+          {hasMeals && (
+            <TableScroll>
+              <MacroDailyTable data={dailyData} calTarget={targets.calories} />
+            </TableScroll>
+          )}
         </div>
       )}
 

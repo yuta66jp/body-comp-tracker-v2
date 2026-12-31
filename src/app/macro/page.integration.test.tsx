@@ -67,7 +67,7 @@ it("60件以上の予定があっても当日までの実績が週平均・グ�
 it("予定だけのときは実績なしと表示し、日本時間の翌日0時からその日の記録を含める", async () => {
   mockRows = [row("2026-12-30", 2800)];
   const view = render(await MacroPage());
-  expect(screen.getByText(/今日までの実績はまだありません/)).toBeVisible();
+  expect(screen.getByText(/この7日間に栄養の記録はありません/)).toBeVisible();
   expect(MacroStackedChart).not.toHaveBeenCalled();
   jest.setSystemTime(new Date("2026-12-29T15:00:00Z"));
   view.rerender(await MacroPage());
@@ -87,16 +87,14 @@ it("欠測日を補わず、ホームと同じ7暦日の平均・食事記録日
   expect(screen.queryByText(/7記録日/)).not.toBeInTheDocument();
 });
 
-it("年またぎで今週の記録がない場合は前週の値を流用せず、年と記録日数を示す", async () => {
+it("年またぎで選択週が空でも以前の栄養実績は日別に残す", async () => {
   jest.setSystemTime(new Date("2027-01-03T00:00:00Z"));
   mockRows = [row("2026-12-27", 2800)];
   render(await MacroPage());
-  expect(screen.getByText("2026/12/28〜2027/01/03").parentElement).toHaveTextContent("集計0日");
-  expect(screen.getByText("2026/12/21〜2026/12/27").parentElement).toHaveTextContent("集計1日");
-  const card = screen.getByText("週平均カロリー").parentElement;
-  expect(card).toHaveTextContent("今週のデータなし");
-  expect(card).not.toHaveTextContent("2,800");
-  expect(card).not.toHaveTextContent("前週比");
+  expect(screen.getByRole("navigation")).toHaveTextContent("2026/12/28 〜 2027/01/03");
+  expect(screen.getByText(/この7日間に栄養の記録はありません/)).toBeVisible();
+  expect(screen.queryByText("週平均カロリー")).not.toBeInTheDocument();
+  expect(screen.getAllByText("2,800")[0]).toBeVisible();
 });
 
 it("増量開始前のログは週次評価から除き、グラフ・日次表には残す", async () => {
@@ -130,7 +128,7 @@ it("取得エラーを実績なしと案内しない", async () => {
   mockError = { message: "offline" };
   render(await MacroPage());
   expect(screen.getByText(/取得中にエラー/)).toBeVisible();
-  expect(screen.queryByText(/今日までの実績はまだありません/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/この7日間に栄養の記録はありません/)).not.toBeInTheDocument();
 });
 it("420kcalは入力中なら日次のみ、確定で週平均にも反映する", async () => {
   mockRows = dateRangeStr("2026-12-23", "2026-12-28").map(date => ({ ...row(date), nutrition_status: "confirmed" }));
@@ -205,3 +203,34 @@ it.each(["2027-01-01", "2026-02-30", "abc", ["2026-12-01", "2026-12-02"]].map(en
     expect(screen.getByRole("button", { name: "次の7日間" })).toBeDisabled();
   }
 );
+it("体重のみなら空の推移を出さず週移動を残す", async () => {
+  mockRows = [row("2026-12-29", 0)];
+  render(await MacroPage());
+  expect(screen.getByText(/この7日間に栄養の記録はありません/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "前の7日間" })).toBeVisible();
+  expect(screen.queryByText(/日次栄養内訳/)).not.toBeInTheDocument();
+  expect(MacroStackedChart).not.toHaveBeenCalled();
+  expect(screen.queryByText(/食事を記録|編集|確定する/)).not.toBeInTheDocument();
+});
+
+it("入力中だけなら対象外と分かるようにし、日別に620 kcalを残す", async () => {
+  mockRows = [{ ...row("2026-12-29", 620), nutrition_status: "draft" }];
+  render(await MacroPage());
+  expect(screen.getByText(/集計0日。入力中/)).toBeVisible();
+  expect(screen.queryByText("週平均カロリー")).not.toBeInTheDocument();
+  expect(screen.getAllByText("620")[0]).toBeVisible();
+  expect(screen.getAllByText(/週平均の対象外/)[0]).toBeVisible();
+});
+
+it("カロリーだけの日、個別0g、内訳の一部欠損では判明した値を残す", async () => {
+  mockRows = [
+    { ...row("2026-12-29", 1800), protein: null, fat: null, carbs: null },
+    { ...row("2026-12-28"), protein: 0, fat: null, nutrition_status: "confirmed" },
+  ];
+  render(await MacroPage());
+  expect(screen.getAllByText("旧記録")[0]).toBeVisible();
+  expect(screen.getAllByText("確定済み")[0]).toBeVisible();
+  expect(screen.getAllByText("0g")[0]).toBeVisible();
+  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("1,950");
+  expect(MacroStackedChart).not.toHaveBeenCalled();
+});
