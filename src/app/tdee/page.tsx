@@ -244,6 +244,7 @@ export default async function TdeePage() {
 
       <div className="space-y-6">
         <TdeeKpiCard
+          phase={currentPhase}
           avgTdee={avgTdee}
           avgTdee14d={avgTdee14d}
           theoreticalTdee={theoreticalTdee}

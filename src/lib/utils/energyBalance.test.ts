@@ -1,5 +1,6 @@
 import {
   getBalanceStatus,
+  describeBalance,
   getBalanceBarColors,
   getBalanceTextColor,
   type CurrentPhase,
@@ -71,23 +72,38 @@ describe("getBalanceTextColor", () => {
   });
 
   test("Cut + negative → good color (emerald)", () => {
-    expect(getBalanceTextColor(-100, "Cut")).toContain("emerald");
+    expect(getBalanceTextColor(-101, "Cut")).toContain("emerald");
   });
 
   test("Cut + positive → bad color (rose)", () => {
-    expect(getBalanceTextColor(100, "Cut")).toContain("rose");
+    expect(getBalanceTextColor(101, "Cut")).toContain("rose");
   });
 
   test("Bulk + positive → good color (emerald)", () => {
-    expect(getBalanceTextColor(100, "Bulk")).toContain("emerald");
+    expect(getBalanceTextColor(101, "Bulk")).toContain("emerald");
   });
 
   test("Bulk + negative → bad color (rose)", () => {
-    expect(getBalanceTextColor(-100, "Bulk")).toContain("rose");
+    expect(getBalanceTextColor(-101, "Bulk")).toContain("rose");
   });
 
   test("null phase → neutral gray regardless of sign", () => {
     expect(getBalanceTextColor(-100, null)).toBe("text-slate-400");
     expect(getBalanceTextColor(100, null)).toBe("text-slate-400");
   });
+});
+
+it.each([-100, -75, 0, 75, 100])("均衡の両端を含める %i", value => {
+  expect(describeBalance(value)).toBe("収支はほぼ均衡");
+  for (const phase of ["Cut", "Bulk", null] as const) {
+    expect(getBalanceStatus(value, phase)).toBe("neutral");
+  }
+});
+
+it("方向とフェーズの評価は独立し、未算出に方向はない", () => {
+  expect(describeBalance(-101)).toContain("消費が摂取を");
+  expect(describeBalance(101)).toContain("摂取が消費を");
+  expect(describeBalance(null)).toContain("算出できません");
+  expect(getBalanceStatus(240, "Bulk")).toBe("good");
+  expect(getBalanceStatus(-450, "Cut")).toBe("good");
 });

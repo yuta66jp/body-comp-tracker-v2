@@ -7,15 +7,25 @@
 export type CurrentPhase = "Cut" | "Bulk";
 export type BalanceStatus = "good" | "bad" | "neutral";
 
+export function isBalanced(value: number): boolean {
+  return Math.abs(Math.round(value)) <= 100;
+}
+
+export function describeBalance(value: number | null): string {
+  if (value === null) return "収支はまだ算出できません";
+  if (isBalanced(value)) return "収支はほぼ均衡";
+  return value < 0 ? "消費が摂取を上回っています" : "摂取が消費を上回っています";
+}
+
 /**
  * balance と phase からバランスの評価を返す。
  * - Cut:  balance < 0 → good（赤字 = 減量目的に合致）
  * - Bulk: balance > 0 → good（黒字 = 増量目的に合致）
- * - balance === 0 → neutral
+ * - ±100 kcal/日以内 → neutral
  * - phase が null / 不明値 → neutral（安全側に倒す）
  */
 export function getBalanceStatus(balance: number, phase: CurrentPhase | null): BalanceStatus {
-  if (balance === 0) return "neutral";
+  if (!Number.isFinite(balance) || isBalanced(balance)) return "neutral";
   if (phase === "Cut") return balance < 0 ? "good" : "bad";
   if (phase === "Bulk") return balance > 0 ? "good" : "bad";
   return "neutral";

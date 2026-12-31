@@ -26,6 +26,7 @@ import {
   WEEKLY_REVIEW_FAT_CALORIES_RATIO_RANGE,
   WEEKLY_REVIEW_PROTEIN_G_PER_KG_BW_RANGE,
 } from "./weeklyNutritionRanges";
+import { isBalanced } from "./energyBalance";
 import { calcEnergyBalance } from "./calcTdee";
 import { weeklyNutrition, type MealDays } from "./nutritionRecord";
 
@@ -335,7 +336,7 @@ function generateFindings(
       const bal = tdee.balancePerDay;
       const balSign = bal > 0 ? "+" : "";
       let balNote: string;
-      if (Math.abs(bal) < 100) {
+      if (isBalanced(bal)) {
         balNote = "ほぼ維持カロリーで推移";
       } else if (bal < 0) {
         balNote = isCut
