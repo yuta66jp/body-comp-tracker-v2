@@ -74,7 +74,7 @@ function RowActions({ name, children }: { name: string; children: ReactNode }) {
       if (event.key === "Escape" && open) { event.preventDefault(); close(); }
     }}>
       <button ref={trigger} type="button" aria-label={name + "の操作"} aria-expanded={open} onClick={toggle}
-        className="grid min-h-11 w-11 place-items-center rounded-lg text-lg font-bold hover:bg-slate-100 dark:hover:bg-slate-700">…</button>
+        className="grid min-h-11 w-11 place-items-center rounded-lg md:min-h-[42px] text-lg font-bold hover:bg-slate-100 dark:hover:bg-slate-700">…</button>
       {open && <>
         <div aria-hidden="true" className="fixed inset-0 z-30" onPointerDown={close} />
         <div ref={popup} onClick={close} role="group" aria-label={name + "の操作一覧"}

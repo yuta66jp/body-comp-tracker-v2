@@ -138,7 +138,7 @@ try {
     const report = parseReport(result.stdout, "Playwright");
     const { stats } = report;
     if (result.status !== 0 || stats.expected !== expected || stats.skipped || stats.flaky || stats.unexpected) {
-      for (const suite of report.suites) {
+      for (const suite of [...report.suites, ...report.suites.flatMap(s => s.suites ?? [])]) {
         for (const spec of suite.specs) {
           if (!spec.ok) console.error(`${spec.file}:${spec.line} failed`);
         }
@@ -156,6 +156,10 @@ try {
       { input: readFileSync("e2e/tdee-fixture.sql") });
     checkGroup(["e2e/tdee.spec.ts"], 2);
     console.log("TDEE tests: 2 passed, 0 skipped");
+  }
+  if (recipes) {
+    checkGroup(["e2e/foods.spec.ts"], 6);
+    console.log("Foods tests: 6 passed, 0 skipped");
   }
 } finally {
   // 毎回生成した専用 project_id の一時環境に限定する。

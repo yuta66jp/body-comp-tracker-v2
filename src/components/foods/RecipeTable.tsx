@@ -110,7 +110,7 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
   return (
     <FoodsDialog wide title={recipe && !copy ? "料理を編集" : "料理を新規登録"} busy={pending}
       onClose={() => guard.request()} confirm={guard.dialog} footer={<>
-        <div className="mr-auto text-xs font-medium" aria-live="polite">
+        <div className="mr-auto w-full text-xs font-medium sm:w-auto" aria-live="polite">
           {items.length}品 ・ {preview ? <RecipeNutritionLabel ingredients={preview} /> : "計 — kcal"}
         </div>
         <button type="button" disabled={pending} onClick={() => guard.request()} className={cancelClass}>キャンセル</button>
@@ -148,7 +148,7 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
             {items.map((item, index) => (
               <li key={item.ingredient.name} className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 break-words text-sm">{item.ingredient.name}</span>
+                  <span className="min-w-0 flex-1 break-words text-sm max-[370px]:basis-full">{item.ingredient.name}</span>
                   <label className="flex items-center gap-1 text-xs">
                     <span className="sr-only">{item.ingredient.name}の使用量</span>
                     <input type="number" inputMode="decimal" step="any" id={"recipe-grams-" + index} required aria-describedby={errors[`grams-${index}`] ? "grams-error-" + index : undefined} value={item.grams} aria-label={`${item.ingredient.name}の使用量`} aria-invalid={!!errors[`grams-${index}`]}
