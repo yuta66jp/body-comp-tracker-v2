@@ -104,15 +104,11 @@ ForecastChart（`src/components/charts/ForecastChart.tsx`）は 3 タブ（7日 
 
 ### TDEE 画面
 
-- 平均摂取カロリー
-- 実測 TDEE（ML バッチが算出した推定値を表示。フロントで再計算しない）
-  - 主表示: **14日平均**（`avg_tdee_14d`）— 傾向判断の基準線
-  - 補助表示: **7日平均**（`avg_tdee_7d`）— 短期変化確認
-- 収支差分（消費側は 14日平均 TDEE を基準に算出）
-- 理論変化 / 実測変化
-- 信頼度表示
-- batch 側で算出・平滑化した canonical な TDEE 値を表示する前提
-- **手動更新ボタン**: ml-daily バッチ実行後の即時反映用。保存済み `analytics_cache` の再表示であり、再計算ではない
+- 最初に推定TDEEの14日平均、摂取の7日平均、平均収支（摂取 − 推定TDEE）を表示する。食事は確定済みと対象の旧記録を集計し、入力中・未来日の食事を除外する。
+- 「集計の詳細」から推定日数、同じ日に体重と食事が揃った日数、信頼度の根拠、推定TDEEの7日平均と設定値による参考値を確認できる。
+- 初期のグラフは30日間の消費と摂取。TDEE推移・エネルギー収支に切り替えられ、期間は全期間や今・前シーズンも選べる。グラフと日別の内訳で選択日を共有する。
+- 「期間比較・体重変化」では14日前との平均値の差、収支から予測した1週間の変化、実際の平均体重の変化を分けて示す。
+- 「表示を更新」は保存済みの推定結果を読み直す。`ml-daily` による再計算は起動しない。
 
 ### 短期体重要因分析の扱い
 
@@ -215,7 +211,7 @@ ForecastChart（`src/components/charts/ForecastChart.tsx`）は 3 タブ（7日 
 | TypeScript | lint / tsc / jest / build を CI で自動検証 |
 | Python | 予測・分析・バックテスト・ワークフローと履歴取り込みの単体テストを実行 |
 | SQL | 一時DBで `supabase/tests/*.test.sql` を実行。SQL エラーがあれば失敗 |
-| E2E | 認証を含む画面確認11件、体重・年齢の保存2件、料理のPC・スマホ2件を実行 |
+| E2E | 画面確認11件、保存・閲覧5件、料理2件、TDEEと3画面の集計確認2件を実行 |
 
 #### SQL・E2E の隔離実行
 
@@ -227,7 +223,7 @@ Next.js をビルド・起動する。E2E 用の GitHub Secrets や常設のク�
 |---|---|---|
 | `npm run e2e:smoke` | 通常のローカル開発で未認証のログイン画面を確認する | 1件成功、認証済み10件はスキップ |
 | `node e2e/run-smoke.mjs` | CI と同じ隔離環境でログインから食品の表示まで確認する | `11 passed, 0 skipped`、終了コード0 |
-| `E2E_WRITE_TESTS=true E2E_RECIPE_TESTS=true node e2e/run-smoke.mjs` | PR と同じ SQL・画面・保存・料理テストを実行する | SQL 全件と E2E 15件が成功し、`Isolated DB cleanup verified.` が表示される |
+| `E2E_WRITE_TESTS=true E2E_RECIPE_TESTS=true node e2e/run-smoke.mjs` | PR と同じ SQL・画面・保存・料理・TDEEテストを実行する | SQL 全件と E2E 20件が成功し、`Isolated DB cleanup verified.` が表示される |
 
 全件実行には Node.js 24、Docker、Supabase CLI 2.75.0、Google Chrome が必要。
 通常の環境設定を持ち込まない新規チェックアウトで `npm ci` を実行し、依存関係の導入が成功してから開始する。
@@ -238,7 +234,7 @@ Next.js をビルド・起動する。E2E 用の GitHub Secrets や常設のク�
 含み得るレポートは保存しない。終了時には失敗時も今回のプロジェクトだけを停止してボリュームを破棄する。
 設定不足や接続先の不一致で失敗した場合は、通常利用の認証情報を指定せず、実行環境を確認する。
 
-PR と main 更新時に自動実行し、手動実行にも対応する。保存と SQL は `E2E_WRITE_TESTS=true`、
+PR と main 更新時に自動実行し、手動実行にも対応する。保存・SQL・TDEE は `E2E_WRITE_TESTS=true`、
 料理は `E2E_RECIPE_TESTS=true` のときだけ追加される。通常の開発環境での書き込みは行わない。
 手動の確認範囲と再実行方法は [CONTRIBUTING.md](CONTRIBUTING.md#e2e-tests-playwright) を参照する。
 
