@@ -24,7 +24,7 @@
  * |---|---|---|---|
  * | fetchDashboardDailyLogs()   | 19列（season_id含む）       | Dashboard 専用 (#165, #765)          | QueryResult |
  * | fetchMacroDailyLogs(days, end)   | 8列・指定期間・DESC LIMIT days         | Macro 専用 (#166)                    | QueryResult |
- * | fetchTdeeDailyLogs(limit)   | 3列・DESC LIMIT limit        | TDEE raw fallback 専用 (#166)        | QueryResult |
+ * | fetchTdeeDailyLogs(days, end) | 5列・指定期間・DESC LIMIT days | TDEE 専用 (#1046)        | QueryResult |
  * | fetchLatestUpdatedAt()      | updated_at 1行               | TDEE stale 判定用                    | 0件は null、失敗は undefined |
  * | fetchSeasonHistoryDailyLogs() | log_date, weight, season_id | History ページのシーズン所属判定     | QueryResult |
  * | fetchDailyLogsForSettings() | 7列（食事状態含む）            | Settings DataQuality 計算            | QueryResult |
@@ -154,38 +154,16 @@ export async function fetchMacroDailyLogs(days = 60, end = toJstDateStr()): Prom
   return { kind: "ok", data: sorted };
 }
 
-/**
- * TDEE ページ専用: 直近 limit 行の daily_logs を 3 列で取得する。
- *
- * 取得列: log_date, weight, calories
- * 並び順: 日付降順で LIMIT {limit} 取得後、昇順に並び直して返す。
- *
- * ## デフォルト値 180 の根拠
- * enriched_logs が unavailable（ML バッチ未実行）の場合、グラフは raw ログを
- * fallback として直接描画する。TDEE 推移は「約 6 か月の体重推移」として
- * 引き続き表示されることが要件のため、約 6 か月 ≈ 180 日を確保する。
- * enriched が fresh / stale の場合は enrichedRows が主軸となるため
- * 余分な取得は KPI / table の slice 範囲にのみ影響し、機能面への影響はない。
- *
- * ## page.tsx 側での切り出し方針
- *   - fallback グラフ: 取得全体（最大 180 行）を使う
- *   - KPI（直近 7 / 14 日集計）: sortedRaw.slice(-14) / slice(-7) で切り出す
- *   - テーブル（直近 14 日）: sortedRaw.slice(-14) で切り出す
- *   - latestWeight: weight != null の末尾行を使う
- *
- * stale 判定: updated_at は取得しない。stale 判定が必要な場合は fetchLatestUpdatedAt() を別途呼ぶこと。
- *
- * 戻り値:
- *   kind: "ok"    — 取得成功。data が空配列 = ログ未入力（正常な空状態）。
- *   kind: "error" — DB フェッチ失敗。呼び出し側で graceful degradation すること。
- */
-export async function fetchTdeeDailyLogs(limit = 180): Promise<QueryResult<TdeeDailyLog[]>> {
+/** TDEE専用。記録が疎なときも末日を含む指定暦日だけを取得する。 */
+export async function fetchTdeeDailyLogs(days = 180, end = toJstDateStr()): Promise<QueryResult<TdeeDailyLog[]>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const { data, error } = await withNutritionStatus((suffix) => supabase
     .from("daily_logs")
-    .select("log_date, weight, calories")
+    .select("log_date, weight, calories, season_id" + suffix)
+    .gte("log_date", addDaysStr(end, 1 - days) ?? end)
+    .lte("log_date", end)
     .order("log_date", { ascending: false })
-    .limit(limit);
+    .limit(days));
   if (error) {
     console.error("[fetchTdeeDailyLogs] daily_logs fetch error:", error.message, { code: error.code });
     return { kind: "error", message: error.message };
@@ -205,11 +183,12 @@ export async function fetchTdeeDailyLogs(limit = 180): Promise<QueryResult<TdeeD
  *
  * ログ0件は null、確認失敗は undefined として区別する。
  */
-export async function fetchLatestUpdatedAt(): Promise<string | null | undefined> {
+export async function fetchLatestUpdatedAt(end = toJstDateStr()): Promise<string | null | undefined> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("daily_logs")
     .select("updated_at")
+    .lte("log_date", end)
     .order("updated_at", { ascending: false })
     .limit(1);
   if (error) {

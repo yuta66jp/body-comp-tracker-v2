@@ -59,7 +59,7 @@ function setupLimitChain(result: ChainResult) {
   mockOrder.mockReturnValue({ limit: mockLimit });
   mockLte.mockReturnValue({ order: mockOrder });
   mockGte.mockReturnValue({ lte: mockLte });
-  mockSelect.mockReturnValue({ order: mockOrder, gte: mockGte });
+  mockSelect.mockReturnValue({ order: mockOrder, gte: mockGte, lte: mockLte });
   mockFrom.mockReturnValue({ select: mockSelect });
 }
 
@@ -162,6 +162,17 @@ describe("fetchMacroDailyLogs", () => {
 // ── fetchTdeeDailyLogs ────────────────────────────────────────────────────────
 
 describe("fetchTdeeDailyLogs", () => {
+  it.each([["2026-12-30", "2026-12-01"], ["2027-01-01", "2026-12-03"], ["2024-03-29", "2024-02-29"]])("末日 %s から30暦日。状態列がないときだけ再取得", async (end, start) => {
+    const row = { log_date: end, calories: 620, weight: 72, season_id: null };
+    setupLimitChain({ data: [row], error: null });
+    mockLimit.mockResolvedValueOnce({ data: null, error: { code: "42703", message: "nutrition_status missing" } });
+    expect(await fetchTdeeDailyLogs(30, end)).toEqual({ kind: "ok", data: [row] });
+    expect(mockSelect).toHaveBeenLastCalledWith("log_date, weight, calories, season_id");
+    expect(mockGte).toHaveBeenLastCalledWith("log_date", start);
+    expect(mockLte).toHaveBeenLastCalledWith("log_date", end);
+    expect(mockLimit).toHaveBeenLastCalledWith(30);
+  });
+
   beforeEach(() => jest.clearAllMocks());
 
   it("正常系: kind=ok で TdeeDailyLog[] を昇順で返す", async () => {
@@ -170,7 +181,11 @@ describe("fetchTdeeDailyLogs", () => {
       { log_date: "2026-03-01", weight: 72.5, calories: 2000 },
     ];
     setupLimitChain({ data: rows, error: null });
-    const result = await fetchTdeeDailyLogs(30);
+    const result = await fetchTdeeDailyLogs(30, "2026-03-02");
+    expect(mockSelect).toHaveBeenCalledWith("log_date, weight, calories, season_id, nutrition_status");
+    expect(mockGte).toHaveBeenCalledWith("log_date", "2026-02-01");
+    expect(mockLte).toHaveBeenCalledWith("log_date", "2026-03-02");
+    expect(mockLte.mock.invocationCallOrder[0]).toBeLessThan(mockLimit.mock.invocationCallOrder[0]!);
     expect(result.kind).toBe("ok");
     if (result.kind === "ok") {
       expect(result.data).toHaveLength(2);
@@ -205,7 +220,9 @@ describe("fetchLatestUpdatedAt", () => {
   it("正常系: updated_at 文字列を返す", async () => {
     const rows = [{ updated_at: "2026-03-21T10:00:00Z" }];
     setupLimitChain({ data: rows, error: null });
-    const result = await fetchLatestUpdatedAt();
+    const result = await fetchLatestUpdatedAt("2026-03-21");
+    expect(mockLte).toHaveBeenCalledWith("log_date", "2026-03-21");
+    expect(mockOrder).toHaveBeenCalledWith("updated_at", { ascending: false });
     expect(result).toBe("2026-03-21T10:00:00Z");
   });
 

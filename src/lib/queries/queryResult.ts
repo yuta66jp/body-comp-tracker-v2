@@ -11,7 +11,7 @@
  * この型を使用する関数 (空状態と取得エラーを区別すべき主要クエリ):
  *   - fetchDashboardDailyLogs   (daily_logs 17列 — Dashboard 専用)
  *   - fetchMacroDailyLogs       (daily_logs 6列 LIMIT 60 — Macro 専用)
- *   - fetchTdeeDailyLogs        (daily_logs 3列 LIMIT 180 — TDEE 専用)
+ *   - fetchTdeeDailyLogs        (daily_logs 5列・指定暦日 — TDEE 専用)
  *   - fetchSeasonHistoryDailyLogs (daily_logs — season履歴ページ用)
  *   - fetchDailyLogsForSettings (daily_logs — settings ページ用)
  *   - fetchCareerLogs           (career_logs — history ページ主データ)

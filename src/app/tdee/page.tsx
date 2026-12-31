@@ -33,10 +33,11 @@ import { isRecordedCalories, recordedCaloriesOrNull } from "@/lib/utils/nutritio
 export const revalidate = 3600;
 
 export default async function TdeePage() {
+  const today = toJstDateStr();
   const [rawLogsResult, settingsResult, latestUpdatedAt] = await Promise.all([
-    fetchTdeeDailyLogs(180),
+    fetchTdeeDailyLogs(180, today),
     fetchSettings(),
-    fetchLatestUpdatedAt(),
+    fetchLatestUpdatedAt(today),
   ]);
 
   // QueryResult を展開。エラー時はフォールバック値で graceful degradation を維持する。
@@ -47,7 +48,6 @@ export default async function TdeePage() {
   const sortedRaw = rawLogs;
 
   // 暦日ウィンドウ定数（「直近7日」= 今日を含む7暦日）
-  const today = toJstDateStr();
   const d7Start   = addDaysStr(today, -6) ?? today;   // 今日 - 6日 〜 今日 (7暦日)
   const d14Start  = addDaysStr(today, -13) ?? today;  // 今日 - 13日 〜 今日 - 7日 (前7暦日)
   const d7End     = addDaysStr(today, -7) ?? today;   // prev7 の末尾（今日 -7日）
