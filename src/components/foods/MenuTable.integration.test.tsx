@@ -184,8 +184,7 @@ describe("MenuTable — 保存成功（新規）", () => {
     fireEvent.change(nameInput, { target: { value: "新セット" } });
 
     // 食品を選択して追加
-    // combobox は food select（食品を選択...）のみ
-    const foodSelect = screen.getByRole("combobox");
+    const foodSelect = screen.getByLabelText("セットに追加する食品");
     fireEvent.change(foodSelect, { target: { value: "鶏むね肉" } });
     // Plus アイコンを持つボタンは「新規セット」ボタンと食品追加ボタンの 2 つあるため、最後を使用
     const plusButtons = screen.getAllByRole("button").filter(
@@ -351,7 +350,7 @@ describe("MenuTable — 削除", () => {
 describe("セットの分量", () => {
   const change = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
   const pick = (value: string) => {
-    change(screen.getByRole("combobox"), "鶏むね肉");
+    change(screen.getByLabelText("セットに追加する食品"), "鶏むね肉");
     change(screen.getByLabelText("セットに追加する分量 (g)"), value);
     fireEvent.click(screen.getByRole("button", { name: "セットに食品を追加" }));
   };

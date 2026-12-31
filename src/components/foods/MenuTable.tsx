@@ -8,6 +8,7 @@ import { MENU_GRAMS, MENU_AMOUNT_ERROR, addMenuAmounts, parseMenuAmount, validMe
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
 import { insertMenu, updateMenu, deleteMenu } from "@/app/actions/foods";
 import { combineMenuItems, resolveMenu } from "@/components/meal/resolveMenu";
+import { useCatalog } from "./useCatalog";
 import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -92,12 +93,14 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
   );
   const guard = useDraftGuard(dirty, isSaving, () => setEditing(null), !!editing);
 
-  function startNew() {
+  const catalog = useCatalog(menus, "セット", menu => resolveMenu(menu.recipe, foodMap).totals);
+
+  function startNew(name = "") {
     setReplaceName(null);
     setAddCategory("すべて");
     setAddFood("");
     setAddAmount("100");
-    setEditing({ originalName: null, name: "", items: [] });
+    setEditing({ originalName: null, name, items: [] });
     setSaveError(null);
     setListError(null);
     setSaveSuccess(false);
@@ -223,8 +226,8 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
           onCancel={() => setConfirmRemoveItem(null)}
         />
       )}
-      <RegisterButton name="セット" disabled={isSaving || isPending || editing?.originalName === null} onClick={() => guard.request(startNew)} />
-      <p className="text-xs text-slate-600 dark:text-slate-300">1セット合計 ・ 食品ごとに分量を調整</p>
+      <RegisterButton name="セット" disabled={isSaving || isPending || editing?.originalName === null} onClick={() => guard.request(() => startNew())} />
+      {catalog.controls(editing || isPending ? undefined : startNew)}
 
       {listError && (
         <p role="alert" className="rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-xs text-rose-600 dark:border-rose-800/50 dark:bg-rose-900/20 dark:text-rose-300">
@@ -389,15 +392,15 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
       )}
 
       {/* ── メニュー一覧 ── */}
-      {menus.length === 0 ? (
+      {catalog.visible.length === 0 ? (
         <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">
-          セットメニューが登録されていません
+          {catalog.active ? "該当するセットがありません" : "セットメニューが登録されていません"}
         </p>
       ) : (
         <>
           {/* モバイル: カードリスト (md 未満) */}
           <div className="md:hidden space-y-2">
-            {menus.map((menu) => {
+            {catalog.visible.map((menu) => {
               const { totals } = resolveMenu(menu.recipe, foodMap);
               const kcal = totals?.calories ?? "—";
               const isOpen = expandedMenu === menu.name;
@@ -460,7 +463,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
 
           {/* デスクトップ: リスト (md+) */}
           <ul className="hidden md:block rounded-2xl border border-gray-100 bg-white shadow-sm divide-y divide-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:shadow-none dark:divide-slate-700/60">
-            {menus.map((menu) => {
+            {catalog.visible.map((menu) => {
               const { totals } = resolveMenu(menu.recipe, foodMap);
               const kcal = totals?.calories ?? "—";
               const isOpen = expandedMenu === menu.name;
@@ -513,6 +516,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
           </ul>
         </>
       )}
+      {catalog.pager}
     </div>
   );
 }

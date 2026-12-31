@@ -33,7 +33,7 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await page.getByRole("button", { name: "料理を保存" }).click();
     await page.getByRole("button", { name: `${copiedName}を非表示`, exact: true }).click();
     await expect(page.getByRole("button", { name: `${copiedName}を編集`, exact: true })).toHaveCount(0);
-    await page.getByLabel("非表示の料理を表示").check();
+    await page.getByLabel("非表示を含む").check();
     await page.getByRole("button", { name: `${copiedName}を再表示`, exact: true }).click();
     await expect(page.getByRole("button", { name: `${copiedName}を非表示`, exact: true })).toBeEnabled();
     await page.getByLabel("料理名で検索", { exact: true }).fill(copiedName);
