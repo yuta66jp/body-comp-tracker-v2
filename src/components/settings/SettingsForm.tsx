@@ -152,6 +152,8 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const changed = keys.filter(k => (values[k] ?? "") !== (saved[k] ?? ""));
+  const cleared = changed.filter(k => values[k] === "").map(k => fields[k]!.label);
+  const legacy = initialSettings.find(s => s.key === "goal_calories")?.value_num;
   const pending = status === "saving";
   const pfc = profile ? null : calcPfcDerivedKcal(values);
   const calories = parseFloat(values.target_calories_kcal ?? "");
@@ -195,31 +197,51 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
     }
   }
 
+  function field(key: string) {
+    return (
+      <FieldItem key={key} id={"setting-" + key} meta={fields[key]!} value={values[key] ?? ""} error={errors[key]}
+        onChange={val => {
+          setValues(prev => ({ ...prev, [key]: val }));
+          setErrors(prev => ({ ...prev, [key]: "" }));
+          setStatus("idle");
+        }} />
+    );
+  }
+
   return (
     <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-900">
       <div role="region" aria-labelledby={"settings-heading-" + group}>
         <h3 id={"settings-heading-" + group} className="text-sm font-semibold">
-          {profile ? "目標・身体情報" : "目標マクロ"}
+          {profile ? "目標・身体情報" : "1日の摂取目標"}
         </h3>
         <p className="mb-4 mt-1 text-sm text-slate-500 dark:text-slate-400">
-          {profile ? "性別・身長・年齢・活動係数" : "Macro 画面の差分表示に使用します"}
+          {profile ? "性別・身長・年齢・活動係数" : "ホームと栄養ページで、摂取量と目標の差を表示します。"}
         </p>
-        <fieldset disabled={pending} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
-          {keys.map(key => (
-            <FieldItem id={"setting-" + key} key={key} meta={fields[key]!} value={values[key] ?? ""} error={errors[key]}
-              onChange={val => {
-                setValues(prev => ({ ...prev, [key]: val }));
-                setErrors(prev => ({ ...prev, [key]: "" }));
-                setStatus("idle");
-              }} />
-          ))}
+        <fieldset disabled={pending} className="min-w-0">
+          {profile ? <div className="grid gap-4 sm:grid-cols-2">{keys.map(field)}</div> : (
+            <>
+              {field("target_calories_kcal")}
+              {legacy != null && !saved.target_calories_kcal && (
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">栄養ページは旧目標の{legacy.toLocaleString("ja-JP")} kcalを使用中です。</p>
+              )}
+              {legacy != null && saved.target_calories_kcal && values.target_calories_kcal === "" && (
+                <p className="mt-2 text-sm">保存後、栄養ページでは旧目標の{legacy.toLocaleString("ja-JP")} kcalが使われます。</p>
+              )}
+              <h4 className="mb-3 mt-5 border-t pt-4 text-sm font-semibold dark:border-slate-700">PFCの目標量</h4>
+              <div className="grid gap-3 sm:grid-cols-3">{keys.slice(1).map(field)}</div>
+            </>
+          )}
         </fieldset>
+        {cleared.length > 0 && (
+          <p role="status" className="mt-3 text-sm text-amber-800 dark:text-amber-300">保存すると「{cleared.join("・")}」は未設定になります。</p>
+        )}
         {pfc !== null && (
-          <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">PFC由来kcal: <span>{pfc} kcal</span></p>
+          <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">PFCから計算した熱量　<span>{pfc} kcal</span></p>
         )}
         {Number.isFinite(gap) && gap > 100 && (
-          <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
-            目標カロリー ({Math.round(calories)} kcal) と PFC由来kcal ({pfc} kcal) の差が {Math.round(gap)} kcal あります。どちらを正として管理するか確認してください。
+          <p role="status" className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+            目標カロリー（{Math.round(calories)} kcal）とPFCの熱量（{pfc} kcal）では、
+            {calories > (pfc ?? 0) ? "目標カロリー" : "PFCの熱量"}が{Math.round(gap)} kcal多くなっています。入力値をご確認ください。そのまま保存できます。
           </p>
         )}
         {status === "error" && <p role="alert" tabIndex={-1} className="mt-3 text-sm text-rose-600 dark:text-rose-300"><AlertCircle className="inline" size={15} /> {message}</p>}
