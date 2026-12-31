@@ -565,3 +565,29 @@ def test_weekly_trends(monkeypatch):
         assert result["k_local"].get("reason") in (None, "local:not_converged")
     monkeypatch.setattr(Holt, "fit", lambda self: SimpleNamespace(mle_retvals=SimpleNamespace(success=False)))
     assert trends(data, 14, k, "normal")["k_holt"]["reason"] == "holt:not_converged"
+
+def test_frozen_weekly_plan():
+    from datetime import datetime, timezone
+    from weekly_context import snapshot, membership
+    from weekly_inputs import DAY
+
+    now = datetime(2026, 1, 15, tzinfo=timezone.utc)
+    first = dict(id=1, user_id=_OWNER_ID, start_date="2025-10-01", phase="Cut",
+                 end_date="2026-01-01", updated_at=now.isoformat())
+    plan = dict(first, id=2, phase="Bulk", start_date="2026-01-02", end_date=None,
+                monthly_plan_start_date="2026-01-05", monthly_plan_overrides=[{"targetWeight": 70}])
+    read = lambda: snapshot(_OWNER_ID, now, [], [first, plan])
+    a = read()
+    assert a.input_version == read().input_version
+    assert a.context["stage"] == "transition" and a.context["elapsed"] == 13
+    assert membership(a.seasons, now.date() + DAY)["stage"] == "normal"
+    assert membership([plan, plan], now.date())["kind"] == "ambiguous"
+    assert membership([], now.date())["stage"] == "unknown"
+    plan["monthly_plan_overrides"][0]["targetWeight"] = 71
+    assert read().input_version != a.input_version
+    assert read().data == a.data
+    assert a.context["season"]["monthly_plan_overrides"][0]["targetWeight"] == 70
+    assert a.context["season"]["target_date"] is None
+    plan["updated_at"] = (now + DAY).isoformat()
+    with pytest.raises(ValueError):
+        read()
