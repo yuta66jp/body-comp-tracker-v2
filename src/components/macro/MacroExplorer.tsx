@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { MacroTargetResult } from "@/lib/queries/settings";
-import { pfcEnergyShare, type MacroDay } from "@/lib/utils/calcMacro";
+import { macroMetrics, type TrendMetric } from "./macroMetrics";
+import type { MacroDay } from "@/lib/utils/calcMacro";
 import { MacroStackedChart } from "./MacroStackedChart";
 import { MacroDailyTable } from "./MacroDailyTable";
 
@@ -11,6 +12,7 @@ interface Props {
   data: MacroDay[];
   targets: MacroTargetResult;
   balance: ReactNode;
+  bulkStart: string | null;
 }
 
 function DailyPages({ days, targets }: { days: MacroDay[]; targets: MacroTargetResult }) {
@@ -33,29 +35,32 @@ function DailyPages({ days, targets }: { days: MacroDay[]; targets: MacroTargetR
   );
 }
 
-export function MacroExplorer({ data, targets, balance }: Props) {
+export function MacroExplorer({ data, targets, balance, bulkStart }: Props) {
+  const [metric, setMetric] = useState<TrendMetric>("calories");
   const [duration, setDuration] = useState(7);
   const days = data.slice(-duration);
   const start = days[0]?.fullDate;
   const end = days.at(-1)?.fullDate;
   if (!start || !end || !data.some(d => d.calories !== null)) return null;
-  const hasRatio = days.some(d => pfcEnergyShare(d.protein, d.fat, d.carbs));
+  const hasIntake = days.some(d => d.calories !== null);
   return (
     <>
       <div className={balance ? "grid gap-4 md:grid-cols-[minmax(0,1.6fr)_minmax(288px,1fr)]" : ""}>
         <section aria-label="摂取量の推移" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm md:p-5 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">摂取量の推移</h2>
+            <h2 className="mr-auto text-[15px] font-semibold md:text-base">摂取量の推移</h2>
+            <select aria-label="推移を表示する指標" value={metric} onChange={e => setMetric(e.target.value as TrendMetric)}
+              className="min-h-10 rounded-lg border border-slate-200 bg-white px-1.5 text-[13px] dark:border-slate-600 dark:bg-slate-800">
+              {macroMetrics.map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
+              <option value="ratio">PFC構成比</option>
+            </select>
             <select aria-label="推移と日別内訳の期間" value={duration} onChange={e => setDuration(Number(e.target.value))}
               className="min-h-10 rounded-lg border border-slate-200 bg-white px-2 text-[13px] dark:border-slate-600 dark:bg-slate-800">
               {[7, 14, 30, 60].map(n => <option key={n} value={n}>{n}日間</option>)}
             </select>
           </div>
           {duration !== 7 && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{start.replaceAll("-", "/")} 〜 {end.replaceAll("-", "/")}</p>}
-          {days.some(row => row.draft) && (
-            <p className="my-2 text-xs text-slate-600 dark:text-slate-300">日次グラフと表には入力中も表示します。週平均には含みません。</p>
-          )}
-          {hasRatio && <MacroStackedChart data={days} />}
+          {hasIntake && <MacroStackedChart data={days} metric={metric} targets={targets} bulkStart={bulkStart} />}
         </section>
         {balance}
       </div>

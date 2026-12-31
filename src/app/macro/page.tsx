@@ -74,6 +74,7 @@ export default async function MacroPage({ searchParams }: {
 
           <MacroExplorer
             data={dailyData}
+            bulkStart={kpi?.period.bulkStart ?? null}
             targets={targets}
             balance={kpi && kpi.weekly.days > 0
               ? <MacroPfcSummary ratio={kpi.weekly.pfcRatio} days={kpi.weekly.pfcDays} /> : null}

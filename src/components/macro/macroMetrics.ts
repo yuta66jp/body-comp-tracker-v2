@@ -18,7 +18,15 @@ export function signedAmount(value: number) {
   return sign + Math.abs(value).toLocaleString("ja-JP");
 }
 export const pfcSeries = [
-  { key: "proteinPct", label: "タンパク質", color: "bg-[#447df3] dark:bg-[#679bff]" },
-  { key: "fatPct", label: "脂質", color: "bg-[#eca62f] dark:bg-[#f1b353]" },
-  { key: "carbsPct", label: "炭水化物", color: "bg-[#14af93] dark:bg-[#33c7a7]" },
+  { key: "proteinPct", label: "タンパク質", color: "bg-[#447df3] dark:bg-[#679bff]", fill: "fill-[#447df3] dark:fill-[#679bff]" },
+  { key: "fatPct", label: "脂質", color: "bg-[#eca62f] dark:bg-[#f1b353]", fill: "fill-[#eca62f] dark:fill-[#f1b353]" },
+  { key: "carbsPct", label: "炭水化物", color: "bg-[#14af93] dark:bg-[#33c7a7]", fill: "fill-[#14af93] dark:fill-[#33c7a7]" },
 ] as const;
+export type TrendMetric = MacroMetric["key"] | "ratio";
+
+export const intakeColors = {
+  calories: "fill-[#3979e6] dark:fill-[#72a6ff]",
+  protein: "fill-[#447df3] dark:fill-[#679bff]",
+  fat: "fill-[#eca62f] dark:fill-[#f1b353]",
+  carbs: "fill-[#14af93] dark:fill-[#33c7a7]",
+};
