@@ -94,7 +94,7 @@ describe("SettingsPageの通常設定の読み込み", () => {
     rerender(await SettingsPage());
     expect(screen.getByText(/設定データの取得中にエラー/)).toHaveTextContent("再読み込み");
     expect(screen.queryByPlaceholderText("30")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "身体情報を保存" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "シーズン設定を編集" })).toBeEnabled();
     fireEvent.keyDown(document.body, { key: "Enter" });
     expect(saveSettings).not.toHaveBeenCalled();
@@ -114,13 +114,10 @@ describe("SettingsPageの通常設定の読み込み", () => {
     expect(screen.getByPlaceholderText("170")).toHaveValue(174);
     expect(screen.getByPlaceholderText("30")).toHaveValue(31);
     fireEvent.change(screen.getByPlaceholderText("30"), { target: { value: "32" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await screen.findByText("保存しました");
+    fireEvent.click(screen.getByRole("button", { name: "身体情報を保存" }));
+    await screen.findByText("身体情報を保存しました");
     expect(saveSettings).toHaveBeenCalledTimes(1);
-    expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({
-      age: "32", sex: "male", height_cm: "174", activity_factor: "1.55",
-      target_calories_kcal: "2200", target_protein_g: "150", target_fat_g: "60", target_carbs_g: "265",
-    }));
+    expect(saveSettings).toHaveBeenCalledWith({ group: "profile", values: { age: "32" } });
   });
 
   it("正常な0件なら初回登録ができる", async () => {
@@ -128,9 +125,9 @@ describe("SettingsPageの通常設定の読み込み", () => {
     render(await SettingsPage());
     expect(screen.queryByText(/設定データの取得中にエラー/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("30"), { target: { value: "32" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await screen.findByText("保存しました");
-    expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ age: "32" }));
+    fireEvent.click(screen.getByRole("button", { name: "身体情報を保存" }));
+    await screen.findByText("身体情報を保存しました");
+    expect(saveSettings).toHaveBeenCalledWith({ group: "profile", values: { age: "32" } });
   });
 
   it.each(["ログ", "シーズン"])("%sの取得失敗時も、取得済みの通常設定を明示的に消去できる", async (source) => {
@@ -139,9 +136,9 @@ describe("SettingsPageの通常設定の読み込み", () => {
     render(await SettingsPage());
     expect(screen.getByPlaceholderText("170")).toHaveValue(170);
     fireEvent.change(screen.getByPlaceholderText("170"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await screen.findByText("保存しました");
-    expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ height_cm: "" }));
+    fireEvent.click(screen.getByRole("button", { name: "身体情報を保存" }));
+    await screen.findByText("身体情報を保存しました");
+    expect(saveSettings).toHaveBeenCalledWith({ group: "profile", values: { height_cm: "" } });
   });
 });
 

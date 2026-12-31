@@ -54,8 +54,8 @@ test("年齢の変更がDBと再読込後の設定に反映される", async ({ 
   const age = page.getByRole("region", { name: "目標・身体情報" }).getByPlaceholder("30", { exact: true });
   await expect(age).toHaveValue("30");
   await age.fill("31");
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByText("保存しました", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "身体情報を保存", exact: true }).click();
+  await expect(page.getByText("身体情報を保存しました", { exact: true })).toBeVisible();
   const { data, error } = await client.from("settings").select("value_num")
     .eq("user_id", userId).eq("key", "age").single();
   expect(error).toBeNull();

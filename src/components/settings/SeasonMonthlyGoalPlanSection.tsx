@@ -98,7 +98,7 @@ export function SeasonMonthlyGoalPlanSection({
     setResetConfirming(false);
     setMessage({
       kind: "success",
-      text: resetAll ? "すべての手動設定を解除しました" : "月次計画を保存しました",
+      text: resetAll ? "すべての手動設定を解除しました" : "月別目標を保存しました",
     });
     router.refresh();
   }
@@ -150,6 +150,7 @@ export function SeasonMonthlyGoalPlanSection({
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <button
               type="button"
+              hidden={!dirty}
               disabled={!dirty || busy}
               onClick={() => {
                 setDraft({ baseSignature: initialSignature, overrides: initialOverrides });
@@ -161,11 +162,12 @@ export function SeasonMonthlyGoalPlanSection({
             </button>
             <button
               type="button"
+              hidden={!dirty}
               disabled={!dirty || busy || bulkLimitViolations.length > 0}
               onClick={() => void save(overrides, false)}
               className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40"
             >
-              {busy ? "保存中..." : "変更を保存"}
+              {busy ? "保存中..." : "月別目標を保存"}
             </button>
             <button
               type="button"

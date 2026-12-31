@@ -58,7 +58,7 @@ describe("SeasonMonthlyGoalPlanSection", () => {
     const input = screen.getByLabelText("2026年4月 目標体重");
     fireEvent.change(input, { target: { value: "72.5" } });
     fireEvent.blur(input);
-    fireEvent.click(screen.getByRole("button", { name: "変更を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を保存" }));
 
     await waitFor(() => expect(mockSave).toHaveBeenCalledWith({
       expectedActiveSeasonId: 20,
@@ -92,7 +92,7 @@ describe("SeasonMonthlyGoalPlanSection", () => {
       expect(screen.getByLabelText("2026年4月 目標体重")).toHaveValue(72.5);
     });
     expect(screen.getAllByRole("heading", { name: "月別目標" })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "変更を保存" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "月別目標を保存" })).toBeNull();
   });
 
   it("確認後に進行中シーズンのoverrideを全件解除する", async () => {
@@ -130,7 +130,7 @@ describe("SeasonMonthlyGoalPlanSection", () => {
     fireEvent.change(input, { target: { value: "77.5" } });
     fireEvent.blur(input);
 
-    expect(screen.getByRole("button", { name: "変更を保存" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "月別目標を保存" })).toBeDisabled();
     expect(screen.getByText(/上限を超えるため、変更を保存できません/)).toBeInTheDocument();
     expect(mockSave).not.toHaveBeenCalled();
   });
