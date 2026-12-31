@@ -141,6 +141,7 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
   await expect(page.locator("#detail-season")).toBeFocused();
   await button(page, "月別目標を編集").click();
   const first = goal(page).getByRole("spinbutton").first();
+  await expect(first).toBeEditable();
   const release = goal(page).getByRole("button", { name: /手動設定を解除$/ });
   await first.focus();
   await page.keyboard.press("Tab");
@@ -149,24 +150,51 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
   await first.fill("71.1");
   await first.press("Tab");
   await expect(release).toHaveCount(1);
-  await menu(page, "profile").click();
-  await page.locator("#setting-age").fill("33");
-  await menu(page, "season").click();
+  const draftAge = page.locator("#setting-age");
+  const leaveDraft = async () => {
+    await menu(page, "profile").click();
+    await expect(page.locator("#detail-profile")).toBeFocused();
+    await draftAge.fill("33");
+    await menu(page, "season").click();
+    await expect(page.locator("#detail-season")).toBeFocused();
+  };
+  await leaveDraft();
   await expect(first).toHaveValue("71.1");
   await release.click();
   await expect(release).toHaveCount(0);
-  await goal(page).getByRole("button", { name: /この値で固定$/ }).last().click();
+  const pin = goal(page).getByRole("button", { name: /この値で固定$/ }).last();
+  await pin.click();
+  await expect(release).toHaveCount(1);
+  await expect(button(page, "手動設定をすべて解除")).toBeEnabled();
   await button(page, "手動設定をすべて解除").click();
   await button(page, "自動に戻す").click();
   await expect(release).toHaveCount(0);
   expect(await read()).toEqual(before);
-  await goal(page).getByRole("button", { name: /この値で固定$/ }).last().click();
+  await pin.click();
+  await expect(release).toHaveCount(1);
+  await expect(button(page, "月別目標を保存")).toBeEnabled();
   await button(page, "月別目標を保存").click();
   await expect(page.getByText("月別目標を保存しました", { exact: true })).toBeVisible();
   const saved = await read();
   expect(saved.monthly_plan_overrides).toHaveLength(1);
   await expect(goal(page).getByText("手動", { exact: true })).toHaveCount(1);
+  await expect(button(page, "月別目標を編集")).toBeVisible();
+  await expect(menu(page, "season")).not.toContainText("未保存の変更あり");
+  await menu(page, "profile").click();
+  await expect(page.locator("#detail-profile")).toBeFocused();
+  await expect(draftAge).toHaveValue("33");
+
+  // 画面の下書きとDBの保存値を区別し、保存済みの月別計画を読み直して次の変更を始める。
+  await page.reload();
+  await expect(page.locator("#detail-profile")).toBeFocused();
+  await expect(draftAge).toHaveValue("31");
+  await menu(page, "season").click();
+  await expect(page.locator("#detail-season")).toBeFocused();
+  await expect(goal(page).getByText("手動", { exact: true })).toHaveCount(1);
+  await leaveDraft();
+  await expect(button(page, "目標を変更")).toBeEnabled();
   await button(page, "目標を変更").click();
+  await expect(page.getByLabel("変更後の目標日")).toBeEditable();
   // 翌月を最終月にすると、翌月以降の手動設定は解除対象になる。
   const [year, month] = toJstDateStr().split("-").map(Number);
   const date = new Date(Date.UTC(year!, month!, 25)).toISOString().slice(0, 10);
@@ -177,6 +205,7 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
   await button(page, "戻る").click();
   expect(await read()).toEqual(saved);
   await button(page, "変更内容を確認").click();
+  await expect(button(page, "目標変更を確定")).toBeEnabled();
   await button(page, "目標変更を確定").click();
   await expect(page.getByText("目標を更新しました", { exact: true })).toBeVisible();
   expect(await read()).toEqual({ target_date: date, target_weight: 69.5, monthly_plan_overrides: [] });

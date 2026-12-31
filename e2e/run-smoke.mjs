@@ -140,7 +140,16 @@ try {
     if (result.status !== 0 || stats.expected !== expected || stats.skipped || stats.flaky || stats.unexpected) {
       for (const suite of [...report.suites, ...report.suites.flatMap(s => s.suites ?? [])]) {
         for (const spec of suite.specs) {
-          if (!spec.ok) console.error(`${spec.file}:${spec.line} failed`);
+          if (!spec.ok) {
+            console.error(`${spec.file}:${spec.line} failed`);
+            // ページ内容・通信・スタックを出さず、テスト内の失敗行を特定する。
+            for (const test of spec.tests) {
+              for (const result of test.results) {
+                const line = result.error?.location?.line;
+                if (Number.isInteger(line)) console.error(`${spec.file}:${line} check failed`);
+              }
+            }
+          }
         }
       }
       throw new Error(`全 ${expected} 件の E2E テストが成功する必要があります。`);
