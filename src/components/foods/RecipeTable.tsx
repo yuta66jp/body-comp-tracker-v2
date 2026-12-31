@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useTransition } from "react";
+import { CatalogList } from "./CatalogList";
 import { useCatalog } from "./useCatalog";
 import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
@@ -168,7 +169,6 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const catalog = useCatalog(recipes, "料理", recipe => calcRecipeNutrition(recipe.ingredients, 1, true));
-  const visible = catalog.visible;
 
   function startNew(draftName = "") {
     setEditing({ copy: false, draftName });
@@ -205,26 +205,17 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
       {message && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{message}</p>}
       {editing && <RecipeForm key={`${editing.recipe?.id ?? "new"}-${editing.copy}`} foods={foods} draftName={editing.draftName} recipe={editing.recipe} copy={editing.copy}
         onCancel={() => setEditing(null)} onSaved={(recipe) => { updateRecipe(recipe); setEditing(null); setMessage("料理を保存しました"); }} />}
-      {visible.length === 0 ? <p className="py-4 text-center text-sm text-slate-500">{recipes.length === 0 ? "料理が登録されていません" : "該当する料理がありません"}</p> : (
-        <ul className="space-y-3">
-          {visible.map((recipe) => (
-            <li key={recipe.id} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-              <details>
-                <summary className="cursor-pointer break-words text-sm font-semibold">{recipe.name}{recipe.is_archived && <span className="ml-2 text-xs text-slate-400">非表示</span>}</summary>
-                <ul className="mt-2 space-y-1 text-xs text-slate-500 dark:text-slate-400">{recipe.ingredients.map((item) => <li key={item.name}>{item.name}：{item.grams}g</li>)}</ul>
-                {recipe.note && <p className="mt-2 whitespace-pre-wrap break-words text-xs">{recipe.note}</p>}
-              </details>
-              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400"><RecipeNutritionLabel ingredients={recipe.ingredients} /> · 材料 {recipe.ingredients.length}品</p>
-              <div className="mt-3 flex flex-wrap justify-end gap-2">
-                <button type="button" disabled={unavailable || pending || !!editing} aria-label={`${recipe.name}を編集`} className={buttonClass} onClick={() => { setEditing({ recipe, copy: false }); setMessage(""); }}>編集</button>
-                <button type="button" disabled={unavailable || pending || !!editing} aria-label={`${recipe.name}を複製`} className={buttonClass} onClick={() => { setEditing({ recipe, copy: true }); setMessage(""); }}>複製</button>
-                <button type="button" disabled={pending || !!editing} aria-label={`${recipe.name}を${recipe.is_archived ? "再表示" : "非表示"}`} className={buttonClass} onClick={() => archive(recipe)}>{recipe.is_archived ? "再表示" : "非表示"}</button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {catalog.pager}
+      <CatalogList kind="料理" catalog={catalog} disabled={pending || !!editing}
+        values={recipe => calcRecipeNutrition(recipe.ingredients, 1, true)}
+        description={recipe => recipe.ingredients.length + "品"}
+        empty={recipes.length === 0 ? "料理が登録されていません" : "該当する料理がありません"}
+        detail={recipe => <>
+          <ul className="space-y-2">{recipe.ingredients.map(item => <li key={item.name}>{item.name}：{item.grams}g</li>)}</ul>
+          {recipe.note && <p className="whitespace-pre-wrap">{recipe.note}</p>}
+        </>}
+        edit={unavailable ? undefined : recipe => { setEditing({ recipe, copy: false }); setMessage(""); }}
+        copy={unavailable ? undefined : recipe => { setEditing({ recipe, copy: true }); setMessage(""); }}
+        remove={archive} />
     </section>
   );
 }

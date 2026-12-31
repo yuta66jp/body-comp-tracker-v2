@@ -25,6 +25,7 @@ jest.mock("@/app/actions/foods", () => ({
 }));
 
 jest.mock("lucide-react", () => ({
+  ...jest.requireActual("lucide-react"),
   Trash2: () => <span data-testid="icon-trash" />,
   Plus: () => <span data-testid="icon-plus" />,
   Search: () => <span data-testid="icon-search" />,
@@ -203,7 +204,7 @@ describe("FoodTable — 削除", () => {
   it("削除ボタンで確認ダイアログが表示され、確認後に deleteFood が呼ばれ食品がリストから消える", async () => {
     render(<FoodTable initialFoods={[makeFoodMaster({ name: "削除対象" })]} />);
 
-    // mobile/desktop 両方にボタンがあるので最初のものを使用
+    fireEvent.click(screen.getByLabelText("削除対象の操作"));
     const deleteButton = screen.getAllByLabelText("削除対象を削除")[0]!;
     fireEvent.click(deleteButton);
 
@@ -224,6 +225,7 @@ describe("FoodTable — 削除", () => {
   it("削除ボタンで確認ダイアログが表示され、キャンセル時は deleteFood が呼ばれない", async () => {
     render(<FoodTable initialFoods={[makeFoodMaster({ name: "削除対象" })]} />);
 
+    fireEvent.click(screen.getByLabelText("削除対象の操作"));
     const deleteButton = screen.getAllByLabelText("削除対象を削除")[0]!;
     fireEvent.click(deleteButton);
 
@@ -241,6 +243,7 @@ describe("FoodTable — 削除", () => {
     mockDeleteFood.mockResolvedValueOnce({ error: "ログインし直してください", reason: "auth_required" });
     render(<FoodTable initialFoods={[makeFoodMaster({ name: "削除対象" })]} />);
 
+    fireEvent.click(screen.getByLabelText("削除対象の操作"));
     fireEvent.click(screen.getAllByLabelText("削除対象を削除")[0]!);
 
     await act(async () => {
@@ -336,4 +339,18 @@ it("保存中の二重送信を防ぎ、失敗後も入力を維持して再試�
   fireEvent.click(screen.getByText("保存"));
   await screen.findByText("✓ 保存しました");
   expect(mockInsertFood).toHaveBeenCalledTimes(2);
+});
+
+it("行メニューをEscで閉じ、複製で元の食品を変更しない", () => {
+  render(<FoodTable initialFoods={[makeFoodMaster({ name: "豆乳", calories: 54, category: "飲料" })]} />);
+  const menu = screen.getByRole("button", { name: "豆乳の操作" });
+  fireEvent.click(menu);
+  fireEvent.keyDown(screen.getByRole("button", { name: "豆乳を複製" }), { key: "Escape" });
+  expect(menu).toHaveFocus();
+  expect(menu).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(menu);
+  fireEvent.click(screen.getByRole("button", { name: "豆乳を複製" }));
+  expect(screen.getByLabelText("食品名")).toHaveValue("豆乳（コピー）");
+  expect(screen.getByDisplayValue("54")).toBeVisible();
+  expect(screen.getByText("豆乳")).toBeInTheDocument();
 });

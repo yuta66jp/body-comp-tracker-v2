@@ -23,19 +23,23 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await page.getByLabel("メモ（任意）").fill("1食分の検証メモ");
     await page.getByRole("button", { name: "料理を保存" }).click();
     await expect(page.getByText("料理を保存しました", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: `${recipeName}の操作`, exact: true }).click();
     await page.getByRole("button", { name: `${recipeName}を編集`, exact: true }).click();
     await page.getByLabel(`${foodName}の使用量`, { exact: true }).fill("200");
     await page.getByRole("button", { name: "料理を保存" }).click();
-    await expect(page.getByRole("button", { name: `${recipeName}を複製`, exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: `${recipeName}の操作`, exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: `${recipeName}の操作`, exact: true }).click();
     await page.getByRole("button", { name: `${recipeName}を複製`, exact: true }).click();
     await expect(page.getByLabel(`${foodName}の使用量`, { exact: true })).toHaveValue("200");
     await page.getByLabel("料理名", { exact: true }).fill(copiedName);
     await page.getByRole("button", { name: "料理を保存" }).click();
+    await page.getByRole("button", { name: `${copiedName}の操作`, exact: true }).click();
     await page.getByRole("button", { name: `${copiedName}を非表示`, exact: true }).click();
-    await expect(page.getByRole("button", { name: `${copiedName}を編集`, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: `${copiedName}の操作`, exact: true })).toHaveCount(0);
     await page.getByLabel("非表示を含む").check();
+    await page.getByRole("button", { name: `${copiedName}の操作`, exact: true }).click();
     await page.getByRole("button", { name: `${copiedName}を再表示`, exact: true }).click();
-    await expect(page.getByRole("button", { name: `${copiedName}を非表示`, exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: `${copiedName}の操作`, exact: true })).toBeEnabled();
     await page.getByLabel("料理名で検索", { exact: true }).fill(copiedName);
     await page.locator("#recipes").screenshot({ path: testInfo.outputPath(`recipes-${width}.png`) });
     for (const name of ["単品", "セット", "料理"]) {
@@ -98,6 +102,7 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     expect(log).toEqual({ calories: 400, protein: 80, fat: 4, carbs: 0 });
     await page.goto("/foods");
     await page.getByRole("tab", { name: "料理" }).click();
+    await page.getByRole("button", { name: `${copiedName}の操作`, exact: true }).click();
     await page.getByRole("button", { name: `${copiedName}を編集`, exact: true }).click();
     await page.getByLabel(`${foodName}の使用量`, { exact: true }).fill("300");
     await page.getByRole("button", { name: "料理を保存" }).click();

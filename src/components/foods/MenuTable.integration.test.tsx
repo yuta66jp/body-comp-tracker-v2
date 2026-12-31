@@ -26,6 +26,7 @@ jest.mock("@/app/actions/foods", () => ({
 }));
 
 jest.mock("lucide-react", () => ({
+  ...jest.requireActual("lucide-react"),
   Plus: () => <span data-testid="icon-plus" />,
   Trash2: () => <span data-testid="icon-trash" />,
   Save: () => <span data-testid="icon-save" />,
@@ -222,6 +223,7 @@ describe("MenuTable — 保存成功（更新）", () => {
 
   it("編集ボタンでフォームが開き updateMenu が呼ばれる", async () => {
     // 編集ボタンは複数ある（モバイル/デスクトップ）ので最初の1つを使う
+    fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
     const editButtons = screen.getAllByText("編集");
     fireEvent.click(editButtons[0]!);
 
@@ -247,6 +249,7 @@ describe("MenuTable — セット内食品削除", () => {
     render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
 
     // 編集フォームを開く
+    fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
     const editButtons = screen.getAllByText("編集");
     fireEvent.click(editButtons[0]!);
 
@@ -268,6 +271,7 @@ describe("MenuTable — セット内食品削除", () => {
   it("食品削除ボタンで確認ダイアログが表示され、キャンセル時は食品がレシピに残る", () => {
     render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
 
+    fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
     const editButtons = screen.getAllByText("編集");
     fireEvent.click(editButtons[0]!);
 
@@ -298,6 +302,7 @@ describe("MenuTable — 削除", () => {
   it("削除ボタンで確認ダイアログが表示され、確認後に deleteMenu が呼ばれセットがリストから消える", async () => {
     render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
 
+    fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
     const deleteButtons = screen.getAllByLabelText("鶏飯セットを削除");
     fireEvent.click(deleteButtons[0]!);
 
@@ -318,6 +323,7 @@ describe("MenuTable — 削除", () => {
   it("削除ボタンで確認ダイアログが表示され、キャンセル時は deleteMenu が呼ばれない", async () => {
     render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
 
+    fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
     const deleteButtons = screen.getAllByLabelText("鶏飯セットを削除");
     fireEvent.click(deleteButtons[0]!);
 
@@ -335,6 +341,7 @@ describe("MenuTable — 削除", () => {
     mockDeleteMenu.mockResolvedValueOnce({ error: "ログインし直してください", reason: "auth_required" });
     render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
 
+    fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
     fireEvent.click(screen.getAllByLabelText("鶏飯セットを削除")[0]!);
 
     await act(async () => {
@@ -401,6 +408,7 @@ describe("セットの分量", () => {
   });
 
   it("編集時も不正な分量・合算後の上限超過を拒否し、9999gなら保存する", async () => {
+    fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
     fireEvent.click(screen.getAllByText("編集")[0]!);
     const amount = screen.getByLabelText("鶏むね肉の分量 (g)");
     change(amount, "");
@@ -426,6 +434,7 @@ it("分量編集中の行を固定し、未追加分を無視して保存しな�
   jest.clearAllMocks();
   mockUpdateMenu.mockResolvedValue({ error: null });
   render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
+  fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
   fireEvent.click(screen.getAllByText("編集")[0]!);
   const first = screen.getByLabelText("鶏むね肉の分量 (g)");
   first.focus();
@@ -449,6 +458,7 @@ it("分量編集中の行を固定し、未追加分を無視して保存しな�
 it("保存失敗後も下書きを保持し、編集対象を変更する前に確認する", async () => {
   mockUpdateMenu.mockRejectedValueOnce(new Error("offline"));
   render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
+  fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
   fireEvent.click(screen.getAllByText("編集")[0]!);
   fireEvent.change(screen.getByLabelText("白米の分量 (g)"), { target: { value: "88" } });
   fireEvent.click(screen.getByText("保存"));
@@ -470,6 +480,7 @@ it("未登録の食品を0扱いせず、分量を維持して代わりの単品
     { ...makeFoodMaster("ホエイ", 390), protein: 75, fat: 6, carbs: 9 },
   ];
   render(<MenuTable initialMenus={[{ name: "補食", recipe: [{ name: "さつまいも", amount: 120 }, { name: "旧商品", amount: 30 }] }]} foods={foods} />);
+  fireEvent.click(screen.getByLabelText("補食の操作"));
   fireEvent.click(screen.getAllByText("材料を修正")[0]!);
   expect(screen.getByText("計 — kcal")).toBeVisible();
   fireEvent.click(screen.getByText("保存"));
@@ -491,6 +502,7 @@ it("未登録の食品を0扱いせず、分量を維持して代わりの単品
 
 it("置き換えを取り消せて、再選択で同じ食品にまとめられる", () => {
   render(<MenuTable initialMenus={[{ name: "補食", recipe: [{ name: "白米", amount: 100 }, { name: "旧商品", amount: 30 }] }]} foods={FOODS} />);
+  fireEvent.click(screen.getByLabelText("補食の操作"));
   fireEvent.click(screen.getAllByText("材料を修正")[0]!);
   fireEvent.click(screen.getByLabelText("旧商品を置き換える"));
   fireEvent.click(screen.getByText("選択を取り消す"));
@@ -499,4 +511,16 @@ it("置き換えを取り消せて、再選択で同じ食品にまとめられ�
   fireEvent.click(screen.getByLabelText("置き換える"));
   expect(screen.getByLabelText("白米の分量 (g)")).toHaveValue(130);
   expect(screen.queryByLabelText("旧商品を置き換える")).toBeNull();
+});
+
+it("セットの複製は元の分量を引き継ぎ、新規として保存する", async () => {
+  jest.clearAllMocks();
+  mockInsertMenu.mockResolvedValue({ error: null });
+  render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
+  fireEvent.click(screen.getByLabelText("鶏飯セットの操作"));
+  fireEvent.click(screen.getByLabelText("鶏飯セットを複製"));
+  fireEvent.click(screen.getByText("保存"));
+  await screen.findByText("✓ セットを保存しました");
+  expect(mockInsertMenu).toHaveBeenCalledWith({ ...INITIAL_MENUS[0], name: "鶏飯セット（コピー）" });
+  expect(mockUpdateMenu).not.toHaveBeenCalled();
 });

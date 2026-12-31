@@ -1,13 +1,14 @@
 "use client";
 
 import { useImperativeHandle, useState, useRef, useMemo, useTransition } from "react";
-import { Plus, Trash2, Save, ChevronDown, ChevronUp, X } from "lucide-react";
+import { Plus, Trash2, Save, X } from "lucide-react";
 import { mutate } from "swr";
 import type { FoodMaster, RecipeItem } from "@/lib/supabase/types";
 import { MENU_GRAMS, MENU_AMOUNT_ERROR, addMenuAmounts, parseMenuAmount, validMenuAmount, validMenuAmounts } from "@/lib/schemas/menuAmount";
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
 import { insertMenu, updateMenu, deleteMenu } from "@/app/actions/foods";
 import { combineMenuItems, resolveMenu } from "@/components/meal/resolveMenu";
+import { CatalogList } from "./CatalogList";
 import { useCatalog } from "./useCatalog";
 import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
@@ -44,7 +45,6 @@ export function sortRecipeItemsByCalories(items: RecipeItem[], foodMap: Map<stri
 export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTableProps) {
   const [menus, setMenus] = useState<MenuEntry[]>(() => initialMenus.map(menu => ({ ...menu, recipe: combineMenuItems(menu.recipe) })));
   const [editing, setEditing] = useState<EditingMenu | null>(null);
-  const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
   const picker = useRef<HTMLSelectElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const [addFood, setAddFood] = useState("");
@@ -392,131 +392,27 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
       )}
 
       {/* ── メニュー一覧 ── */}
-      {catalog.visible.length === 0 ? (
-        <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">
-          {catalog.active ? "該当するセットがありません" : "セットメニューが登録されていません"}
-        </p>
-      ) : (
-        <>
-          {/* モバイル: カードリスト (md 未満) */}
-          <div className="md:hidden space-y-2">
-            {catalog.visible.map((menu) => {
-              const { totals } = resolveMenu(menu.recipe, foodMap);
-              const kcal = totals?.calories ?? "—";
-              const isOpen = expandedMenu === menu.name;
-              return (
-                <div key={menu.name} className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-                  {/* カードヘッダー */}
-                  <div className="flex items-start gap-2 px-4 py-3">
-                    <button
-                      onClick={() => setExpandedMenu(isOpen ? null : menu.name)}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <div className="text-sm font-semibold text-slate-800 dark:text-slate-100">{menu.name}{!totals && "（要修正）"}</div>
-                      <div className="mt-0.5 flex items-baseline gap-1.5 text-xs text-slate-400 dark:text-slate-500">
-                        <span>{menu.recipe.length} 品</span>
-                        <span className="text-slate-300 dark:text-slate-600">·</span>
-                        <span className="tabular-nums text-base font-bold text-slate-700 dark:text-slate-200">{kcal}</span>
-                        <span>kcal</span>
-                        {isOpen
-                          ? <ChevronUp size={13} className="ml-1 text-slate-400 dark:text-slate-500" />
-                          : <ChevronDown size={13} className="ml-1 text-slate-400 dark:text-slate-500" />}
-                      </div>
-                    </button>
-                    <div className="flex flex-shrink-0 items-center gap-1">
-                      <button
-                        disabled={isSaving || isPending}
-                        onClick={() => guard.request(() => startEdit(menu))}
-                        className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20"
-                      >
-                        {totals ? "編集" : "材料を修正"}
-                      </button>
-                      <button
-                        onClick={() => setConfirmDeleteMenu(menu.name)}
-                        disabled={isPending || !!editing}
-                        className="p-2 -mr-1 text-slate-300 hover:text-rose-500 disabled:opacity-40 dark:text-slate-600 dark:hover:text-rose-400"
-                        aria-label={`${menu.name}を削除`}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </div>
-                  {/* 展開: 食材リスト */}
-                  {isOpen && totals && <p className="px-4 text-xs">P {totals.protein}g F {totals.fat}g C {totals.carbs}g</p>}
-                  {isOpen && (
-                    <div className="border-t border-slate-50 bg-slate-50 px-4 py-3 space-y-1.5 dark:border-slate-700/60 dark:bg-slate-800/60">
-                      {sortRecipeItemsByCalories(menu.recipe, foodMap).map((ri) => {
-                        const itemKcal = foodMap.has(ri.name) ? calcRecipeItemKcal(ri, foodMap) : "—";
-                        return (
-                          <div key={`${ri.name}-${ri.amount}`} className="flex justify-between text-xs text-slate-600 dark:text-slate-300">
-                            <span>{ri.name}{!foodMap.has(ri.name) && "（見つかりません）"}</span>
-                            <span className="tabular-nums text-slate-400 dark:text-slate-500">{ri.amount}g · {itemKcal} kcal</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* デスクトップ: リスト (md+) */}
-          <ul className="hidden md:block rounded-2xl border border-gray-100 bg-white shadow-sm divide-y divide-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:shadow-none dark:divide-slate-700/60">
-            {catalog.visible.map((menu) => {
-              const { totals } = resolveMenu(menu.recipe, foodMap);
-              const kcal = totals?.calories ?? "—";
-              const isOpen = expandedMenu === menu.name;
-              return (
-                <li key={menu.name}>
-                  <div className="flex items-center justify-between px-4 py-3">
-                    <button
-                      onClick={() => setExpandedMenu(isOpen ? null : menu.name)}
-                      className="flex flex-1 items-center gap-2 text-left"
-                    >
-                      {isOpen ? <ChevronUp size={15} className="text-gray-400 dark:text-slate-500" /> : <ChevronDown size={15} className="text-gray-400 dark:text-slate-500" />}
-                      <span className="text-sm font-medium text-gray-800 dark:text-slate-100">{menu.name}{!totals && "（要修正）"}</span>
-                      <span className="text-xs text-gray-400 dark:text-slate-500">{menu.recipe.length} 品 / {kcal} kcal</span>
-                    </button>
-                    <div className="flex items-center gap-2">
-                      <button
-                        disabled={isSaving || isPending}
-                        onClick={() => guard.request(() => startEdit(menu))}
-                        className="rounded px-2 py-1 text-xs text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20"
-                      >
-                        {totals ? "編集" : "材料を修正"}
-                      </button>
-                      <button
-                        onClick={() => setConfirmDeleteMenu(menu.name)}
-                        disabled={isPending || !!editing}
-                        className="text-gray-300 hover:text-rose-500 disabled:opacity-40 dark:text-slate-600 dark:hover:text-rose-400"
-                        aria-label={`${menu.name}を削除`}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </div>
-                  {isOpen && totals && <p className="px-4 text-xs">P {totals.protein}g F {totals.fat}g C {totals.carbs}g</p>}
-                  {isOpen && (
-                    <ul className="border-t border-gray-50 bg-gray-50 px-6 py-2 space-y-1 dark:border-slate-700/60 dark:bg-slate-800/60">
-                      {sortRecipeItemsByCalories(menu.recipe, foodMap).map((ri) => {
-                        const itemKcal = foodMap.has(ri.name) ? calcRecipeItemKcal(ri, foodMap) : "—";
-                        return (
-                          <li key={`${ri.name}-${ri.amount}`} className="flex justify-between text-xs text-gray-600 dark:text-slate-300">
-                            <span>{ri.name}{!foodMap.has(ri.name) && "（見つかりません）"}</span>
-                            <span className="dark:text-slate-500">{ri.amount}g — {itemKcal} kcal</span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
+      <CatalogList kind="セット" catalog={catalog} disabled={isPending || !!editing}
+        values={menu => resolveMenu(menu.recipe, foodMap).totals}
+        empty={catalog.active ? "該当するセットがありません" : "セットメニューが登録されていません"}
+        description={menu => menu.recipe.length + "品"}
+        detail={menu => <>
+          <p>食事記録に追加後も、食品ごとに分量を調整できます。</p>
+          <ul className="space-y-2">
+            {sortRecipeItemsByCalories(menu.recipe, foodMap).map(item => (
+              <li key={item.name} className="flex flex-wrap justify-between gap-2">
+                <span>{item.name}</span><span>{item.amount}g ・ {foodMap.has(item.name)
+                  ? calcRecipeItemKcal(item, foodMap) + " kcal" : "要修正（見つかりません）"}</span>
+              </li>
+            ))}
           </ul>
-        </>
-      )}
-      {catalog.pager}
+        </>}
+        edit={startEdit}
+        copy={menu => {
+          startNew();
+          setEditing({ originalName: null, name: menu.name + "（コピー）", items: [...menu.recipe] });
+        }}
+        remove={menu => setConfirmDeleteMenu(menu.name)} />
     </div>
   );
 }

@@ -39,27 +39,31 @@ it("新規→編集→複製→非表示→復帰を同じページで続けて�
   fireEvent.click(screen.getByRole("button", { name: "料理を保存" }));
   await screen.findByText("料理を保存しました");
   expect(saveRecipe).toHaveBeenCalledWith(expect.objectContaining({ ingredients: [RECIPE_INGREDIENT] }));
+  fireEvent.click(screen.getByLabelText(TEST_RECIPE.name + "の操作"));
   fireEvent.click(screen.getByRole("button", { name: `${TEST_RECIPE.name}を編集` }));
   fireEvent.change(screen.getByLabelText("料理名"), { target: { value: "照り焼き改" } });
   fireEvent.change(screen.getByLabelText("鶏むね肉の使用量"), { target: { value: "200.5" } });
   fireEvent.click(screen.getByRole("button", { name: "料理を保存" }));
+  fireEvent.click(await screen.findByLabelText("照り焼き改の操作"));
   await screen.findByRole("button", { name: "照り焼き改を複製" });
   expect(screen.queryByText(TEST_RECIPE.name)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "照り焼き改を複製" }));
   expect(screen.getByLabelText("鶏むね肉の使用量")).toHaveValue(200.5);
   fireEvent.change(screen.getByLabelText("料理名"), { target: { value: "照り焼き別版" } });
   fireEvent.click(screen.getByRole("button", { name: "料理を保存" }));
+  fireEvent.click(await screen.findByLabelText("照り焼き別版の操作"));
   await screen.findByRole("button", { name: "照り焼き別版を非表示" });
   expect(screen.getByText("1〜2件 / 2件")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "照り焼き別版を非表示" }));
   await screen.findByText("非表示を含む (1)");
   expect(screen.queryByText("照り焼き別版")).not.toBeInTheDocument();
   fireEvent.click(screen.getByLabelText("非表示を含む (1)"));
+  fireEvent.click(screen.getByLabelText("照り焼き別版の操作"));
   fireEvent.click(screen.getByRole("button", { name: "照り焼き別版を再表示" }));
   await screen.findByText("1〜2件 / 2件");
   expect(screen.getAllByRole("heading", { name: "食品マスタ" })).toHaveLength(1);
   expect(screen.getAllByRole("heading", { name: "セットメニュー" })).toHaveLength(1);
-  expect(within(screen.getByRole("region", { name: "料理" })).getAllByRole("button", { name: /を編集$/ })).toHaveLength(2);
+  expect(within(screen.getByRole("region", { name: "料理" })).getAllByRole("button", { name: /の操作$/ })).toHaveLength(2);
 });
 
 it("項目の入力不備と保存失敗時に入力内容を保持する", async () => {
