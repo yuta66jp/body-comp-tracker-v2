@@ -30,3 +30,13 @@ it("収集中から過去検証へ進める", () => {
   fireEvent.click(screen.getByText(/過去の検証を見る/));
   expect(screen.getAllByRole("tab")[2]).toHaveFocus();
 });
+
+it("比較できる週がなくても第一候補を示し、最小を出さない", () => {
+  render(<Accuracy past={past} weekly={{ kind: "ok", data: { weeks: [], scoreError: false } }} />);
+  fireEvent.click(screen.getByRole("tab", { name: "モデル比較" }));
+  expect(screen.getByText(/使用中.*Theta/)).toBeVisible();
+  fireEvent.click(screen.getByText("移行期"));
+  fireEvent.click(screen.getByText("30日先"));
+  expect(screen.getByText(/^使用中\s+カルマン.*直近7日平均/)).toBeVisible();
+  expect(screen.queryByText("最小")).toBeNull();
+});
