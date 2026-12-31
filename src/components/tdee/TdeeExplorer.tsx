@@ -8,6 +8,7 @@ import { seasonRanges } from "@/lib/utils/tdeeSeasons";
 import { timeline, tdeePeriods, type TdeePeriod, type TimelineSource } from "@/lib/utils/tdeeTimeline";
 import { TdeeDetailChart, type ChartMode } from "./TdeeDetailChart";
 import { TdeeDayDetail } from "./TdeeDayDetail";
+import { TdeeSection } from "./TdeeSection";
 import { TdeeDailyTable } from "./TdeeDailyTable";
 
 export function TdeeExplorer({ source, children }: { source: TimelineSource; children?: ReactNode }) {
@@ -20,8 +21,9 @@ export function TdeeExplorer({ source, children }: { source: TimelineSource; chi
   const request = useRef(0);
   const [page, setPage] = useState(0);
   const days = useMemo(() => timeline({ ...source, logs: history ?? source.logs }, period), [source, history, period]);
-  const newest = days.length - page * 7;
-  const pages = Math.ceil(days.length / 7);
+  const list = useRef<HTMLDivElement>(null);
+  const fromList = useRef(false);
+  const detail = useRef<HTMLDivElement>(null);
 
   const [date, setDate] = useState<string | null>(null);
   const seek = useRef<HTMLDivElement>(null);
@@ -29,18 +31,22 @@ export function TdeeExplorer({ source, children }: { source: TimelineSource; chi
   const index = date === null ? -1 : days.findIndex(day => day.date === date);
   const chosen = days[index];
 
-  function pick(i: number) {
+  function pick(i: number, origin: "list" | "step" | "chart" = "chart") {
+    if (origin !== "step") fromList.current = origin === "list";
     if (!days[i]) return;
     setDate(days[i].date);
     setPage(Math.floor((days.length - 1 - i) / 7));
   }
   function close() {
     setDate(null);
-    seek.current?.focus({ preventScroll: true });
+    const row = fromList.current ? list.current?.querySelector<HTMLButtonElement>(`[data-tdee-day="${date}"]`) : null;
+    if (row) row.focus();
+    else seek.current?.focus({ preventScroll: true });
+    fromList.current = false;
   }
   function step(delta: number) {
     const next = index + delta;
-    pick(next);
+    pick(next, "step");
     if (next === 0 || next === days.length - 1) seek.current?.focus({ preventScroll: true });
   }
 
@@ -130,20 +136,26 @@ export function TdeeExplorer({ source, children }: { source: TimelineSource; chi
           : days.length === 0 ? <p>この期間には記録がありません。</p>
           : <TdeeDetailChart data={days} mode={mode} daily={daily} profile={profile}
               selected={chosen ? index : null} onPick={pick} seekRef={seek} />}
-        {chosen && <TdeeDayDetail day={chosen} mode={mode} profile={profile}
-          first={index === 0} last={index === days.length - 1} move={step} onClose={close} />}
+        {chosen && <div ref={detail}><TdeeDayDetail day={chosen} mode={mode} profile={profile}
+          first={index === 0} last={index === days.length - 1} move={step} onClose={close} /></div>}
       </section>
       {children}
-      {!failure && !loading && days.length > 0 && <>
-          <TdeeDailyTable data={days.slice(Math.max(0, newest - 7), newest).map(d => ({
-            date: d.date, calories: d.calories, tdee: d.dailyBalance === null ? null : d.tdee,
-          }))} phase={selectedSeason?.phase ?? source.phase} />
-          {pages > 1 && <div className="flex justify-between text-sm">
-            <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>新しい日</button>
-            <span>{page + 1} / {pages}</span>
-            <button type="button" disabled={page + 1 === pages} onClick={() => setPage(page + 1)}>過去の日</button>
-          </div>}
-        </>}
+      {!failure && !loading && days.length > 0 && (
+        <TdeeSection title="日別の内訳" onOpen={() => {
+          if (chosen) setPage(Math.floor((days.length - 1 - index) / 7));
+        }}>
+          <div ref={list}>
+            <TdeeDailyTable data={days} page={page} selected={date} onPage={setPage} onSelect={i => {
+              pick(i, "list");
+              requestAnimationFrame(() => {
+                const button = detail.current?.querySelector<HTMLButtonElement>('button[aria-label="日付の選択を解除"]');
+                button?.focus({ preventScroll: true });
+                detail.current?.scrollIntoView?.({ block: "nearest" });
+              });
+            }} />
+          </div>
+        </TdeeSection>
+      )}
     </>
   );
 }
