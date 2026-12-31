@@ -1,6 +1,6 @@
 import type { MacroDailyLog } from "@/lib/supabase/types";
 import type { Season } from "@/lib/domain/season";
-import { addDaysStr } from "./date";
+import { addDaysStr, dateRangeStr } from "./date";
 import { isRecordedCalories, weeklyNutrition, type MealDays } from "./nutritionRecord";
 
 /** Macro 画面用の目標値（settings から取得）*/
@@ -185,21 +185,20 @@ export function calcMacroKpi(
   };
 }
 
-/** 直近 N 日分の日次 PFC データ（グラフ用） */
-export function calcDailyMacro(logs: MacroDailyLog[], days = 60) {
-  return [...logs]
-    .sort((a, b) => a.log_date.localeCompare(b.log_date))
-    .slice(-days)
-    .map((d) => {
-      const hasMealRecord = isRecordedCalories(d.calories);
-      return {
-        date: d.log_date.slice(5), // MM-DD
-        fullDate: d.log_date,
-        ...(hasMealRecord && d.nutrition_status === "draft" ? { draft: true } : {}),
-        calories: hasMealRecord ? d.calories : null,
-        protein: hasMealRecord ? d.protein : null,
-        fat: hasMealRecord ? d.fat : null,
-        carbs: hasMealRecord ? d.carbs : null,
-      };
-    });
+/** 末日を含む N 暦日。表示用の欠測日は週次・月間集計に渡さない。 */
+export function calcDailyMacro(logs: MacroDailyLog[], days: number, end: string) {
+  const byDate = new Map(logs.map(log => [log.log_date, log]));
+  return dateRangeStr(addDaysStr(end, 1 - days) ?? end, end).map(fullDate => {
+    const log = byDate.get(fullDate);
+    const meal = log && isRecordedCalories(log.calories) ? log : null;
+    return {
+      date: fullDate.slice(5),
+      fullDate,
+      ...(meal?.nutrition_status === "draft" ? { draft: true } : {}),
+      calories: meal?.calories ?? null,
+      protein: meal?.protein ?? null,
+      fat: meal?.fat ?? null,
+      carbs: meal?.carbs ?? null,
+    };
+  });
 }

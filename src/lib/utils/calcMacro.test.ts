@@ -156,6 +156,23 @@ describe("calcMacroKpi", () => {
 });
 
 describe("calcDailyMacro", () => {
+  it.each([[7, "2026-12-24"], [14, "2026-12-17"], [30, "2026-12-01"], [60, "2026-11-01"]] as const)(
+    "%i暦日は疎な記録でも両端と空白を維持する", (days, start) => {
+      const logs = ["2026-10-31", "2026-12-27", "2026-12-30", "2026-12-31"].map(date => makeLog(date));
+      const data = calcDailyMacro(logs, days, "2026-12-30");
+      expect(data).toHaveLength(days);
+      expect(data[0]?.fullDate).toBe(start);
+      expect(data.at(-2)?.calories).toBeNull();
+      expect(data.filter(d => d.calories !== null).map(d => d.fullDate)).toEqual(["2026-12-27", "2026-12-30"]);
+    }
+  );
+
+  it.each([["2024-03-01", "2024-02-29"], ["2027-01-01", "2026-12-31"]])("古い行だけでも%sの前日を正しく補う", (end, start) => {
+    const data = calcDailyMacro([makeLog("2023-01-01")], 2, end);
+    expect(data.map(d => d.fullDate)).toEqual([start, end]);
+    expect(data.every(d => d.calories === null)).toBe(true);
+  });
+
   it("直近 N 日を返す", () => {
     const logs = Array.from({ length: 40 }, (_, i) => {
       const d = new Date(2026, 0, i + 1);
@@ -163,7 +180,7 @@ describe("calcDailyMacro", () => {
       const dd = String(d.getDate()).padStart(2, "0");
       return makeLog(`2026-${mm}-${dd}`);
     });
-    const result = calcDailyMacro(logs, 30);
+    const result = calcDailyMacro(logs, 30, "2026-02-09");
     expect(result).toHaveLength(30);
   });
 
@@ -172,7 +189,7 @@ describe("calcDailyMacro", () => {
       makeLog("2026-03-07", { calories: 0, protein: 0, fat: 0, carbs: 0 }),
       makeLog("2026-03-08", { calories: null, protein: null, fat: null, carbs: null }),
     ];
-    const result = calcDailyMacro(logs);
+    const result = calcDailyMacro(logs, 2, "2026-03-08");
     expect(result[0]!.calories).toBeNull();
     expect(result[0]!.protein).toBeNull();
     expect(result[1]!.calories).toBeNull();
@@ -181,7 +198,7 @@ describe("calcDailyMacro", () => {
   it("食事記録がある場合は P/F/C の個別 0 を保持する", () => {
     const result = calcDailyMacro([
       makeLog("2026-03-08", { calories: 1800, protein: 150, fat: 0, carbs: 200 }),
-    ]);
+    ], 1, "2026-03-08");
     expect(result[0]).toMatchObject({ calories: 1800, protein: 150, fat: 0, carbs: 200 });
   });
 });

@@ -32,7 +32,7 @@ export default async function MacroPage() {
 
   const { calTarget, ...targets }: MacroTargets & { calTarget: number | null } = targetsResult;
   const kpi = seasonResult.kind === "ok" ? calcMacroKpi(logs, today, seasonResult.data) : null;
-  const dailyData = calcDailyMacro(logs, 60);
+  const dailyData = calcDailyMacro(logs, 60, today);
 
   return (
     <PageShell title="栄養分析">
