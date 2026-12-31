@@ -9,6 +9,7 @@ import type { WeekHistory } from "@/lib/queries/weeklyForecasts";
 import { horizonNames, type Horizon } from "@/lib/utils/weeklyForecast";
 import { comparisonFor } from "@/lib/utils/weekComparison";
 import { historyFor, performanceFor } from "@/lib/utils/weekMetrics";
+import { WeeklyChart } from "./WeeklyChart";
 import { Summary } from "./Summary";
 import { muted, panel, optionClass, range } from "./presentation";
 import { PastResults } from "./PastResults";
@@ -17,6 +18,7 @@ const labels = ["予測の実績", "モデル比較", "過去データでの検�
 
 
 export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; past: PastData }) {
+  const [chosen, choose] = useState<string | null>(null);
   const [tab, setTab] = useState(0);
   const [h, setH] = useState<Horizon>(7);
   const [season, setSeason] = useState<number | null>(null);
@@ -77,8 +79,9 @@ export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; p
         {tab === 0 && perf.latest && <span className="ml-3 inline-block">直近の評価週　{range(perf.latest)}</span>}</p>
       {problem && <p role="alert">保存結果の一部を取得できません。再読み込みしてください。</p>}
     </>}
-    <section role="tabpanel" aria-labelledby="forecast-tab-0" id="forecast-panel-0" hidden={tab !== 0}>
+    <section className="space-y-4" role="tabpanel" aria-labelledby="forecast-tab-0" id="forecast-panel-0" hidden={tab !== 0}>
       {!problem && <Summary perf={perf} latest={history[0]} openPast={() => switchTab(2)} />}
+      {!problem && <WeeklyChart points={perf.weeks} chosen={chosen} onChoose={choose} />}
     </section>
     <section role="tabpanel" aria-labelledby="forecast-tab-1" id="forecast-panel-1" hidden={tab !== 1}>
       {!problem && <p className={panel}>{report.common.length ? "共通の評価週 " + report.common.length + "週" : "比較できる週はまだありません"}</p>}
