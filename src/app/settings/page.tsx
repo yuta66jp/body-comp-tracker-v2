@@ -68,20 +68,18 @@ export default async function SettingsPage() {
         </div>
       )}
 
-      <div className="space-y-6">
+      <div key={user?.id ?? "anonymous"} className="space-y-6">
         <ThemeSection />
         <GoogleHealthSection initialStatus={googleHealthStatus} />
         <SeasonSettingsSections
-          key={activeSeason ? `season-plan:${activeSeason.id}:${activeSeason.updatedAt}` : "no-active-season-plan"}
           initialSeason={activeSeason}
           weightLogs={logs}
           today={today}
           readError={activeSeasonResult.kind === "error"}
         />
-        {/* 通常設定は一括保存するため、取得失敗時に空の初期値で編集させない。 */}
+        {/* 取得失敗時に空の初期値で編集させない。 */}
         {settingsRowsResult.kind === "ok" && (
           <SettingsForm
-            key={activeSeason ? `settings:${activeSeason.id}:${activeSeason.updatedAt}` : "no-active-season"}
             initialSettings={settingsRowsResult.data}
           />
         )}

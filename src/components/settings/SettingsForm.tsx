@@ -169,10 +169,23 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
   const name = profile ? "身体情報" : "摂取目標";
   const fields = profile ? FIELDS : MACRO_TARGET_FIELDS;
   const keys = SETTING_GROUPS[group];
-  const [saved, setSaved] = useState<Record<string, string>>(() => Object.fromEntries(
-    initialSettings.map(s => [s.key, s.value_num !== null ? String(s.value_num) : (s.value_str ?? "")])
-  ));
+  const incoming = Object.fromEntries(initialSettings.map(s => [
+    s.key, s.value_num !== null ? String(s.value_num) : (s.value_str ?? ""),
+  ]));
+  const signature = JSON.stringify(keys.map(k => incoming[k] ?? ""));
+  const [source, setSource] = useState(signature);
+  const [saved, setSaved] = useState<Record<string, string>>(incoming);
   const [values, setValues] = useState(saved);
+  if (source !== signature) {
+    // 再取得で更新するのはまだ編集していない欄だけ。取り消し先には最新値を使う。
+    const next = { ...incoming };
+    for (const key of keys) {
+      if ((values[key] ?? "") !== (saved[key] ?? "")) next[key] = values[key] ?? "";
+    }
+    setValues(next);
+    setSaved(incoming);
+    setSource(signature);
+  }
   const [open, setOpen] = useState(profile);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [message, setMessage] = useState("");

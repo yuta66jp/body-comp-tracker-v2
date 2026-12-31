@@ -14,6 +14,7 @@ import {
 
 interface SeasonMonthlyGoalPlanSectionProps {
   initialSeason: Season | null;
+  onNotice?: (text: string) => void;
   onEditingChange?: (editing: boolean) => void;
   today: string;
   readError?: boolean;
@@ -28,6 +29,7 @@ function overrideSignature(overrides: MonthlyGoalOverride[]): string {
 export function SeasonMonthlyGoalPlanSection({
   initialSeason,
   onEditingChange,
+  onNotice,
   today,
   readError = false,
 }: SeasonMonthlyGoalPlanSectionProps) {
@@ -81,6 +83,7 @@ export function SeasonMonthlyGoalPlanSection({
 
   async function save(nextOverrides: MonthlyGoalOverride[], resetAll: boolean) {
     if (!initialSeason || invalid || busy) return;
+    onNotice?.("");
     setBusy(true);
     setMessage(null);
     let result: SeasonLifecycleResult;
@@ -104,10 +107,9 @@ export function SeasonMonthlyGoalPlanSection({
     }
     setDraft({ baseSignature: initialSignature, overrides: nextOverrides });
     setResetConfirming(false);
-    setMessage({
-      kind: "success",
-      text: resetAll ? "すべての手動設定を解除しました" : "月別目標を保存しました",
-    });
+    const notice = resetAll ? "すべての手動設定を解除しました" : "月別目標を保存しました";
+    if (onNotice) onNotice(notice);
+    else setMessage({ kind: "success", text: notice });
     router.refresh();
   }
 
@@ -151,6 +153,7 @@ export function SeasonMonthlyGoalPlanSection({
               planStartWeight={initialSeason.monthlyPlanStartWeight}
               overrides={overrides}
               onOverridesChange={(next) => {
+                onNotice?.("");
                 setDraft({ baseSignature: initialSignature, overrides: next });
                 setMessage(null);
               }}

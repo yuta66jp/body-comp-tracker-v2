@@ -33,6 +33,7 @@ interface SeasonLifecycleSectionProps {
   weightLogs: WeightLog[];
   today: string;
   readError?: boolean;
+  onNotice?: (text: string) => void;
   onEditingChange?: (editing: boolean) => void;
 }
 
@@ -66,6 +67,7 @@ export function SeasonLifecycleSection({
   weightLogs,
   today,
   readError = false,
+  onNotice,
   onEditingChange,
 }: SeasonLifecycleSectionProps) {
   const router = useRouter();
@@ -175,7 +177,17 @@ export function SeasonLifecycleSection({
     });
   }, [goalInput.targetDate, goalInput.targetWeight, goalPreview, initialSeason]);
 
-  function changeMode(nextMode: Mode) {
+  const [switchTo, setSwitchTo] = useState<Mode | undefined>();
+  const [edited, setEdited] = useState(false);
+  function changeMode(nextMode: Mode, discard = false) {
+    if (nextMode === mode) { setSwitchTo(undefined); return; }
+    if (!discard && mode && nextMode && (edited || confirming)) {
+      setSwitchTo(nextMode);
+      return;
+    }
+    setEdited(false);
+    setSwitchTo(undefined);
+    onNotice?.("");
     setMode(nextMode);
     setConfirming(false);
     setMessage(null);
@@ -222,7 +234,10 @@ export function SeasonLifecycleSection({
     }
     setMode(null);
     setConfirming(false);
-    setMessage({ kind: "success", text: success });
+    setEdited(false);
+    setSwitchTo(undefined);
+    if (onNotice) onNotice(success);
+    else setMessage({ kind: "success", text: success });
     router.refresh();
   }
 
@@ -318,7 +333,16 @@ export function SeasonLifecycleSection({
         )}
       </div>
 
-      <fieldset disabled={busy} className="min-w-0">
+      {switchTo !== undefined && (
+        <div role="alert" className="mt-4 rounded-xl border border-amber-300 p-4 text-sm">
+          <p>別の操作に移ると編集中の変更が失われます。</p>
+          <div className="mt-2 flex flex-wrap gap-3">
+            <button type="button" className="min-h-11 px-2" onClick={() => setSwitchTo(undefined)}>編集を続ける</button>
+            <button type="button" className="min-h-11 px-2 text-rose-600" onClick={() => changeMode(switchTo, true)}>変更を破棄</button>
+          </div>
+        </div>
+      )}
+      <fieldset disabled={busy || switchTo !== undefined} onChange={() => setEdited(true)} className="min-w-0">
       {readError ? (
         <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-900/30 dark:text-rose-300">
           シーズン情報を取得できません。再読み込みしてから操作してください。

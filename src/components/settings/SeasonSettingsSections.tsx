@@ -13,6 +13,17 @@ interface SeasonSettingsSectionsProps {
 }
 
 export function SeasonSettingsSections(props: SeasonSettingsSectionsProps) {
+  const [notice, setNotice] = useState("");
+  const version = props.initialSeason ? props.initialSeason.id + ":" + props.initialSeason.updatedAt : "none";
+  return (
+    <>
+      {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
+      <SeasonEditors key={version} {...props} onNotice={setNotice} />
+    </>
+  );
+}
+
+function SeasonEditors({ onNotice, ...props }: SeasonSettingsSectionsProps & { onNotice: (text: string) => void }) {
   const [seasonEditing, setSeasonEditing] = useState(false);
   const [monthlyEditing, setMonthlyEditing] = useState(false);
 
@@ -25,7 +36,7 @@ export function SeasonSettingsSections(props: SeasonSettingsSectionsProps) {
           </p>
         )}
         <fieldset disabled={monthlyEditing} className="min-w-0">
-          <SeasonLifecycleSection {...props} onEditingChange={setSeasonEditing} />
+          <SeasonLifecycleSection {...props} onNotice={onNotice} onEditingChange={setSeasonEditing} />
         </fieldset>
       </div>
       <div>
@@ -39,6 +50,7 @@ export function SeasonSettingsSections(props: SeasonSettingsSectionsProps) {
             initialSeason={props.initialSeason}
             today={props.today}
             readError={props.readError}
+            onNotice={onNotice}
             onEditingChange={setMonthlyEditing}
           />
         </fieldset>
