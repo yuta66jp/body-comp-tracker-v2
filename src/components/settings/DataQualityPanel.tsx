@@ -3,15 +3,35 @@
  *
  * Server Component。props は settings/page.tsx で計算済みの report を受け取る。
  *
- * 表示構造:
- *   - 常時表示: 総合スコアバッジ（7日 / 14日）
- *   - <details>: 詳細ウィンドウ・異常値リスト・必須項目未記録（折りたたみ可能、JS 不要）
+ * 日付ごとの確認理由を先に示し、点数の内訳と判定基準は詳細に残す。
  */
 
-import { pendingMealNotice, type DataQualityReport, type QualityWindow } from "@/lib/utils/calcDataQuality";
+import { addDaysStr } from "@/lib/utils/date";
+import { isRecordedCalories } from "@/lib/utils/nutritionRecord";
+import { pendingMealNotice, type DataQualityLog, type DataQualityReport, type QualityWindow } from "@/lib/utils/calcDataQuality";
 
 interface Props {
   report: DataQualityReport;
+  days: ReturnType<typeof reviewDates>;
+}
+
+export function reviewDates(report: DataQualityReport, logs: DataQualityLog[], today: string) {
+  const period = report.period14;
+  const byDate = new Map(logs.map(log => [log.log_date, log]));
+  return Array.from({ length: period.totalDays }, (_, index) => {
+    const date = addDaysStr(today, -index) ?? today;
+    const row = byDate.get(date);
+    const reasons: string[] = [];
+    if (period.pendingMeals?.some(m => m.date === date)) reasons.push("食事の入力途中");
+    if (!row || row.weight === null) reasons.push("体重の未記録");
+    if (!row || !isRecordedCalories(row.calories)) reasons.push("カロリーの未記録");
+    if (!row || row.had_bowel_movement === null) reasons.push("排便の未記録");
+    if (!row || row.work_mode === null) reasons.push("勤務情報の未記録");
+    if (!row || row.training_type === null) reasons.push("トレーニングの未記録");
+    if (period.anomalies.some(item => item.date === date)) reasons.push("数値を確認");
+    if (report.duplicateDates.includes(date)) reasons.push("重複");
+    return { date, reasons };
+  }).filter(item => item.reasons.length > 0);
 }
 
 function scoreColor(score: number): string {
@@ -146,23 +166,25 @@ function WindowSection({ title, w }: { title: string; w: QualityWindow }) {
   );
 }
 
-export function DataQualityPanel({ report }: Props) {
+export function DataQualityPanel({ report, days }: Props) {
   const minScore = Math.min(report.period7.score, report.period14.score);
-
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-bold text-gray-800 dark:text-slate-200">データ品質レポート</h2>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
-            直近 7日 / 14日 ウィンドウの欠損・異常値を自動検出
-          </p>
-        </div>
-        {/* 総合ステータスバッジ */}
-        <span className={`rounded-full px-3 py-1 text-xs font-bold ${scoreColor(minScore)} ${scoreBg(minScore)} border ${scoreBorder(minScore)}`}>
-          {scoreLabel(minScore)}
-        </span>
-      </div>
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-900">
+      <h3 className="font-semibold">記録の確認</h3>
+      <h4 className="mt-4 text-sm font-medium">直近14日で確認が必要な日　{days.length}日</h4>
+      {days.length > 0 ? (
+        <ul className="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-700">
+          {days.map(({ date, reasons }) => (
+            <li key={date} className="flex flex-wrap gap-x-4 gap-y-1 py-2">
+              <time dateTime={date} className="font-medium tabular-nums">{date}</time>
+              <span className="min-w-36 flex-1 text-slate-600 dark:text-slate-300">{reasons.join("・")}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-2 text-sm">この期間に確認が必要な記録はありません。</p>}
+      {!!report.period14.pendingMeals?.length && <p className="text-xs">入力途中の食事は、カロリーの異常値判定から除外しています。</p>}
+      {report.duplicateDates.length > 0 && <p className="mt-3 text-sm">全期間の重複日　{report.duplicateDates.join("、")}</p>}
+      <h4 className="mt-5 text-sm font-medium">記録の状況　{scoreLabel(minScore)}</h4>
 
       {/* スコアサマリー行 — 常時表示 */}
       <div className="mt-4 flex flex-wrap gap-3">

@@ -125,17 +125,22 @@ describe("SettingsPageの通常設定の読み込み", () => {
     jest.mocked(fetchDailyLogsForSettings).mockResolvedValueOnce(failure);
     const { rerender } = render(await SettingsPage());
     expect(screen.getByText(/記録を取得できませんでした/)).toBeInTheDocument();
-    expect(screen.queryByText(/まだ記録がありません|データ品質レポート/)).toBeNull();
+    expect(screen.queryByText(/まだ記録がありません|直近14日で確認が必要な日/)).toBeNull();
     expect(screen.getByRole("button", { name: "次のシーズンを開始" })).toBeDisabled();
     fireEvent.click(screen.getAllByText("再読み込み")[0]!);
     expect(mockRefresh).toHaveBeenCalledTimes(1);
     jest.mocked(fetchDailyLogsForSettings).mockResolvedValueOnce({ kind: "ok", data: [] });
     rerender(await SettingsPage());
     expect(screen.getByText(/まだ記録がありません/)).toBeInTheDocument();
-    expect(screen.queryByText(/データ品質レポート/)).toBeNull();
+    expect(screen.queryByText(/直近14日で確認が必要な日/)).toBeNull();
     rerender(await SettingsPage());
     expect(screen.queryByText(/まだ記録がありません/)).toBeNull();
-    expect(screen.getByText(/データ品質レポート/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /CSVの書き出し/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /CSVの取り込み/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^記録の確認 / }));
+    expect(screen.getByText(/直近14日で確認が必要な日/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("記録とCSVの一覧に戻る"));
+    expect(screen.getByRole("button", { name: /CSVの取り込み/ })).toBeInTheDocument();
   });
 
   it.each([
