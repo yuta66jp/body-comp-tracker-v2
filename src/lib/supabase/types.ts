@@ -357,6 +357,62 @@ export type Database = {
         }
         Relationships: []
       }
+      forecast_week_scores: {
+        Row: {
+          user_id: string
+          forecast_id: string
+          week_start: string
+          week_end: string
+          revision: number
+          actual_version: string
+          scored_at: string
+          valid_days: number
+          missing: string[]
+          actual: number | null
+          events: string[]
+          phase: Json
+          status: string
+        }
+        Insert: {
+          user_id: string
+          forecast_id: string
+          week_start: string
+          week_end: string
+          revision: number
+          actual_version: string
+          scored_at: string
+          valid_days: number
+          missing: string[]
+          actual?: number | null
+          events: string[]
+          phase: Json
+          status: string
+        }
+        Update: {
+          user_id?: string
+          forecast_id?: string
+          week_start?: string
+          week_end?: string
+          revision?: number
+          actual_version?: string
+          scored_at?: string
+          valid_days?: number
+          missing?: string[]
+          actual?: number | null
+          events?: string[]
+          phase?: Json
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forecast_score_week_fk"
+            columns: ["user_id", "forecast_id", "week_start", "week_end"]
+            isOneToOne: false
+            referencedRelation: "forecast_weeks"
+            referencedColumns: ["user_id", "id", "week_start", "week_end"]
+          },
+        ]
+      }
       forecast_backtest_metrics: {
         Row: {
           bias: number | null
