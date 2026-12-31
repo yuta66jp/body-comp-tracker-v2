@@ -25,6 +25,7 @@ import {
 
 // ── Mock ──────────────────────────────────────────────────────────────────────
 
+const mockGte = jest.fn();
 const mockLte = jest.fn();
 const mockLimit = jest.fn();
 const mockOrder = jest.fn();
@@ -57,7 +58,8 @@ function setupLimitChain(result: ChainResult) {
   mockLimit.mockReturnValue(terminal);
   mockOrder.mockReturnValue({ limit: mockLimit });
   mockLte.mockReturnValue({ order: mockOrder });
-  mockSelect.mockReturnValue({ order: mockOrder, lte: mockLte });
+  mockGte.mockReturnValue({ lte: mockLte });
+  mockSelect.mockReturnValue({ order: mockOrder, gte: mockGte });
   mockFrom.mockReturnValue({ select: mockSelect });
 }
 
@@ -126,6 +128,7 @@ describe("fetchMacroDailyLogs", () => {
     setupLimitChain({ data: rows, error: null });
     const result = await fetchMacroDailyLogs(60, "2026-03-02");
     expect(mockSelect).toHaveBeenCalledWith("log_date, weight, calories, protein, fat, carbs, season_id, nutrition_status");
+    expect(mockGte).toHaveBeenCalledWith("log_date", "2026-01-02");
     expect(mockLte).toHaveBeenCalledWith("log_date", "2026-03-02");
     expect(mockOrder).toHaveBeenCalledWith("log_date", { ascending: false });
     expect(mockLimit).toHaveBeenCalledWith(60);

@@ -15,17 +15,21 @@ jest.mock("@/lib/queries/settings", () => ({
 // ページから実際の読み取り関数までを通し、DBの絞り込み・並び順・上限だけを再現する。
 let mockRows: MacroDailyLog[];
 let mockError: { message: string } | null;
+let mockStart: string;
 const mockLte = jest.fn((_column: string, today: string) => ({
   order: () => ({
     limit: (limit: number) => ({
-      data: mockRows.filter(row => row.log_date <= today)
+      data: mockRows.filter(row => row.log_date >= mockStart && row.log_date <= today)
         .sort((a, b) => b.log_date.localeCompare(a.log_date)).slice(0, limit),
       error: mockError,
     }),
   }),
 }));
 jest.mock("@/lib/supabase/server", () => ({
-  createClient: () => ({ from: () => ({ select: () => ({ lte: mockLte }) }) }),
+  createClient: () => ({ from: () => ({ select: () => ({ gte: (_: string, start: string) => {
+    mockStart = start;
+    return { lte: mockLte };
+  } }) }) }),
 }));
 
 function row(log_date: string, calories = 2100): MacroDailyLog {
@@ -53,8 +57,9 @@ it("60件以上の予定があっても当日までの実績が週平均・グ�
   expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("2,100");
   expect(screen.queryByText(/2,800|12-30/)).not.toBeInTheDocument();
   const data = (MacroStackedChart as jest.Mock).mock.calls[0][0].data;
-  expect(data).toHaveLength(7);
-  expect(data[6]).toMatchObject({ fullDate: "2026-12-29", calories: 2100, protein: 150 });
+  expect(data).toHaveLength(60);
+  expect(data[0]).toMatchObject({ fullDate: "2026-10-31", calories: null });
+  expect(data[59]).toMatchObject({ fullDate: "2026-12-29", calories: 2100, protein: 150 });
 });
 
 it("予定だけのときは実績なしと表示し、日本時間の翌日0時からその日の記録を含める", async () => {
@@ -104,7 +109,7 @@ it("増量開始前のログは週次評価から除き、グラフ・日次表�
   expect(screen.getByText("12/23〜12/29").parentElement).toHaveTextContent("集計2日");
   expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("2,100");
   expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("前週データなし");
-  expect((MacroStackedChart as jest.Mock).mock.calls[0][0].data).toHaveLength(3);
+  expect((MacroStackedChart as jest.Mock).mock.calls[0][0].data).toHaveLength(60);
   expect(screen.getAllByText(/2,800/).length).toBeGreaterThan(0);
 });
 

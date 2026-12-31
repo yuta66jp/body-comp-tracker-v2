@@ -80,7 +80,7 @@ Dashboard は 18列中 16列を使用しており全列に近い。ただし:
 | 関数名 | 取得テーブル | SELECT 列 | 絞り込み | sort | 戻り値型 | fallback 方針 |
 |---|---|---|---|---|---|---|
 | `fetchDashboardDailyLogs()` | `daily_logs` | 19列（season_id, nutrition_status, nutrition_revision 含む） | なし | log_date ASC・全期間 | `QueryResult<DashboardDailyLog[]>` | error banner 表示、空配列フォールバック |
-| `fetchMacroDailyLogs(days, today)` | `daily_logs` | 8列（log_date/weight/calories/protein/fat/carbs/season_id/nutrition_status） | `log_date <= today`（JST） | log_date DESC LIMIT days | `QueryResult<MacroDailyLog[]>` | error banner 表示・早期 return |
+| `fetchMacroDailyLogs(days, end)` | `daily_logs` | 8列（log_date/weight/calories/protein/fat/carbs/season_id/nutrition_status） | `end − days + 1` から `end` まで（JST） | log_date DESC LIMIT days | `QueryResult<MacroDailyLog[]>` | error banner 表示・早期 return |
 | `fetchTdeeDailyLogs(limit=180)` | `daily_logs` | 3列（log_date/weight/calories） | なし | log_date DESC LIMIT 180 | `QueryResult<TdeeDailyLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchLatestUpdatedAt()` | `daily_logs` | updated_at | なし | updated_at DESC LIMIT 1 | `string \| null \| undefined` | 0件は null、取得失敗は undefined（鮮度不明） |
 | `fetchSeasonHistoryDailyLogs()` | `daily_logs` | log_date, weight, season_id | なし | log_date ASC | `QueryResult<SeasonHistoryDailyLog[]>` | error banner + career_logs fallback |
@@ -189,9 +189,9 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 
 ### 2-2. Macro (`src/app/macro/page.tsx`)
 
-**使用クエリ:** `fetchMacroDailyLogs(60, today)`（8列）と `fetchActiveSeason()`
+**使用クエリ:** `fetchMacroDailyLogs(60, end)`（8列）と `fetchActiveSeason()`
 
-ページで日本時間の基準日を一度決め、DBで `log_date <= today` を指定してから日付降順で最大60件を取得する。未来の予定を実績に含めず、当日以前の記録を昇順で週次集計・グラフ・日次表に渡す。
+ページで日本時間の基準日を一度決め、当日以前の表示末日を `end` としてDBで `end − 59日 <= log_date <= end` を指定してから日付降順で最大60件を取得する。未来の予定を実績に含めず、当日以前の記録を昇順で週次集計・グラフ・日次表に渡す。
 
 **実際に参照する列:**
 
@@ -210,15 +210,13 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 - 日本時間の基準日Dに対し、今週はD−6日〜D、前週はD−13日〜D−7日。両端を含む。未入力の日を以前のログで補わず、各期間の食事記録日数を表示する。PFCの欠損は項目ごとに除外し、0 gは含める。
 - 増量中は進行中シーズンに所属し、シーズン開始日と増量計画開始日の両方を迎えたログに限る。計画開始日がなければシーズン開始日を使う。減量中・シーズン未設定時は所属を問わない。
 - 週次の目標差・前週比・PFC熱量比・平均体重の変化率に同じ期間を使う。シーズンの確認に失敗した場合は週次集計を保留する。
-- 月間の集計は従来どおり最新30件、グラフは最大60件、日次表はそのうち最新14件を使う。いずれも週次のシーズン絞り込みを適用しない。
+- 月間の集計は取得した実ログの最新30件。グラフは60暦日、日次表は末尾14暦日。記録なし・体重のみ・0 kcal は表示用の空欄とし、空欄を集計へ渡さない。いずれも週次のシーズン絞り込みを適用しない。
 
 **sort:** log_date ASC
 
 **取得失敗時**はエラーを表示する。正常に取得できた実績が0件の場合だけ未記録の案内を表示する。
 
-> **UI 表示期間固定要件（#164 確定）**
-> Macro の PFC スタック・日次テーブルへ渡すデータは **当日までの最大60件** を維持する。
-> クエリを 60 日に絞っても KPI 計算（直近 30 日以内）はカバーされる。
+> #1013 で #164 の最大60日を暦日で固定。表示のために古い記録で欠測日を補わない。
 
 ---
 
