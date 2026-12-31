@@ -48,178 +48,72 @@ const mockSaveSettings = saveSettings as jest.MockedFunction<
 /** テスト用の最小限の Setting[] 初期値 */
 const emptySettings: Setting[] = [];
 
-// ─── シナリオ 1: 保存成功 ────────────────────────────────────────────────────
-
-describe("SettingsForm — 保存成功", () => {
+describe("項目ごとの保存", () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     mockSaveSettings.mockResolvedValue({ ok: true });
   });
+  afterEach(() => { jest.useRealTimers(); });
 
-  afterEach(() => {
-    jest.clearAllMocks();
-    jest.useRealTimers();
-  });
-
-  it("保存ボタンをクリックすると saveSettings が呼ばれ「保存しました」が表示される", async () => {
+  function changeAge() {
     render(<SettingsForm initialSettings={emptySettings} />);
+    fireEvent.change(screen.getByPlaceholderText("30"), { target: { value: "31" } });
+    return screen.getByRole("button", { name: "身体情報を保存" });
+  }
 
-    // 保存ボタンをクリックする
-    const saveButton = screen.getByRole("button", { name: /保存/ });
-    fireEvent.click(saveButton);
-
-    // saveSettings が呼ばれたことを確認する
-    await waitFor(() => {
-      expect(mockSaveSettings).toHaveBeenCalledTimes(1);
-    });
-
-    // 成功メッセージが表示されることを確認する
-    await waitFor(() => {
-      expect(screen.getByText("保存しました")).toBeInTheDocument();
-    });
-  });
-
-  it("saveSettings に全フィールドが渡される", async () => {
+  it("初期状態と入力を戻したときは保存を表示しない", () => {
     render(<SettingsForm initialSettings={emptySettings} />);
-
-    const saveButton = screen.getByRole("button", { name: /保存/ });
-    fireEvent.click(saveButton);
-
-    await waitFor(() => {
-      expect(mockSaveSettings).toHaveBeenCalledTimes(1);
-    });
-
-    // 渡された引数に必須フィールドが含まれることを確認する
-    const callArg = mockSaveSettings.mock.calls[0]![0];
-    expect(callArg).toHaveProperty("contest_date");
-    expect(callArg).toHaveProperty("goal_weight");
-    expect(callArg).toHaveProperty("activity_factor");
+    expect(screen.queryByRole("button", { name: /保存/ })).toBeNull();
+    const age = screen.getByPlaceholderText("30");
+    fireEvent.change(age, { target: { value: "31" } });
+    fireEvent.change(age, { target: { value: "" } });
+    expect(screen.queryByRole("button", { name: /保存/ })).toBeNull();
   });
 
-  it("保存成功後にステータスが idle に戻ると「保存しました」が消える", async () => {
-    jest.useFakeTimers({ advanceTimers: false });
-
-    render(<SettingsForm initialSettings={emptySettings} />);
-
-    const saveButton = screen.getByRole("button", { name: /保存/ });
-    fireEvent.click(saveButton);
-
-    // Promise の解決を待つ
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText("保存しました")).toBeInTheDocument();
-    });
-
-    // 2000ms 後に idle に戻る（SettingsForm の setTimeout(2000)）
-    act(() => {
-      jest.advanceTimersByTime(2500);
-    });
-
-    await waitFor(() => {
-      expect(screen.queryByText("保存しました")).not.toBeInTheDocument();
-    });
-  });
-});
-
-// ─── シナリオ 2: 保存失敗（バリデーションエラー） ───────────────────────────
-
-describe("SettingsForm — 保存失敗（バリデーションエラー）", () => {
-  afterEach(() => {
-    jest.clearAllMocks();
-    jest.useRealTimers();
+  it("目標だけ保存し、年齢は下書きのまま取り消せる", async () => {
+    changeAge();
+    fireEvent.change(screen.getByPlaceholderText("2000"), { target: { value: "2300" } });
+    fireEvent.click(screen.getByRole("button", { name: "摂取目標を保存" }));
+    await screen.findByText("摂取目標を保存しました");
+    expect(mockSaveSettings).toHaveBeenCalledTimes(1);
+    expect(mockSaveSettings).toHaveBeenCalledWith({ group: "macro", values: { target_calories_kcal: "2300" } });
+    expect(screen.getByPlaceholderText("30")).toHaveValue(31);
+    fireEvent.click(screen.getByRole("button", { name: "取り消す" }));
+    expect(screen.getByPlaceholderText("30")).toHaveValue(null);
+    expect(screen.getByPlaceholderText("2000")).toHaveValue(2300);
   });
 
-  it("saveSettings が { ok: false } を返すと「保存に失敗しました」が表示される", async () => {
-    mockSaveSettings.mockResolvedValue({
-      ok: false,
-      error: "入力値が不正です。goal_weight: 正の数値を入力してください",
-    });
-
-    render(<SettingsForm initialSettings={emptySettings} />);
-
-    const saveButton = screen.getByRole("button", { name: /保存/ });
-    fireEvent.click(saveButton);
-
-    await waitFor(() => {
-      expect(screen.getByText("保存に失敗しました")).toBeInTheDocument();
-    });
+  it("保存済みの値を取り消しの基準にし、通知を消す", async () => {
+    jest.useFakeTimers();
+    const button = changeAge();
+    await act(async () => { fireEvent.click(button); });
+    expect(screen.getByText("身体情報を保存しました")).toBeInTheDocument();
+    act(() => { jest.advanceTimersByTime(2100); });
+    expect(screen.queryByText("身体情報を保存しました")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("30"), { target: { value: "32" } });
+    fireEvent.click(screen.getByRole("button", { name: "取り消す" }));
+    expect(screen.getByPlaceholderText("30")).toHaveValue(31);
   });
 
-  it("フィールドエラーメッセージが該当フィールドの下に表示される", async () => {
-    mockSaveSettings.mockResolvedValue({
-      ok: false,
-      error: "入力値が不正です。activity_factor: 1.2〜2.5で入力してください, age: 正の整数を入力してください",
-    });
-
-    render(<SettingsForm initialSettings={emptySettings} />);
-
-    const saveButton = screen.getByRole("button", { name: /保存/ });
-    fireEvent.click(saveButton);
-
-    await waitFor(() => {
-      expect(screen.getByText("1.2〜2.5で入力してください")).toBeInTheDocument();
-      expect(screen.getByText("正の整数を入力してください")).toBeInTheDocument();
-    });
+  it("該当項目の検証エラーを表示する", async () => {
+    mockSaveSettings.mockResolvedValueOnce({ ok: false, error: "入力値が不正です", errors: [
+      { field: "age", message: "年齢を確認してください" },
+      { field: "activity_factor", message: "1.2〜2.5で入力してください" },
+    ] });
+    fireEvent.click(changeAge());
+    await screen.findByText("年齢を確認してください");
+    expect(screen.getByText("1.2〜2.5で入力してください")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("保存に失敗しました");
   });
 
-  it("エラー状態は 3000ms 後に idle に戻る", async () => {
-    jest.useFakeTimers({ advanceTimers: false });
-
-    mockSaveSettings.mockResolvedValue({
-      ok: false,
-      error: "入力値が不正です。goal_weight: 正の数値を入力してください",
-    });
-
-    render(<SettingsForm initialSettings={emptySettings} />);
-
-    const saveButton = screen.getByRole("button", { name: /保存/ });
-    fireEvent.click(saveButton);
-
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText("保存に失敗しました")).toBeInTheDocument();
-    });
-
-    act(() => {
-      jest.advanceTimersByTime(3500);
-    });
-
-    await waitFor(() => {
-      expect(screen.queryByText("保存に失敗しました")).not.toBeInTheDocument();
-    });
-  });
-});
-
-// ─── シナリオ 3: 保存中ステータス ──────────────────────────────────────────
-
-describe("SettingsForm — 保存中ステータス", () => {
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it("保存中はボタンが disabled になり「保存中...」テキストが表示される", async () => {
-    // saveSettings が解決されない Promise を返して「保存中」状態を維持する
-    mockSaveSettings.mockImplementation(
-      () => new Promise<SaveSettingsResult>(() => {})
-    );
-
-    render(<SettingsForm initialSettings={emptySettings} />);
-
-    const saveButton = screen.getByRole("button", { name: /保存/ });
-    fireEvent.click(saveButton);
-
-    // ボタンが disabled になる
-    await waitFor(() => {
-      expect(saveButton).toBeDisabled();
-    });
-
-    // 「保存中...」テキストが表示される
-    expect(screen.getByText("保存中...")).toBeInTheDocument();
+  it("送信中は保存と同じグループの入力を止める", async () => {
+    mockSaveSettings.mockImplementationOnce(() => new Promise<SaveSettingsResult>(() => {}));
+    const button = changeAge();
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(screen.getByPlaceholderText("30")).toBeDisabled();
+    expect(screen.getByPlaceholderText("2000")).toBeEnabled();
+    expect(button).toHaveTextContent("保存中...");
   });
 });
 
@@ -296,6 +190,7 @@ describe("SettingsForm — PFC kcal 整合性警告", () => {
     mockSaveSettings.mockResolvedValue({ ok: true });
     render(<SettingsForm initialSettings={makeMacroSettings(150, 60, 200, 2100)} />);
     expect(screen.getByText(/どちらを正として管理するか/)).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("2000"), { target: { value: "2101" } });
     const saveButton = screen.getByRole("button", { name: /保存/ });
     expect(saveButton).not.toBeDisabled();
   });

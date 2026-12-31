@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Save, CheckCircle2, AlertCircle, Loader2, ChevronDown } from "lucide-react";
 import { saveSettings } from "@/app/settings/actions";
+import { SETTING_GROUPS, type SettingGroup } from "@/lib/schemas/settingsSchema";
 import type { Setting } from "@/lib/supabase/types";
 
 interface SettingsFormProps {
@@ -33,10 +34,6 @@ const MACRO_TARGET_FIELDS: Record<string, FieldMeta> = {
   target_fat_g:         { label: "目標脂質", unit: "g", type: "number", placeholder: "60" },
   target_carbs_g:       { label: "目標炭水化物", unit: "g", type: "number", placeholder: "200" },
 };
-
-// セクション別フィールドキー
-const BODY_FIELD_KEYS = ["sex", "height_cm", "age", "activity_factor"];
-const MACRO_TARGET_KEYS = Object.keys(MACRO_TARGET_FIELDS);
 
 /** PFC由来kcal = P×4 + F×9 + C×4 。いずれか未入力なら null */
 function calcPfcDerivedKcal(values: Record<string, string>): number | null {
@@ -159,216 +156,109 @@ function FieldItem({
 // ─── メインコンポーネント ────────────────────────────────────────────────────
 
 export function SettingsForm({ initialSettings }: SettingsFormProps) {
-  const initMap = Object.fromEntries(
-    initialSettings.map((s) => [
-      s.key,
-      s.value_num !== null ? String(s.value_num) : (s.value_str ?? ""),
-    ])
+  return (
+    <div className="space-y-5">
+      <SettingFields group="profile" initialSettings={initialSettings} />
+      <SettingFields group="macro" initialSettings={initialSettings} />
+    </div>
   );
+}
 
-  const [values, setValues] = useState<Record<string, string>>(initMap);
+function SettingFields({ initialSettings, group }: SettingsFormProps & { group: SettingGroup }) {
+  const profile = group === "profile";
+  const name = profile ? "身体情報" : "摂取目標";
+  const fields = profile ? FIELDS : MACRO_TARGET_FIELDS;
+  const keys = SETTING_GROUPS[group];
+  const [saved, setSaved] = useState<Record<string, string>>(() => Object.fromEntries(
+    initialSettings.map(s => [s.key, s.value_num !== null ? String(s.value_num) : (s.value_str ?? "")])
+  ));
+  const [values, setValues] = useState(saved);
+  const [open, setOpen] = useState(profile);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [statusMessage, setStatusMessage] = useState<string>("");
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const changed = keys.filter(k => (values[k] ?? "") !== (saved[k] ?? ""));
+  const pending = status === "saving";
+  const pfc = profile ? null : calcPfcDerivedKcal(values);
+  const calories = parseFloat(values.target_calories_kcal ?? "");
+  const gap = pfc === null ? 0 : Math.abs(calories - pfc);
 
-  // シーズン操作は専用セクションへ分離し、通常設定は身体情報を初期表示する。
-  const [openSections, setOpenSections] = useState(() => new Set(["body"]));
   useEffect(() => {
-    if (window.location.hash !== "#settings-heading-macro") return;
+    if (profile || window.location.hash !== "#settings-heading-macro") return;
     const frame = requestAnimationFrame(() => {
-      setOpenSections(prev => new Set([...prev, "macro"]));
+      setOpen(true);
       document.getElementById("settings-heading-macro")?.scrollIntoView({ block: "center" });
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [profile]);
 
-  function toggleSection(id: string) {
-    setOpenSections((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
+  useEffect(() => {
+    if (status !== "saved") return;
+    const timer = setTimeout(() => setStatus("idle"), 2000);
+    return () => clearTimeout(timer);
+  }, [status]);
 
-  /** PFC由来kcal と target_calories_kcal の差分（絶対値 > 100 kcal で警告）*/
-  const pfcConsistencyWarning = useMemo((): string | null => {
-    const targetCal = parseFloat(values["target_calories_kcal"] ?? "");
-    const pfcKcal = calcPfcDerivedKcal(values);
-    if (!Number.isFinite(targetCal) || pfcKcal === null) return null;
-    const gap = Math.abs(targetCal - pfcKcal);
-    if (gap <= 100) return null;
-    return `目標カロリー (${Math.round(targetCal)} kcal) と PFC由来kcal (${pfcKcal} kcal) の差が ${Math.round(gap)} kcal あります。どちらを正として管理するか確認してください。`;
-  }, [values]);
-
-  function set(key: string, val: string) {
-    setValues((prev) => ({ ...prev, [key]: val }));
-    // 入力変更時に対象フィールドのエラーをクリア
-    setFieldErrors((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-  }
-
-  /**
-   * 保存ボタン押下時のハンドラ。
-   * バリデーションと DB 保存は server action (saveSettings) が canonical source。
-   * UI はエラー表示とステータス管理に専念する。
-   */
   async function handleSave() {
+    if (pending || !changed.length) return;
     setStatus("saving");
-    setStatusMessage("");
-    setFieldErrors({});
-
-    const result = await saveSettings({
-      goal_weight:             "",
-      activity_factor:         values["activity_factor"] ?? "",
-      height_cm:               values["height_cm"] ?? "",
-      age:                     values["age"] ?? "",
-      target_calories_kcal:    values["target_calories_kcal"] ?? "",
-      target_protein_g:        values["target_protein_g"] ?? "",
-      target_fat_g:            values["target_fat_g"] ?? "",
-      target_carbs_g:          values["target_carbs_g"] ?? "",
-      current_season:          "",
-      current_phase:           "",
-      sex:                     values["sex"] ?? "",
-      contest_date:            "",
-      monthly_plan_start_month: "",
-      monthly_plan_start_weight: "",
-      monthly_plan_overrides:  "",
-    });
-
-    if (!result.ok) {
-      if (result.reason === "auth_required") {
-        setFieldErrors({});
-        setStatusMessage(result.error);
+    setErrors({});
+    try {
+      const result = await saveSettings({
+        group, values: Object.fromEntries(changed.map(k => [k, values[k]])),
+      });
+      if (!result.ok) {
+        setErrors(Object.fromEntries((result.errors ?? []).map(e => [e.field, e.message])));
+        setMessage(result.errors?.length ? "保存に失敗しました" : result.error);
         setStatus("error");
-        setTimeout(() => {
-          setStatus("idle");
-          setStatusMessage("");
-        }, 3000);
         return;
       }
-
-      // server action からのエラーを fieldErrors に展開する
-      // フォーマット: "field: message, field: message"
-      const newErrors: Record<string, string> = {};
-      const errorParts = result.error
-        .replace(/^入力値が不正です。/, "")
-        .split(", ");
-      for (const part of errorParts) {
-        const colonIdx = part.indexOf(": ");
-        if (colonIdx !== -1) {
-          const field = part.slice(0, colonIdx).trim();
-          const message = part.slice(colonIdx + 2).trim();
-          newErrors[field] = message;
-        }
-      }
-      if (Object.keys(newErrors).length > 0) {
-        setFieldErrors(newErrors);
-      }
-      setStatusMessage("保存に失敗しました");
-      setStatus("error");
-      setTimeout(() => {
-        setStatus("idle");
-        setStatusMessage("");
-      }, 3000);
-    } else {
+      setSaved(values);
       setStatus("saved");
-      setTimeout(() => setStatus("idle"), 2000);
+    } catch {
+      setMessage("保存に失敗しました。もう一度お試しください。");
+      setStatus("error");
     }
   }
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      {/* ── セクション 1: 目標・身体情報 ── */}
-      <FormSection
-        id="body"
-        title="目標・身体情報"
-        subtitle="性別・身長・年齢・活動係数"
-        isOpen={openSections.has("body")}
-        onToggle={() => toggleSection("body")}
-        border={false}
-      >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {BODY_FIELD_KEYS.map((key) => (
-            <FieldItem
-              key={key}
-              meta={FIELDS[key]!}
-              value={values[key] ?? ""}
-              error={fieldErrors[key]}
-              onChange={(val) => set(key, val)}
-            />
+    <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-900">
+      <FormSection id={profile ? "body" : "macro"} border={false}
+        title={profile ? "目標・身体情報" : "目標マクロ"}
+        subtitle={profile ? "性別・身長・年齢・活動係数" : "Macro 画面の差分表示に使用します"}
+        isOpen={open} onToggle={() => setOpen(!open)}>
+        <fieldset disabled={pending} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+          {keys.map(key => (
+            <FieldItem key={key} meta={fields[key]!} value={values[key] ?? ""} error={errors[key]}
+              onChange={val => {
+                setValues(prev => ({ ...prev, [key]: val }));
+                setErrors(prev => ({ ...prev, [key]: "" }));
+                setStatus("idle");
+              }} />
           ))}
-        </div>
-      </FormSection>
-
-      {/* ── セクション 3: 目標マクロ ── */}
-      <FormSection
-        id="macro"
-        title="目標マクロ"
-        subtitle="Macro 画面の差分表示に使用します"
-        isOpen={openSections.has("macro")}
-        onToggle={() => toggleSection("macro")}
-      >
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {MACRO_TARGET_KEYS.map((key) => (
-            <FieldItem
-              key={key}
-              meta={MACRO_TARGET_FIELDS[key]!}
-              value={values[key] ?? ""}
-              error={fieldErrors[key]}
-              onChange={(val) => set(key, val)}
-            />
-          ))}
-        </div>
-
-        {/* PFC由来kcal 参考表示 + 整合性警告 */}
-        {calcPfcDerivedKcal(values) !== null && (
-          <p className="mt-2 text-xs text-slate-400">
-            PFC由来kcal: <span className="font-medium text-slate-600">{calcPfcDerivedKcal(values)} kcal</span>
+        </fieldset>
+        {pfc !== null && (
+          <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">PFC由来kcal: <span>{pfc} kcal</span></p>
+        )}
+        {Number.isFinite(gap) && gap > 100 && (
+          <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+            目標カロリー ({Math.round(calories)} kcal) と PFC由来kcal ({pfc} kcal) の差が {Math.round(gap)} kcal あります。どちらを正として管理するか確認してください。
           </p>
         )}
-        {pfcConsistencyWarning && (
-          <p className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-600">
-            <AlertCircle size={13} className="mt-0.5 shrink-0" />
-            {pfcConsistencyWarning}
-          </p>
+        {status === "error" && <p role="alert" className="mt-3 text-sm text-rose-600 dark:text-rose-300"><AlertCircle className="inline" size={15} /> {message}</p>}
+        {status === "saved" && <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="inline" size={15} /> {name}を保存しました</p>}
+        {changed.length > 0 && (
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+            <button type="button" disabled={pending} className="min-h-11 rounded-xl border px-3 text-sm"
+              onClick={() => { setValues(saved); setStatus("idle"); setErrors({}); }}>
+              取り消す
+            </button>
+            <button type="button" disabled={pending} onClick={handleSave}
+              className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-60">
+              {pending ? <><Loader2 size={14} className="animate-spin" /> 保存中...</> : <><Save size={14} /> {name}を保存</>}
+            </button>
+          </div>
         )}
       </FormSection>
-
-      {/* ── 保存エリア ──
-          モバイル: fixed で bottom nav の上に浮かせる
-          sm+    : static でフォーム末尾にインライン表示
-      */}
-      <div
-        className="fixed left-0 right-0 z-40 flex items-center justify-between gap-3 border-t border-slate-100 bg-white/95 px-4 py-3 shadow-lg backdrop-blur-sm sm:static sm:mt-6 sm:justify-end sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none dark:border-slate-700 dark:bg-slate-900/95"
-        style={{ bottom: "calc(var(--bottom-nav-height, 56px) + env(safe-area-inset-bottom, 0px))" }}
-      >
-        {/* ステータス表示 */}
-        <div className="flex items-center gap-1.5 text-xs font-medium sm:mr-3">
-          {status === "error" && (
-            <span className="flex items-center gap-1.5 text-rose-500">
-              <AlertCircle size={13} /> {statusMessage || "保存に失敗しました"}
-            </span>
-          )}
-          {status === "saved" && (
-            <span className="flex items-center gap-1.5 text-emerald-600">
-              <CheckCircle2 size={13} /> 保存しました
-            </span>
-          )}
-        </div>
-        <button
-          onClick={handleSave}
-          disabled={status === "saving"}
-          className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md disabled:opacity-40 dark:bg-blue-800 dark:hover:bg-blue-700"
-        >
-          {status === "saving"
-            ? <><Loader2 size={14} className="animate-spin" /> 保存中...</>
-            : <><Save size={14} /> 保存</>}
-        </button>
-      </div>
-    </div>
+    </section>
   );
 }

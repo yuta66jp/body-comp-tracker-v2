@@ -160,7 +160,7 @@ describe("SeasonSettingsSections", () => {
     const input = screen.getByLabelText("2026年4月 目標体重");
     fireEvent.change(input, { target: { value: "76.6" } });
     fireEvent.blur(input);
-    fireEvent.click(screen.getByRole("button", { name: "変更を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を保存" }));
     await waitFor(() => expect(screen.getByText("保存に失敗しました")).toBeInTheDocument());
     expect(input).toHaveValue(76.6);
     expect(screen.getByRole("button", { name: "シーズン設定を編集" })).toBeDisabled();
