@@ -17,6 +17,7 @@ import {
   parseSeasonGoalInput,
   parseSeasonStartInput,
 } from "@/lib/schemas/seasonLifecycleSchema";
+import { buildMonthlyGoalPlan } from "@/lib/utils/monthlyGoalPlan";
 import { addDaysStr } from "@/lib/utils/date";
 import { previewSeasonGoalChange } from "@/lib/utils/seasonMonthlyPlan";
 import {
@@ -113,6 +114,27 @@ export function SeasonLifecycleSection({
   );
   const deadlineEnded = initialSeason !== null && initialSeason.targetDate < today;
   const planStartDate = initialSeason?.monthlyPlanStartDate ?? initialSeason?.startDate;
+  const month = today.slice(0, 7);
+  const currentTarget = useMemo(() => {
+    if (!initialSeason || initialSeason.targetDate.slice(0, 7) <= month ||
+      initialSeason.targetWeight === null || !initialSeason.monthlyPlanStartMonth ||
+      initialSeason.monthlyPlanStartWeight === null) return null;
+    const plan = buildMonthlyGoalPlan({
+      currentWeight: initialSeason.monthlyPlanStartWeight, today,
+      planStartMonth: initialSeason.monthlyPlanStartMonth,
+      planStartDate, phase: initialSeason.phase,
+      finalGoalWeight: initialSeason.targetWeight, goalDeadlineDate: initialSeason.targetDate,
+      monthlyActuals: [], overrides: initialSeason.monthlyPlanOverrides,
+    });
+    return plan.isValid ? plan.entries.find(e => e.month === month) : null;
+  }, [initialSeason, month, planStartDate, today]);
+  const monthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();
+  const goalButton = (
+    <button type="button" onClick={() => changeMode("goal")}
+      className="min-h-11 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+      目標を変更
+    </button>
+  );
   const goalPreview = useMemo(() => {
     if (
       !initialSeason ||
@@ -321,21 +343,8 @@ export function SeasonLifecycleSection({
   }
 
   return (
-    <section aria-label="シーズン設定" className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">シーズン設定</h2>
-          <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-            シーズンの最終目標と、計画の開始条件を管理します
-          </p>
-        </div>
-        {initialSeason && !readError && (
-          <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
-            進行中
-          </span>
-        )}
-      </div>
-
+    <section aria-label="シーズン設定" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-900">
+      <h3 className="sr-only">シーズン設定</h3>
       {switchTo !== undefined && (
         <div role="alert" className="mt-4 rounded-xl border border-amber-300 p-4 text-sm">
           <p>別の操作に移ると編集中の変更が失われます。</p>
@@ -358,22 +367,34 @@ export function SeasonLifecycleSection({
         </p>
       ) : initialSeason ? (
         <>
-          <div className="mt-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-semibold">{initialSeason.name}</p>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold dark:bg-slate-800">{initialSeason.phase}</span>
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-[1fr_auto]">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <strong className="[overflow-wrap:anywhere]">{initialSeason.name}</strong>
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-200">
+                {initialSeason.phase === "Cut" ? "減量中" : "増量中"}
+              </span>
             </div>
-            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">最終目標{initialSeason.phase === "Cut" ? "（コンテスト）" : ""}</p>
-            <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-              <span className="text-sm text-slate-600 dark:text-slate-300">{initialSeason.targetDate}までに</span>
-              <strong className="text-2xl text-slate-800 dark:text-slate-100">{formatWeight(initialSeason.targetWeight)}</strong>
-            </p>
+            <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-3 rounded-xl bg-gradient-to-br from-blue-50 to-slate-50 p-4 sm:col-span-2 dark:from-blue-950/60 dark:to-slate-800">
+              <div>
+                <dt className="text-xs font-semibold">最終目標{initialSeason.phase === "Cut" ? "（コンテスト）" : ""}</dt>
+                <dd className="mt-1 text-2xl font-bold tabular-nums">{initialSeason.targetWeight === null ? "未設定" : formatWeight(initialSeason.targetWeight)}</dd>
+                <dd className="mt-1 text-xs text-slate-600 dark:text-slate-300">{initialSeason.targetDate}まで</dd>
+              </div>
+              {currentTarget && <div>
+                <dt className="text-xs font-semibold">今月末の目標</dt>
+                <dd className="mt-1 text-2xl font-bold tabular-nums">{formatWeight(currentTarget.targetWeight)}</dd>
+                <dd className="mt-1 text-xs text-slate-600 dark:text-slate-300">{month}-{monthEnd}</dd>
+              </div>}
+            </dl>
+            <div className="grid sm:col-start-2 sm:row-start-1">{goalButton}</div>
+          </div>
+          <div>
             <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
               <div><dt className="text-xs text-slate-500 dark:text-slate-400">シーズン開始日・開始時体重</dt><dd className="mt-1">{initialSeason.startDate} ／ {formatWeight(initialSeason.startWeight)}</dd></div>
               <div><dt className="text-xs text-slate-500 dark:text-slate-400">{initialSeason.phase === "Bulk" ? "増量計画開始日" : "計画開始日"}・基準体重</dt><dd className="mt-1">{planStartDate} ／ {formatWeight(initialSeason.monthlyPlanStartWeight)}</dd></div>
             </dl>
             {initialSeason.phase === "Bulk" && planStartDate && planStartDate > initialSeason.startDate && (
-              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{initialSeason.startDate}から{planStartDate}の前日までは体重調整期間としてBulk評価から除外されます。</p>
+              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{initialSeason.startDate}から{planStartDate}の前日までは体重調整期間として増量評価から除外されます。</p>
             )}
           </div>
 
@@ -383,17 +404,17 @@ export function SeasonLifecycleSection({
             </div>
           )}
 
-          <div className="mt-5 flex flex-wrap gap-2">
-            <button type="button" onClick={() => changeMode("goal")} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">
-              シーズン設定を編集
-            </button>
+          <details className="mt-4 border-t border-slate-100 pt-2 dark:border-slate-700">
+            <summary className="cursor-pointer py-3 text-sm font-semibold text-blue-700 dark:text-blue-300">シーズン管理</summary>
+            <div className="flex flex-wrap gap-2">
             <button type="button" disabled={logsError} onClick={() => changeMode("switch")} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
               次のシーズンを開始
             </button>
             <button type="button" disabled={logsError} onClick={() => changeMode("end")} className="rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-900/20">
               シーズンを終了
             </button>
-          </div>
+            </div>
+          </details>
         </>
       ) : (
         <div className="mt-5">
@@ -471,6 +492,7 @@ export function SeasonLifecycleSection({
             </div>
           ) : (
             <div className="mt-4 rounded-xl bg-rose-50 p-4 text-sm dark:bg-rose-900/20">
+              <p>終了後も記録とシーズン履歴は残ります。</p>
               <p>{initialSeason.name}を{endDate}で終了します。終了時体重は{formatWeight(endWeight)}です。</p>
               <div className="mt-4 flex gap-2"><button type="button" disabled={busy} onClick={() => void completeAction(() => endSeason({ expectedActiveSeasonId: initialSeason.id, expectedActiveSeasonUpdatedAt: initialSeason.updatedAt, endDate }), "シーズンを終了しました")} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "保存中..." : "終了を確定"}</button><button type="button" disabled={busy} onClick={() => setConfirming(false)} className="rounded-xl px-4 py-2 text-sm text-slate-500">戻る</button></div>
             </div>
@@ -480,7 +502,7 @@ export function SeasonLifecycleSection({
 
       {(mode === "goal" || mode === "planStart") && initialSeason && (
         <div className="mt-6 border-t border-slate-100 pt-5 dark:border-slate-700">
-          <h3 className="text-sm font-semibold">シーズン設定を編集</h3>
+          <h3 className="text-sm font-semibold">変更する項目</h3>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             シーズン開始日 {initialSeason.startDate}・開始時体重 {formatWeight(initialSeason.startWeight)}（変更不可）
           </p>

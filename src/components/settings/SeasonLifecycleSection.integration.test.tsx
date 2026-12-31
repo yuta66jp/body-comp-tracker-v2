@@ -65,7 +65,7 @@ describe("SeasonLifecycleSection", () => {
 
     expect(screen.getByRole("heading", { name: "シーズン設定" })).toBeInTheDocument();
     expect(screen.getByText("2026_Bulk")).toBeInTheDocument();
-    expect(screen.getByText("Bulk")).toBeInTheDocument();
+    expect(screen.getByText("増量中")).toBeInTheDocument();
     expect(screen.queryByLabelText("新しいフェーズ")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "次のシーズンを開始" })).toBeInTheDocument();
   });
@@ -124,7 +124,7 @@ describe("SeasonLifecycleSection", () => {
     render(<SeasonLifecycleSection initialSeason={{ ...activeSeason, targetWeight: 76 }}
       weightLogs={[{ log_date: "2026-03-01", weight: 73 }, { log_date: "2026-03-30", weight: 70 }]}
       today="2026-04-01" />);
-    fireEvent.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
+    fireEvent.click(screen.getByRole("button", { name: "目標を変更" }));
     fireEvent.click(screen.getByRole("button", { name: "増量計画開始日" }));
     const date = screen.getByLabelText("増量計画開始日");
     fireEvent.change(date, { target: { value: "2026-03-30" } });
@@ -160,6 +160,7 @@ describe("SeasonLifecycleSection", () => {
         today="2026-04-01"
       />
     );
+    fireEvent.click(screen.getByText("シーズン管理"));
     fireEvent.click(screen.getByRole("button", { name: "次のシーズンを開始" }));
     fireEvent.change(screen.getByLabelText("新しいシーズン名"), { target: { value: "2026_Cut" } });
     fireEvent.change(screen.getByLabelText("新しい目標日"), { target: { value: "2026-08-30" } });
@@ -179,7 +180,7 @@ describe("SeasonLifecycleSection", () => {
     );
     expect(screen.getByText(/自動終了はしません/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "次のシーズンを開始" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "シーズン設定を編集" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "目標を変更" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "シーズンを終了" })).toBeInTheDocument();
   });
 
@@ -191,7 +192,7 @@ describe("SeasonLifecycleSection", () => {
         today="2026-04-01"
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
+    fireEvent.click(screen.getByRole("button", { name: "目標を変更" }));
     fireEvent.change(screen.getByLabelText("変更後の目標日"), {
       target: { value: "2026-07-31" },
     });
@@ -227,7 +228,7 @@ describe("SeasonLifecycleSection", () => {
         today="2026-04-01"
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
+    fireEvent.click(screen.getByRole("button", { name: "目標を変更" }));
     fireEvent.change(screen.getByLabelText("変更後の目標日"), {
       target: { value: "2026-06-30" },
     });
@@ -248,6 +249,7 @@ describe("SeasonLifecycleSection", () => {
         today="2026-04-01"
       />
     );
+    fireEvent.click(screen.getByText("シーズン管理"));
     fireEvent.click(screen.getByRole("button", { name: "シーズンを終了" }));
     expect(screen.getByText(/終了時体重は未記録になります/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "終了内容を確認" }));

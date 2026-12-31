@@ -64,7 +64,7 @@ const initialSeason: Season = {
 
 function expectSingleSections() {
   expect(screen.getAllByRole("region", { name: "シーズン設定" })).toHaveLength(1);
-  expect(screen.getAllByRole("region", { name: "月別目標" })).toHaveLength(1);
+  expect(screen.queryAllByRole("region", { name: "月別目標" })).toHaveLength(mockSeason ? 1 : 0);
   expect(screen.getAllByRole("heading", { name: "目標・身体情報" })).toHaveLength(1);
 }
 
@@ -96,7 +96,7 @@ describe("SettingsPageの通常設定の読み込み", () => {
     expect(screen.getAllByText(/設定データの取得中にエラー/)[0]).toHaveTextContent("再読み込み");
     expect(screen.queryByPlaceholderText("30")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "身体情報を保存" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "シーズン設定を編集" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "目標を変更" })).toBeEnabled();
     fireEvent.keyDown(document.body, { key: "Enter" });
     expect(saveSettings).not.toHaveBeenCalled();
 
@@ -227,7 +227,7 @@ describe("SettingsPageのシーズン更新", () => {
     const { rerender } = render(await SettingsPage());
     expectSingleSections();
     for (const [index, weight] of [72, 71].entries()) {
-      fireEvent.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
+      fireEvent.click(screen.getByRole("button", { name: "目標を変更" }));
       fireEvent.change(screen.getByLabelText("変更後の目標体重"), { target: { value: String(weight) } });
       fireEvent.click(screen.getByRole("button", { name: "変更内容を確認" }));
       fireEvent.click(screen.getByRole("button", { name: "目標変更を確定" }));
@@ -250,7 +250,7 @@ describe("SettingsPageのシーズン更新", () => {
   it("計画開始日の保存後も身長と摂取目標の入力を保ち、取り消し時に最新値を反映する", async () => {
     const { rerender } = render(await SettingsPage());
     fireEvent.change(screen.getByPlaceholderText("170"), { target: { value: "180" } });
-    fireEvent.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
+    fireEvent.click(screen.getByRole("button", { name: "目標を変更" }));
     fireEvent.click(screen.getByRole("button", { name: "増量計画開始日" }));
     fireEvent.change(screen.getByLabelText("増量計画開始日"), { target: { value: "2026-09-05" } });
     fireEvent.click(screen.getByRole("button", { name: "変更内容を確認" }));
@@ -271,13 +271,24 @@ describe("SettingsPageのシーズン更新", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
+  it("今月の計画を概要に表示し、期限月では最終目標だけにする", async () => {
+    const { rerender } = render(await SettingsPage());
+    expect(screen.getByText("今月末の目標")).toBeInTheDocument();
+    expect(screen.getByText("2026-09-30")).toBeInTheDocument();
+    mockSeason = { ...initialSeason, targetDate: "2026-09-30" };
+    rerender(await SettingsPage());
+    expect(screen.queryByText("今月末の目標")).toBeNull();
+    expect(screen.getByText("2026-09-30まで")).toBeInTheDocument();
+  });
+
   it("編集中の再選択は入力を保ち、操作の変更では破棄を選べる", async () => {
     render(await SettingsPage());
-    fireEvent.click(screen.getByText("シーズン設定を編集"));
+    fireEvent.click(screen.getByText("目標を変更"));
     const weight = screen.getByLabelText("変更後の目標体重");
     fireEvent.change(weight, { target: { value: "72" } });
     fireEvent.click(screen.getByRole("button", { name: "最終目標" }));
     expect(screen.getByLabelText("変更後の目標体重")).toHaveValue(72);
+    fireEvent.click(screen.getByText("シーズン管理"));
     fireEvent.click(screen.getByRole("button", { name: "シーズンを終了" }));
     fireEvent.click(screen.getByText("編集を続ける"));
     expect(weight).toHaveValue(72);

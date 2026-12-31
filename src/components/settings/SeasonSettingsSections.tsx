@@ -42,7 +42,7 @@ function SeasonEditors({ onNotice, ...props }: SeasonSettingsSectionsProps & { o
           <SeasonLifecycleSection {...props} onNotice={onNotice} onEditingChange={setSeasonEditing} />
         </fieldset>
       </div>
-      <div>
+      {props.initialSeason && !props.readError && <div>
         {seasonEditing && (
           <p role="status" className="mb-2 text-sm text-slate-500 dark:text-slate-400">
             月別目標を編集するには、シーズン設定の操作を完了またはキャンセルしてください。
@@ -57,7 +57,7 @@ function SeasonEditors({ onNotice, ...props }: SeasonSettingsSectionsProps & { o
             onEditingChange={setMonthlyEditing}
           />
         </fieldset>
-      </div>
+      </div>}
     </>
   );
 }
