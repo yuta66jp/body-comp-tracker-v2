@@ -161,6 +161,10 @@ try {
     checkGroup(["e2e/foods.spec.ts"], 6);
     console.log("Foods tests: 6 passed, 0 skipped");
   }
+  if (write) {
+    checkGroup(["e2e/settings.spec.ts"], 4);
+    console.log("Settings tests: 4 passed, 0 skipped");
+  }
 } finally {
   // 毎回生成した専用 project_id の一時環境に限定する。
   cli("stop", "--project-id", projectId, "--no-backup");
