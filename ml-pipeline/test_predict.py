@@ -697,3 +697,65 @@ def test_weekly_deployment_modes():
     exc.code = "other"
     with pytest.raises(RuntimeError):
         weekly_mode(client)
+
+@pytest.mark.parametrize("events", range(4))
+def test_weekly_rolling_scenarios(events):
+    """A six-month fixture; deliberately no ranking or minimum accuracy claim."""
+    from datetime import date, datetime, timedelta, timezone
+    from random import Random
+    from statistics import fmean
+    from weekly import DEFINITION, HORIZONS, target_week
+    from weekly_context import snapshot
+    from weekly_models import primary, theta, Estimate
+    from weekly_kalman import kalman
+    from weekly_score import actual_phase
+    from weekly_store import attempts
+
+    rng = Random(9100 + events)
+    day = date(2026, 1, 4)
+    logs, weight = [], 72
+    spikes = set([27, 80, 134][:events])
+    dates = [day + timedelta(days=i) for i in range(180)]
+    for i, d in enumerate(dates):
+        weight += -.04 if i < 57 or i >= 128 else .018 if i < 96 else 0
+        y = weight + rng.uniform(-.12, .12) + (2 if i-1 in spikes or i == 103 else 0)
+        logs.append(dict(log_date=str(d), user_id=_OWNER_ID, weight=None if 90 <= i <= 97 else y,
+                         is_cheat_day=i in spikes, is_travel_day=events == 3 and 68 <= i <= 70))
+    seasons = [dict(user_id=_OWNER_ID, id=a, start_date=str(dates[a]), phase=p, updated_at="2025-12-31T00:00Z",
+                    end_date=str(dates[b]) if b else None)
+               for a, b, p in [(0, 55, "Cut"), (56, 118, "Bulk"), (119, None, "Cut")]]
+    def snap(i, rows):
+        return snapshot(_OWNER_ID, datetime.combine(dates[i], datetime.min.time(), timezone.utc), rows, seasons)
+    final = snap(179, logs)
+    groups = {}
+    for i in range(21, 148, 7):
+        a = snap(i, logs)
+        assert a == snap(i, logs[:i+1])
+        assert a == snap(i, logs[:i+1] + [dict(logs[-1], weight=111, is_cheat_day=True)])
+        if i == 70:
+            opts = dict(daily=[], daily_version="fixture", trained=None, publish=True)
+            assert attempts(a, **opts) == attempts(snap(i, logs[:i+1]), **opts)
+        ks, t = kalman(a.data), theta(a.data)
+        for h in HORIZONS:
+            start, end = target_week(dates[i], h)
+            phase = actual_phase(final, dates[i], start, end)
+            key = h, "cross" if phase["crosses"] else "recent" if phase["transition"] else "normal"
+            by_day = groups.setdefault(key, {})
+            model = primary(a.data, h, Estimate(ks[h]), t)
+            assert DEFINITION["primary"][str(h)] == ("theta_k" if h == 7 else "k_mean")
+            actuals = [final.data.weights.get(start + timedelta(days=j)) for j in range(7)]
+            if model["status"] == "ready":
+                assert math.isfinite(model["value"])
+            by_day[dates[i]] = (model.get("value"), a.data.mean,
+                               fmean(actuals) if None not in actuals else None)
+    assert {stage for h, stage in groups} == {"cross", "recent", "normal"}
+    for rows in groups.values():
+        common = [r for r in rows.values() if None not in r]
+        coverage = sum(r[0] is not None for r in rows.values()) / len(rows)
+        assert 0 <= coverage <= 1
+        for index in (0, 1):
+            diffs = [r[index] - r[2] for r in common]
+            if diffs:
+                mae = fmean(map(abs, diffs))
+                p90 = sorted(map(abs, diffs))[math.ceil(.9 * len(diffs)) - 1]
+                assert mae + 1e-10 >= abs(fmean(diffs)) and math.isfinite(p90)

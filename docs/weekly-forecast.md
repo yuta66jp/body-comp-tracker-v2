@@ -11,3 +11,8 @@
 ## 隔離検証
 
 架空の21日分で実モデルの学習を含む試算・提供を各1回ずつ、一時DBの起動・マイグレーション・採点・後片付けを含めて約1分で確認した。環境や蓄積量で変わるため実行時間の保証には使わない。全日同一体重では従来のNeuralProphetが正規化できず日別学習は失敗する。この場合も旧日別系列を残し、算出可能な週平均は独立して保存し、日別の失敗は通知する。
+
+### モデル回帰の再現
+
+- 通常のCIは `python -m pytest ml-pipeline` で確認する。日曜起点の固定シード4系列は `python -m pytest ml-pipeline/test_predict.py -k rolling_scenarios` で抽出できる。180日間の増減、停滞、切替の遅れ、記録中断と再開、測定異常、単発イベント0〜3回、連続する旅行を含む。先のデータを変更して予測を照合し、同じ起点の重複を除き、使用モデルと基準の双方が評価できる週で指標を計算する。架空の精度を採用判断には使わない。
+- 実行用のPython 3.11環境では `python -m pytest ml-pipeline/smoke_neuralprophet.py ml-pipeline/test_predict.py -k 'daily_forecast or backtest or weekly_theta'` で日別、過去検証、週平均の依存を確かめる。隔離した作業ディレクトリで合成データのみを使い、実DBの認証情報は渡さない。
