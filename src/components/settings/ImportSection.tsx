@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { useSettingsRow } from "./settingsRow";
 import { Upload, FileText, CheckCircle2, AlertCircle, AlertTriangle, Loader2, X } from "lucide-react";
 import { fetchClientData } from "@/lib/clientData/fetchJson";
 import { parseCSV, deduplicateByLogDate } from "@/lib/utils/csvParser";
@@ -59,7 +60,7 @@ export function ImportSection() {
   const [importCount, setImportCount] = useState<{ saved: number; skipped: number; unknown: number; remaining: number } | null>(null);
 
   // 事前集計 (preflight)
-  const [preflight, setPreflight] = useState<(ImportPreflightSummary & { selection: number; clearedFields: string[] }) | null>(null);
+  const [preflight, setPreflight] = useState<(ImportPreflightSummary & { selection: number; clearedFields: string[]; updateDates: string[] }) | null>(null);
   const [preflightLoading, setPreflightLoading] = useState(false);
   // 同一 CSV 内の同日重複行数（log_date 単位で重複排除した際に除去された行数）
   const [csvDuplicateCount, setCsvDuplicateCount] = useState(0);
@@ -135,7 +136,10 @@ export function ImportSection() {
       const clearedFields = (Object.keys(fieldLabels) as (keyof typeof fieldLabels)[])
         .filter(key => updates.some(row => row[key] === null || (key.startsWith("is_") && row[key] === false)))
         .map(key => fieldLabels[key]);
-      setPreflight({ ...computeImportPreflight(rows, errorCount, existingDates), selection, clearedFields });
+      setPreflight({
+        ...computeImportPreflight(rows, errorCount, existingDates), selection, clearedFields,
+        updateDates: updates.map(row => row.log_date).sort(),
+      });
     } catch (error) {
       if (selection !== selectionRef.current) return;
       setErrorMsg(
@@ -161,7 +165,7 @@ export function ImportSection() {
     setConfirming(false);
     setImportCount(null);
     setCsvDuplicateCount(0);
-    if (fileRef.current) fileRef.current.value = "";
+    requestAnimationFrame(() => fileRef.current?.focus());
   }
 
   async function handleImport() {
@@ -215,20 +219,21 @@ export function ImportSection() {
   }
 
   const isImporting = progress !== null;
+  useSettingsRow("data", isImporting ? "CSVを取り込み中…" : undefined);
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <h2 className="mb-5 text-sm font-semibold text-slate-700 dark:text-slate-200">データインポート（日次ログ）</h2>
+    <div className="min-w-0 [overflow-wrap:anywhere] rounded-2xl border border-slate-100 bg-white p-3 sm:p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
+      <h2 className="mb-5 text-sm font-semibold text-slate-700 dark:text-slate-200">CSVの取り込み</h2>
 
       {/* ファイル選択エリア */}
       {!parsed ? (
-        <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-6 py-10 transition-colors hover:border-blue-400 hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:border-blue-500 dark:hover:bg-blue-900/20">
+        <label className="flex cursor-pointer focus-within:ring-2 focus-within:ring-blue-500 flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-6 py-10 transition-colors hover:border-blue-400 hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:border-blue-500 dark:hover:bg-blue-900/20">
           <Upload size={28} className="text-slate-400 dark:text-slate-500" />
           <div className="text-center">
             <p className="text-sm font-medium text-slate-600 dark:text-slate-300">CSV ファイルを選択</p>
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">log_date, weight, calories, protein, fat, carbs, note</p>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">日付ごとに既存の記録と照合します。確定まで保存されません。</p>
           </div>
-          <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleFile} />
+          <input ref={fileRef} type="file" accept=".csv,text/csv" aria-label="CSV ファイルを選択" className="sr-only" onChange={handleFile} />
         </label>
       ) : (
         <div className="space-y-4">
@@ -238,7 +243,7 @@ export function ImportSection() {
               <FileText size={16} className="flex-shrink-0 text-slate-400 dark:text-slate-500" />
               <span className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">{fileName}</span>
             </div>
-            <button aria-label="ファイル選択を解除" disabled={isImporting} onClick={reset} className="ml-3 disabled:opacity-40 flex-shrink-0 text-slate-300 hover:text-slate-500 dark:text-slate-600 dark:hover:text-slate-400">
+            <button aria-label="ファイル選択を解除" disabled={isImporting} onClick={reset} className="ml-1 grid size-11 place-items-center disabled:opacity-40 flex-shrink-0 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
               <X size={16} />
             </button>
           </div>
@@ -255,7 +260,7 @@ export function ImportSection() {
             ) : preflight ? (
               <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">インポート内容</p>
-                <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.5rem),1fr))] gap-1 text-center">
                   <div className="rounded-lg bg-emerald-50 px-2 py-2 dark:bg-emerald-900/20">
                     <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{preflight.newCount.toLocaleString()}</p>
                     <p className="text-xs text-emerald-600 dark:text-emerald-400">新規追加</p>
@@ -322,8 +327,8 @@ export function ImportSection() {
 
           {/* プレビュー（最初の3行） */}
           {parsed.rows.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-700">
-              <table className="w-full text-xs">
+            <div role="region" tabIndex={0} aria-label="CSVの先頭3件までのプレビュー" className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-700">
+              <table className="w-full min-w-[28rem] text-xs">
                 <thead className="bg-slate-50 border-b border-slate-100 dark:bg-slate-800 dark:border-slate-700">
                   <tr>
                     {["日付", "体重", "kcal", "P", "F", "C", "メモ"].map((h) => (
@@ -340,7 +345,7 @@ export function ImportSection() {
                       <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.protein)}</td>
                       <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.fat)}</td>
                       <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.carbs)}</td>
-                      <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{previewValue(r.note)}</td>
+                      <td className="max-w-48 px-3 py-2 text-slate-500 dark:text-slate-400">{previewValue(r.note)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -370,7 +375,11 @@ export function ImportSection() {
                       <p className="font-semibold text-amber-700 dark:text-amber-400">
                         {preflight.updateCount.toLocaleString()} 件の既存データが上書きされます
                       </p>
-                      <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                      <p className="mt-1 max-h-28 overflow-y-auto text-xs" tabIndex={0}>上書き対象日　{preflight.updateDates.join("、")}</p>
+                      <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
+                        CSVにない列は保持します。空欄は既存値を消去し、タグは空欄・false・0で解除します。
+                      </p>
+                      <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
                         この操作は取り消せません。新規 {preflight.newCount} 件の追加と合わせて実行します。
                       </p>
                     </>
@@ -387,23 +396,23 @@ export function ImportSection() {
                 </div>
               </div>
               <p className="mt-2 text-xs">実行後は中止できません。完了までこの画面を開いたままにしてください。</p>
-              <div className="mt-3 flex justify-end gap-2">
+              <div className="mt-3 flex flex-wrap justify-end gap-2">
                 <button
                   onClick={() => setConfirming(false)}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-500 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
+                  className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
                 >
-                  やめる
+                  確認に戻る
                 </button>
                 <button
                   onClick={handleImport}
-                  className={`flex items-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold text-white ${
+                  className={`flex min-h-11 items-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold text-white ${
                     preflight.updateCount > 0
-                      ? "bg-amber-500 hover:bg-amber-600"
+                      ? "bg-amber-700 hover:bg-amber-800"
                       : "bg-blue-600 hover:bg-blue-700"
                   }`}
                 >
                   <Upload size={14} />
-                  実行する
+                  {parsed.rows.length.toLocaleString()}件を取り込む
                 </button>
               </div>
             </div>
@@ -411,7 +420,7 @@ export function ImportSection() {
 
           {/* 進捗バー */}
           {progress && (
-            <div>
+            <div role="status">
               <div className="mb-1 flex justify-between text-xs text-slate-500 dark:text-slate-400">
                 <span>インポート中...</span>
                 <span>{progress.done} / {progress.total}</span>
@@ -427,7 +436,7 @@ export function ImportSection() {
 
           {/* 結果 */}
           {result === "success" && importCount && (
-            <div className="space-y-2">
+            <div role="status" className="space-y-2">
               <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3 text-sm font-medium text-emerald-600 dark:bg-emerald-900/20 dark:border-emerald-700/50 dark:text-emerald-400">
                 <CheckCircle2 size={16} />
                 <span>
@@ -439,7 +448,7 @@ export function ImportSection() {
               </div>
               {errorMsg && (
                 <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">
-                  保存後の表示を更新できませんでした。{errorMsg}
+                  保存後の表示を更新できませんでした。取り込み直さず、ページを再読み込みしてください。{errorMsg}
                 </p>
               )}
             </div>
@@ -462,18 +471,18 @@ export function ImportSection() {
 
           {/* ボタンエリア */}
           {parsed.rows.length > 0 && !importCount && !confirming && (
-            <div className="flex justify-end gap-3">
+            <div className="flex flex-wrap justify-end gap-3">
               <button
                 onClick={reset}
                 disabled={isImporting}
-                className="disabled:opacity-40 rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-500 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="min-h-11 disabled:opacity-40 rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-500 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800"
               >
                 キャンセル
               </button>
               <button
                 onClick={() => setConfirming(true)}
                 disabled={isImporting || preflightLoading || !preflight}
-                className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40"
+                className="flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40"
               >
                 {isImporting
                   ? <><Loader2 size={14} className="animate-spin" /> インポート中...</>
@@ -493,16 +502,16 @@ export function ImportSection() {
         </div>
       )}
 
-      {/* フォーマット説明 */}
-      <div className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-400 dark:bg-slate-800 dark:text-slate-500">
-        <p className="font-semibold text-slate-500 mb-1 dark:text-slate-400">対応フォーマット（CSV ヘッダー）</p>
-        <code className="font-mono">log_date, weight, calories, protein, fat, carbs, note, is_cheat_day, ...</code>
-        <p className="mt-1">・CSVにない列は保持します。空欄は既存値を消去し、タグは空欄・false・0で解除します。</p>
-        <p>・カロリーとPFCがすべて0の場合は食事未記録として扱います。</p>
-        <p>・日次CSVから体重・食事・メモ・行動タグなどを取り込めます。</p>
-        <p>・Google Health の9列（歩数・睡眠・HRV・安静時心拍数・取得元・同期日時）は出力専用で、CSV から復元できません。</p>
-        <p className="mt-1">・note フィールドのセル内改行（改行を含むクォートフィールド）にも対応しています</p>
-      </div>
+      <p className="mt-4 text-xs text-slate-600 dark:text-slate-300">Google Health の9列（歩数・睡眠・HRV・安静時心拍数・取得元・同期日時）は出力専用で、CSV から復元できません。</p>
+      <details className="mt-3 rounded-xl bg-slate-50 px-3 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+        <summary className="cursor-pointer py-3 font-medium">CSVのサンプルと列の扱い</summary>
+        <div className="space-y-2 pb-3 text-xs">
+          <code className="block">log_date,weight,calories,protein,fat,carbs,note<br />2026-04-01,70,2200,150,60,265,サンプル</code>
+          <p>CSVにない列は保持します。空欄は既存値を消去し、行動タグは空欄・false・0で解除します。</p>
+          <p>カロリーとPFCがすべて0の場合は食事未記録として扱います。</p>
+          <p>メモ（note）はダブルクォートで囲むと改行も取り込めます。同じ日付では最後の有効な行を使います。</p>
+        </div>
+      </details>
     </div>
   );
 }
