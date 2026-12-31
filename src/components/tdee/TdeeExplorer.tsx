@@ -48,7 +48,11 @@ export function TdeeExplorer({ source }: { source: TimelineSource }) {
   const [open, setOpen] = useState(false);
   const [daily, setDaily] = useState(false);
   const [profile, setProfile] = useState(false);
-  const modes = [["both", "消費と摂取"], ["tdee", "TDEE推移"]] as const;
+  const modes = [["both", "消費と摂取"], ["tdee", "TDEE推移"], ["net", "エネルギー収支"]] as const;
+  function switchMode(next: ChartMode) {
+    setMode(next);
+    if (next === "net") setOpen(false);
+  }
   const field = "min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-2 text-sm font-medium text-slate-700 sm:min-h-9 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
   return (
     <>
@@ -56,14 +60,14 @@ export function TdeeExplorer({ source }: { source: TimelineSource }) {
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
           <div role="group" aria-label="グラフの種類" className="mr-auto hidden rounded-xl bg-slate-100 p-1 md:flex dark:bg-slate-800">
             {modes.map(([key, label]) => (
-              <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)}
+              <button key={key} type="button" aria-pressed={mode === key} onClick={() => switchMode(key)}
                 className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-blue-700 aria-pressed:shadow-sm dark:text-slate-300 dark:aria-pressed:bg-slate-700 dark:aria-pressed:text-blue-200">
                 {label}
               </button>
             ))}
           </div>
-          <select className={field + " flex-1 md:hidden"} aria-label="グラフの種類" value={mode} onChange={event => setMode(event.target.value as ChartMode)}>
-            {modes.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          <select className={field + " flex-1 md:hidden"} aria-label="グラフの種類" value={mode} onChange={event => switchMode(event.target.value as ChartMode)}>
+            {modes.map(([key, label]) => <option key={key} value={key}>{key === "net" ? "収支" : label}</option>)}
           </select>
           <label className="relative min-w-0">
             <CalendarDays size={15} aria-hidden className="pointer-events-none absolute top-1/2 left-2 hidden -translate-y-1/2 text-slate-500 sm:block" />
@@ -75,11 +79,12 @@ export function TdeeExplorer({ source }: { source: TimelineSource }) {
               <option value="previous" disabled={!ranges.previous}>前シーズン</option>
             </select>
           </label>
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} aria-label="グラフの表示設定"
+          {mode !== "net" && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} aria-label="グラフの表示設定"
             className={field + " flex min-w-11 items-center justify-center sm:min-w-9 " + (daily || profile || open ? "ring-1 ring-blue-500" : "")}>
             <SlidersHorizontal size={17} aria-hidden />
-          </button>
+          </button>}
         </div>
+        {mode === "net" && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">摂取7日平均 − 推定TDEE14日平均（kcal/日）</p>}
         {open && <fieldset className="mt-2 flex flex-wrap gap-x-4 rounded-xl bg-slate-50 px-3 text-sm dark:bg-slate-800">
           <legend className="sr-only">追加する系列</legend>
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={daily} onChange={e => setDaily(e.target.checked)} />日別の推定TDEE</label>

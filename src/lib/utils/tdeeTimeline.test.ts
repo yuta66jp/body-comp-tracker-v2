@@ -38,3 +38,11 @@ it("入力中の当日値は確認用。平均、日別収支、欠損した推�
   expect(timeline(single, 14)).toMatchObject([{ calories: 620, intake: null, dailyBalance: null }]);
   expect(timeline({ ...single, logs: [] }, "all")).toEqual([]);
 });
+
+it.each([-450, -100, 0, 75, 100, 240])("平均収支 %i と単日の差を分ける", balance => {
+  const logs = dates.slice(-9, -2).map(log_date => ({ log_date, weight: 72, calories: 2650 + balance }));
+  const estimates = [{ log_date: today, tdee_estimated: 2100, avg_tdee_14d: 2650, weight_sma7: 72 }];
+  const last = timeline({ ...source, logs, estimates }, 14).at(-1);
+  expect(last?.balance).toBe(balance);
+  expect(last?.dailyBalance).toBe(balance + 550);
+});
