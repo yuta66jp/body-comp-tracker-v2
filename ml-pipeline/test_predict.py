@@ -522,3 +522,22 @@ def test_primary_mix_and_exceptions():
     assert primary(weekly_case([70] * 3), 7, k, t)["reason"] == "too_few"
     assert primary(normal, 7, k, Estimate(reason="theta_failed"))["status"] == "failed"
     assert primary(normal, 14, Estimate(float("inf")), t)["status"] == "failed"
+
+def test_weekly_candidate_dates():
+    from weekly_models import Estimate, comparisons, DAY
+
+    data = weekly_case([70] * 30)
+    def compare(h, daily):
+        return comparisons(data, h, Estimate(72), Estimate(70), daily, "np-v1")
+
+    daily = [(data.day + i * DAY, 69. + i) for i in range(-5, 31)]
+    short = compare(7, daily)
+    assert short["hybrid"]["value"] == 71.5 and short["np"]["value"] == 73
+    assert compare(14, daily)["np"]["value"] == 80
+    assert compare(30, daily)["np"]["value"] == 96
+    assert "hybrid" not in compare(30, daily)
+    assert compare(30, daily[:-1])["np"]["reason"] == "np:incomplete"
+    assert compare(30, daily + daily[-1:])["np"]["reason"] == "np:duplicate_date"
+    assert compare(7, [])["mean"]["value"] == 70
+    assert compare(7, [])["hybrid"]["status"] == "failed"
+    assert compare(7, [(data.day + DAY, None)] + daily[7:])["np"]["reason"] == "np:invalid"
