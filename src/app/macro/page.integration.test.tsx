@@ -35,6 +35,10 @@ jest.mock("@/lib/supabase/server", () => ({
   } }) }) }),
 }));
 
+function toggleList() {
+  fireEvent.click(screen.getByRole("button", { name: "日別の内訳" }));
+}
+
 function period(n: number) {
   fireEvent.change(screen.getByRole("combobox", { name: "推移と日別内訳の期間" }), { target: { value: String(n) } });
 }
@@ -115,6 +119,7 @@ it("年またぎで選択週が空でも以前の栄養実績は日別に残す"
   expect(screen.getByText(/この7日間に栄養の記録はありません/)).toBeVisible();
   expect(screen.queryByRole("group", { name: "カロリーの1日平均" })).not.toBeInTheDocument();
   period(14);
+  toggleList();
   fireEvent.click(screen.getByRole("button", { name: "古い7日" }));
   expect(screen.getAllByText("2,800")[0]).toBeVisible();
 });
@@ -134,6 +139,7 @@ it("増量開始前のログは週次評価から除き、グラフ・日次表�
   previousComparison();
   expect(screen.getByText(/前7日の記録なし/)).toBeVisible();
   expect((MacroStackedChart as jest.Mock).mock.calls[0][0].data).toHaveLength(7);
+  toggleList();
   expect(screen.getAllByText(/2,800/).length).toBeGreaterThan(0);
 });
 
@@ -143,7 +149,7 @@ it("シーズン取得失敗時は週次評価を保留し、取得できた日�
   render(await MacroPage());
   expect(screen.getByText(/進行中のシーズンを確認できない/)).toBeVisible();
   expect(screen.queryByRole("group", { name: "カロリーの1日平均" })).not.toBeInTheDocument();
-  expect(screen.getByText(/日次栄養内訳/)).toBeVisible();
+  expect(screen.getByText(/日別の内訳/)).toBeVisible();
   expect(MacroStackedChart).toHaveBeenCalled();
 });
 
@@ -174,7 +180,8 @@ it.each([["current", 2200, "-200"], ["legacy", 1800, "+200"]] as const)(
     mockTargets = { ...mockTargets, calorieSource, calories, fat: null };
     render(await MacroPage());
     expect(calorieSummary()).toHaveTextContent(diff.replace("-", "−") + " kcal");
-    expect(screen.getAllByText("(" + diff + ")")).toHaveLength(2);
+    toggleList();
+    expect(screen.getByRole("table", { name: "日別の栄養" })).toHaveTextContent("目標差 " + diff.replace("-", "−") + " kcal");
     expect(Boolean(screen.queryByText(/旧設定の目標/))).toBe(calorieSource === "legacy");
     expect(screen.getByText(/目標未設定/)).toBeVisible();
   }
@@ -236,7 +243,7 @@ it("体重のみなら空の推移を出さず週移動を残す", async () => {
   render(await MacroPage());
   expect(screen.getByText(/この7日間に栄養の記録はありません/)).toBeVisible();
   expect(screen.getByRole("link", { name: "前の7日間" })).toBeVisible();
-  expect(screen.queryByText(/日次栄養内訳/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/日別の内訳/)).not.toBeInTheDocument();
   expect(MacroStackedChart).not.toHaveBeenCalled();
   expect(screen.queryByText(/食事を記録|編集|確定する/)).not.toBeInTheDocument();
 });
@@ -246,6 +253,7 @@ it("入力中だけなら対象外と分かるようにし、日別に620 kcal�
   render(await MacroPage());
   expect(screen.getByText(/集計0日。入力中/)).toBeVisible();
   expect(screen.queryByRole("group", { name: "カロリーの1日平均" })).not.toBeInTheDocument();
+  toggleList();
   expect(screen.getAllByText("620")[0]).toBeVisible();
   expect(screen.getAllByText(/週平均の対象外/)[0]).toBeVisible();
 });
@@ -256,9 +264,10 @@ it("カロリーだけの日、個別0g、内訳の一部欠損では判明し�
     { ...row("2026-12-28"), protein: 0, fat: null, nutrition_status: "confirmed" },
   ];
   render(await MacroPage());
+  toggleList();
   expect(screen.getAllByText("旧記録")[0]).toBeVisible();
   expect(screen.getAllByText("確定済み")[0]).toBeVisible();
-  expect(screen.getAllByText("0g")[0]).toBeVisible();
+  expect(screen.getByRole("table")).toHaveTextContent("P 0 g");
   expect(calorieSummary()).toHaveTextContent("1,950");
   expect(MacroStackedChart).toHaveBeenCalled();
 });
@@ -335,11 +344,12 @@ it("推移と日別は同じ暦日を使い、週を動かしても選択日数�
     expect(plot()[0].fullDate).toBe("2026-" + start);
     expect(calorieSummary()).toHaveTextContent("2,000");
   }
+  toggleList();
   const older = screen.getByRole("button", { name: "古い7日" });
   for (let i = 1; i < 9; i++) fireEvent.click(older);
   expect(older).toBeDisabled();
   expect(screen.getByText("9 / 9 ページ")).toBeVisible();
-  expect(screen.getAllByText(/2026-11-01/)[0]).toBeVisible();
+  expect(screen.getByRole("button", { name: /2026\/11\/01.*を表示/ })).toBeVisible();
   expect(screen.getAllByRole("row")).toHaveLength(5);
   view.rerender(await week("2026-12-23"));
   expect(screen.getByText("1 / 9 ページ")).toBeVisible();
@@ -391,4 +401,24 @@ it("欠測日を飛ばさず選択し、期間外への短縮・週移動で解�
   expect(screen.getByRole("button", { name: "前日" })).toBeVisible();
   view.rerender(await week("2026-12-22"));
   expect(screen.queryByRole("button", { name: "前日" })).not.toBeInTheDocument();
+});
+it("グラフと日別の選択は双方向に同期し、一覧の展開は利用者が決める", async () => {
+  mockRows = [row("2026-12-22", 1800), row("2026-12-29")];
+  render(await MacroPage());
+  period(14);
+  const last = screen.getByRole("button", { name: /12\/29.*の内訳/ });
+  fireEvent.click(last);
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  toggleList();
+  fireEvent.click(screen.getByRole("button", { name: "古い7日" }));
+  fireEvent.click(screen.getByRole("button", { name: /12\/22.*を表示/ }));
+  expect(screen.getByRole("button", { name: /12\/22.*の内訳/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("region", { name: "選択日の栄養内訳" })).toHaveTextContent("1,800 kcal");
+  fireEvent.click(screen.getByRole("button", { name: "翌日" }));
+  expect(screen.getByText("1 / 2 ページ")).toBeVisible();
+  expect(screen.getByRole("button", { name: /12\/23.*を表示/ })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(last);
+  expect(screen.getByRole("button", { name: /12\/29.*を表示/ })).toHaveAttribute("aria-pressed", "true");
+  toggleList();
+  expect(screen.getByRole("region", { name: "選択日の栄養内訳" })).toHaveTextContent("2,100 kcal");
 });

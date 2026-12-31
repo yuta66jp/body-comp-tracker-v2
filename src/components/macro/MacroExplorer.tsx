@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import type { MacroTargetResult } from "@/lib/queries/settings";
 import { macroMetrics, type TrendMetric } from "./macroMetrics";
 import type { MacroDay } from "@/lib/utils/calcMacro";
@@ -16,34 +15,17 @@ interface Props {
   bulkStart: string | null;
 }
 
-function DailyPages({ days, targets }: { days: MacroDay[]; targets: MacroTargetResult }) {
-  const [page, setPage] = useState(0);
-  const count = Math.ceil(days.length / 7);
-  const rows = [...days].reverse().slice(page * 7, (page + 1) * 7);
-  return (
-    <div>
-      <MacroDailyTable data={rows} calTarget={targets.calories} />
-      {count > 1 && (
-        <nav aria-label="日別のページ" className="flex items-center justify-center gap-3 text-sm">
-          <button aria-label="新しい7日" type="button" className="grid size-11 place-items-center disabled:opacity-30"
-            disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={18} aria-hidden /></button>
-          <span aria-live="polite">{page + 1} / {count} ページ</span>
-          <button aria-label="古い7日" type="button" className="grid size-11 place-items-center disabled:opacity-30"
-            disabled={page + 1 === count} onClick={() => setPage(page + 1)}><ChevronRight size={18} aria-hidden /></button>
-        </nav>
-      )}
-    </div>
-  );
-}
-
 export function MacroExplorer(props: Props) {
+  const [open, setOpen] = useState(false);
   const [metric, setMetric] = useState<TrendMetric>("calories");
   const [duration, setDuration] = useState(7);
-  return <WeekExplorer key={props.data.at(-1)?.fullDate} {...props} duration={duration} metric={metric}
+  return <WeekExplorer key={props.data.at(-1)?.fullDate} {...props} open={open} toggle={() => setOpen(!open)} duration={duration} metric={metric}
     setDuration={setDuration} setMetric={setMetric} />;
 }
 
-function WeekExplorer({ data, targets, balance, bulkStart, metric, duration, setDuration, setMetric }: Props & {
+function WeekExplorer({ data, targets, balance, bulkStart, open, toggle, metric, duration, setDuration, setMetric }: Props & {
+  open: boolean;
+  toggle: () => void;
   metric: TrendMetric;
   duration: number;
   setDuration: (days: number) => void;
@@ -51,11 +33,25 @@ function WeekExplorer({ data, targets, balance, bulkStart, metric, duration, set
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const days = data.slice(-duration);
+  const fromList = useRef(false);
+  const [manualPage, setPage] = useState<number | null>(null);
+  const newest = [...days].reverse();
+  const position = newest.findIndex(d => d.fullDate === selected);
+  const page = manualPage ?? Math.max(0, Math.floor(position / 7));
+  const select = (date: string, list = false) => {
+    fromList.current = list;
+    setPage(null);
+    setSelected(date);
+    if (list) requestAnimationFrame(() => document.getElementById("macro-day-detail")?.focus({ preventScroll: true }));
+  };
   const index = days.findIndex(d => d.fullDate === selected);
   const day = days[index];
   const close = () => {
     setSelected(null);
-    if (day) document.getElementById("macro-bar-" + day.fullDate)?.focus();
+    setPage(page);
+    if (!day) return;
+    const row = fromList.current && open ? document.getElementById("macro-row-" + day.fullDate) : null;
+    (row ?? document.getElementById("macro-bar-" + day.fullDate))?.focus();
   };
   const move = (offset: number) => {
     const next = days[index + offset];
@@ -64,10 +60,12 @@ function WeekExplorer({ data, targets, balance, bulkStart, metric, duration, set
     if (index + offset === 0 || index + offset === days.length - 1) {
       document.getElementById("macro-day-detail")?.focus({ preventScroll: true });
     }
+    setPage(null);
     setSelected(next.fullDate);
   };
   const resize = (size: number) => {
     if (!data.slice(-size).some(d => d.fullDate === selected)) setSelected(null);
+    setPage(null);
     setDuration(size);
   };
   const start = days[0]?.fullDate;
@@ -92,7 +90,7 @@ function WeekExplorer({ data, targets, balance, bulkStart, metric, duration, set
           </div>
           {duration !== 7 && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{start.replaceAll("-", "/")} 〜 {end.replaceAll("-", "/")}</p>}
           {hasIntake && <MacroStackedChart data={days} metric={metric} targets={targets} bulkStart={bulkStart}
-            selected={selected} onSelect={setSelected} onClose={close} />}
+            selected={selected} onSelect={select} onClose={close} />}
         </section>
         {balance}
       </div>
@@ -100,7 +98,8 @@ function WeekExplorer({ data, targets, balance, bulkStart, metric, duration, set
         <MacroDayDetail day={day} metric={metric} targets={targets} first={index === 0}
           last={index === days.length - 1} move={move} close={close} />
       )}
-      <DailyPages key={start + end} days={days} targets={targets} />
+      <MacroDailyTable days={newest} targets={targets} open={open} toggle={toggle} page={page} setPage={setPage}
+        selected={selected} onSelect={date => select(date, true)} />
     </>
   );
 }

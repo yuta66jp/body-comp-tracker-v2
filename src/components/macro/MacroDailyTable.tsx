@@ -1,216 +1,95 @@
 "use client";
 
-import { nutritionStateLabels, type NutritionState } from "@/lib/utils/nutritionRecord";
-import { pfcEnergyShare } from "@/lib/utils/calcMacro";
-import { DivergingBar } from "@/components/ui/DivergingBar";
-import { getNormalizedDiffWidth } from "@/lib/utils/calorieDiff";
+import { useId } from "react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import type { MacroDay, MacroTargets } from "@/lib/utils/calcMacro";
+import { nutritionStateLabels } from "@/lib/utils/nutritionRecord";
+import { dayLabel } from "./MacroDayDetail";
+import { macroMetrics, signedAmount } from "./macroMetrics";
 
-interface DailyRow {
-  fullDate: string;
-  state?: NutritionState;
-  excluded?: string | null;
-  calories: number | null;
-  protein: number | null;
-  fat: number | null;
-  carbs: number | null;
+interface Props {
+  days: MacroDay[];
+  targets: MacroTargets;
+  open: boolean;
+  toggle: () => void;
+  selected: string | null;
+  onSelect: (date: string) => void;
+  page: number;
+  setPage: (page: number) => void;
 }
 
-interface MacroDailyTableProps {
-  data: DailyRow[];
-  /** 週と共通のカロリー目標 — 未設定・取得失敗時は null（差分表示・バーなし） */
-  calTarget?: number | null;
-}
-
-function DayState({ row }: { row: DailyRow }) {
-  if (!row.state || row.state === "missing") return null;
-  return (
-    <span className="ml-1 text-xs text-slate-600 dark:text-slate-300">
-      <span>{nutritionStateLabels[row.state]}</span>
-      {row.state === "draft" ? "（週平均の対象外）" : row.excluded ? `（${row.excluded}）` : ""}
-    </span>
-  );
-}
-
-function pct(value?: number) {
-  return value === undefined ? "—" : `${value}%`;
-}
-
-export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps) {
-  const recent = data
-    .map(row => ({ ...row, ratio: row.calories && row.calories > 0
-      ? pfcEnergyShare(row.protein, row.fat, row.carbs) : null }));
-
-  // diverging bar 正規化用: 表示行の diff 絶対値最大値
-  const maxAbs = (() => {
-    if (calTarget == null) return 0;
-    const absDiffs = recent
-      .filter((row) => row.calories !== null)
-      .map((row) => Math.abs(row.calories! - calTarget));
-    return absDiffs.length > 0 ? Math.max(...absDiffs) : 0;
-  })();
-
-  if (recent.length === 0) {
-    return (
-      <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-        <h2 className="mb-2 text-sm font-semibold text-gray-700 dark:text-slate-200">日次栄養内訳</h2>
-        <p className="py-8 text-center text-sm text-slate-400">データがありません</p>
-      </div>
-    );
-  }
+export function MacroDailyTable({ days, targets, open, toggle, selected, onSelect, page, setPage }: Props) {
+  const id = useId();
+  const count = Math.ceil(days.length / 7);
+  const rows = days.slice(page * 7, (page + 1) * 7);
 
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <div className="px-5 pt-5 pb-1">
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">日次栄養内訳</h2>
-      </div>
-
-      {/* ── モバイル: カードリスト (md 未満) ── */}
-      <div className="md:hidden divide-y divide-slate-50 dark:divide-slate-700/60 px-4 pb-4">
-        {recent.map((row) => {
-          const calDiff = calTarget != null && row.calories !== null ? row.calories - calTarget : null;
-          const calRatio = calDiff !== null ? getNormalizedDiffWidth(calDiff, maxAbs) : 0;
-
-          return (
-            <div key={row.fullDate} className="py-3">
-              {/* 行 1: 日付 + カロリー + 差分 */}
-              <div className="flex items-baseline justify-between">
-                <span className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300">{row.fullDate}<DayState row={row} /></span>
-                <div className="flex items-baseline gap-1">
-                  <span className="tabular-nums text-sm font-semibold text-slate-700 dark:text-slate-200">
-                    {row.calories !== null ? row.calories.toLocaleString() : "未記録"}
-                  </span>
-                  {row.calories !== null && (
-                    <span className="text-xs text-slate-400 dark:text-slate-500">kcal</span>
-                  )}
-                  {calDiff !== null && (
-                    <span
-                      className={`tabular-nums text-xs font-medium ${
-                        calDiff > 0
-                          ? "text-blue-500"
-                          : calDiff < 0
-                          ? "text-rose-500"
-                          : "text-slate-400 dark:text-slate-500"
-                      }`}
-                    >
-                      ({calDiff > 0 ? "+" : ""}{Math.round(calDiff)})
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* 行 2: P / F / C グリッド */}
-              <div className="mt-2 grid grid-cols-3 gap-1.5 text-xs">
-                {[
-                  { label: "P", value: row.protein, share: row.ratio?.proteinPct },
-                  { label: "F", value: row.fat, share: row.ratio?.fatPct },
-                  { label: "C", value: row.carbs, share: row.ratio?.carbsPct },
-                ].map(({ label, value, share }) => (
-                  <div
-                    key={label}
-                    className="rounded-lg bg-slate-50 dark:bg-slate-800 px-2 py-1.5 text-center"
-                  >
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                      {label}
-                    </div>
-                    <div className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
-                      {value !== null ? `${value}g` : "—"}
-                    </div>
-                    <div className="text-[10px] text-slate-400 dark:text-slate-500">
-                      {pct(share)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* 行 3: Diverging bar（目標設定時のみ） */}
-              {calDiff !== null && (
-                <div className="mt-2">
-                  <DivergingBar
-                    diff={calDiff}
-                    ratio={calRatio}
-                    leftColor="bg-rose-400 dark:bg-rose-400/75"
-                    rightColor="bg-blue-400 dark:bg-blue-400/75"
-                  />
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* ── デスクトップ: テーブル (md+) ── */}
-      <div className="hidden md:block overflow-x-auto px-5 pb-5 pt-4">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-100 dark:border-slate-700 text-left text-xs text-gray-500 dark:text-slate-400">
-              <th className="pb-2 pr-4 font-medium">日付</th>
-              <th className="pb-2 pr-4 font-medium">カロリー</th>
-              <th className="pb-2 pr-4 font-medium text-right">P (g / 熱量比)</th>
-              <th className="pb-2 pr-4 font-medium text-right">F (g / 熱量比)</th>
-              <th className="pb-2 font-medium text-right">C (g / 熱量比)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {recent.map((row) => {
-              const calDiff = calTarget != null && row.calories !== null ? row.calories - calTarget : null;
-              const calRatio = calDiff !== null ? getNormalizedDiffWidth(calDiff, maxAbs) : 0;
-              return (
-                <tr key={row.fullDate} className="border-b border-gray-50 dark:border-slate-700/60 hover:bg-gray-50 dark:hover:bg-slate-800">
-                  <td className="py-2 pr-4 font-medium text-gray-700 dark:text-slate-300">{row.fullDate}<DayState row={row} /></td>
-                  <td className="py-2 pr-4">
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-xs text-gray-600 dark:text-slate-400">
-                        {row.calories !== null ? row.calories.toLocaleString() : "未記録"}
-                      </span>
-                      {row.calories !== null && (
-                        <span className="text-[10px] text-gray-400 dark:text-slate-500">kcal</span>
-                      )}
-                      {calDiff !== null && (
-                        <span
-                          className={`text-[10px] font-medium ${
-                            calDiff > 0
-                              ? "text-blue-500"
-                              : calDiff < 0
-                              ? "text-rose-500"
-                              : "text-gray-400 dark:text-slate-500"
-                          }`}
-                        >
-                          ({calDiff > 0 ? "+" : ""}{Math.round(calDiff)})
-                        </span>
-                      )}
-                    </div>
-                    {calDiff !== null && (
-                      <div className="mt-1">
-                        <DivergingBar
-                          diff={calDiff}
-                          ratio={calRatio}
-                          leftColor="bg-rose-400 dark:bg-rose-400/75"
-                          rightColor="bg-blue-400 dark:bg-blue-400/75"
-                        />
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-2 pr-4 text-right text-xs text-gray-600 dark:text-slate-400">
-                    {row.protein !== null && row.calories !== null ? (
-                      <>{row.protein}g <span className="text-gray-400 dark:text-slate-500">({pct(row.ratio?.proteinPct)})</span></>
-                    ) : "—"}
-                  </td>
-                  <td className="py-2 pr-4 text-right text-xs text-gray-600 dark:text-slate-400">
-                    {row.fat !== null && row.calories !== null ? (
-                      <>{row.fat}g <span className="text-gray-400 dark:text-slate-500">({pct(row.ratio?.fatPct)})</span></>
-                    ) : "—"}
-                  </td>
-                  <td className="py-2 text-right text-xs text-gray-600 dark:text-slate-400">
-                    {row.carbs !== null && row.calories !== null ? (
-                      <>{row.carbs}g <span className="text-gray-400 dark:text-slate-500">({pct(row.ratio?.carbsPct)})</span></>
-                    ) : "—"}
-                  </td>
+    <section className="rounded-2xl border border-slate-200 bg-white px-3 text-slate-900 shadow-sm md:px-5 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+      <h2>
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={toggle}
+          className="flex min-h-14 w-full items-center justify-between gap-2 text-left text-base font-semibold">
+          日別の内訳 <ChevronDown size={18} className={open ? "rotate-180" : ""} aria-hidden />
+        </button>
+      </h2>
+      <div id={id} hidden={!open}>
+        {open && (
+          <>
+            <table aria-label="日別の栄養" className="mb-2 block w-full text-[13px] tabular-nums md:table md:text-right md:text-sm">
+              <thead className="sr-only text-xs text-slate-600 md:not-sr-only dark:text-slate-300">
+                <tr>
+                  {["日付", "状態", "カロリー", "目標差", "P (g)", "F (g)", "C (g)"].map(label => (
+                    <th key={label} scope="col" className="py-2 font-medium first:text-left">{label}</th>
+                  ))}
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              </thead>
+              <tbody className="block md:table-row-group">
+                {rows.map(day => {
+                  const active = day.fullDate === selected;
+                  const delta = day.calories !== null && targets.calories !== null && !day.draft
+                    ? day.calories - targets.calories : null;
+                  return (
+                    <tr key={day.fullDate} className={`relative grid grid-cols-3 items-center gap-x-1 gap-y-1 border-t border-slate-100 py-2 md:table-row dark:border-slate-700 ${active
+                      ? "bg-blue-50 dark:bg-blue-950" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}>
+                      <th className="col-span-2 text-left font-medium" scope="row">
+                        <button type="button" id={`macro-row-${day.fullDate}`}
+                          aria-label={`${dayLabel(day)}を表示`} aria-pressed={active} onClick={() => onSelect(day.fullDate)}
+                          className="inline-flex items-center gap-1 text-blue-700 after:absolute after:inset-0 md:min-h-11 dark:text-blue-300">
+                          {dayLabel(day)} {active && <Check size={16} aria-hidden />}
+                        </button>
+                      </th>
+                      <td className="col-span-2 col-start-1 row-start-2 text-xs text-slate-600 dark:text-slate-300">
+                        {nutritionStateLabels[day.state]}
+                        {day.draft ? "（週平均の対象外）" : day.excluded ? `（${day.excluded}）` : ""}
+                      </td>
+                      <td className="col-start-3 row-start-1 text-right font-semibold">
+                        {day.calories === null ? "—" : <>{day.calories.toLocaleString("ja-JP")} <small>kcal</small></>}
+                      </td>
+                      <td className="col-start-3 row-start-2 text-right text-xs text-slate-600 dark:text-slate-300">
+                        {delta === null ? "—" : <><span className="sr-only">目標差 </span>{signedAmount(delta)} kcal</>}
+                      </td>
+                      {macroMetrics.slice(1).map(m => (
+                        <td key={m.key} className="row-start-3 text-xs md:text-sm">
+                          <span className="text-slate-500 md:hidden dark:text-slate-400">{m.key[0]?.toUpperCase()} </span>
+                          {day[m.key] === null ? "—" : <>{day[m.key]?.toLocaleString("ja-JP")}<span className="md:hidden"> g</span></>}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {count > 1 && (
+              <nav aria-label="日別のページ" className="flex items-center justify-center gap-3 pb-2 text-sm">
+                <button aria-label="新しい7日" type="button" className="grid size-11 place-items-center disabled:opacity-30"
+                  disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={18} aria-hidden /></button>
+                <span aria-live="polite">{page + 1} / {count} ページ</span>
+                <button aria-label="古い7日" type="button" className="grid size-11 place-items-center disabled:opacity-30"
+                  disabled={page + 1 === count} onClick={() => setPage(page + 1)}><ChevronRight size={18} aria-hidden /></button>
+              </nav>
+            )}
+          </>
+        )}
       </div>
-    </div>
+    </section>
   );
 }
