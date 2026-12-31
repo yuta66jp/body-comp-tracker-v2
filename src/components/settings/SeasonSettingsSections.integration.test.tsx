@@ -70,7 +70,7 @@ describe("SeasonSettingsSections", () => {
     expect(screen.queryByLabelText("増量計画開始日")).not.toBeInTheDocument();
     openPlanStart();
     expect(screen.getByText(/シーズン開始日 2026-03-01.*変更不可/)).toBeInTheDocument();
-    expect(monthly.getByLabelText("2026年4月 目標体重")).toBeDisabled();
+    expect(monthly.getByRole("button", { name: "月別目標を編集" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("増量計画開始日"), { target: { value: "2026-04-01" } });
     expect(screen.getByText("76.0 kg")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "変更内容を確認" }));
@@ -119,6 +119,7 @@ describe("SeasonSettingsSections", () => {
   it("月別の未保存入力を保持し、元に戻してからシーズン編集できる", async () => {
     const user = userEvent.setup();
     render(<SeasonSettingsSections initialSeason={season} weightLogs={logs} today="2026-04-10" />);
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を編集" }));
     const input = screen.getByLabelText("2026年4月 目標体重");
     const initialValue = (input as HTMLInputElement).value;
     await user.clear(input);
@@ -151,12 +152,13 @@ describe("SeasonSettingsSections", () => {
     expect(mockRefresh).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "戻る" }));
     expect(screen.getByLabelText("増量計画開始日")).toHaveValue("2026-04-01");
-    expect(screen.getByLabelText("2026年4月 目標体重")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "月別目標を編集" })).toBeDisabled();
   });
 
   it("月別保存の失敗後も未保存変更を保持してシーズン変更を止める", async () => {
     mockSave.mockResolvedValueOnce({ ok: false, error: "保存に失敗しました" });
     render(<SeasonSettingsSections initialSeason={{ ...season, targetWeight: 78, monthlyPlanOverrides: [] }} weightLogs={logs} today="2026-04-10" />);
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を編集" }));
     const input = screen.getByLabelText("2026年4月 目標体重");
     fireEvent.change(input, { target: { value: "76.6" } });
     fireEvent.blur(input);
@@ -188,6 +190,6 @@ describe("SeasonSettingsSections", () => {
     expect(screen.queryByLabelText("増量計画開始日")).not.toBeInTheDocument();
     expect(screen.getByText("2026-04-01 ／ 76.0 kg")).toBeInTheDocument();
     expect(screen.queryByText("2026年3月")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("2026年4月 目標体重")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "月別目標を編集" })).toBeEnabled();
   });
 });

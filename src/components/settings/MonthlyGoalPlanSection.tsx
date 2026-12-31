@@ -44,6 +44,8 @@ interface MonthlyGoalPlanSectionProps {
   planStartWeight?: number | null;
   overrides: MonthlyGoalOverride[];
   onOverridesChange: (overrides: MonthlyGoalOverride[]) => void;
+  editing?: boolean;
+  onEdit?: () => void;
   onInputState?: (pending: boolean, invalid: boolean) => void;
 }
 
@@ -113,7 +115,7 @@ function upsertOverride(
 // ─── スタイル定数 ─────────────────────────────────────────────────────────────
 
 const inputCls =
-  "w-20 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-sm text-slate-800 outline-none transition-colors focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100 text-right dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:bg-slate-700 dark:focus:ring-blue-900/40";
+  "min-w-0 w-20 max-w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-sm text-slate-800 outline-none transition-colors focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100 text-right dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:bg-slate-700 dark:focus:ring-blue-900/40";
 
 // ─── コンポーネント ───────────────────────────────────────────────────────────
 
@@ -129,6 +131,8 @@ export function MonthlyGoalPlanSection({
   overrides,
   onOverridesChange,
   onInputState,
+  editing = true,
+  onEdit,
 }: MonthlyGoalPlanSectionProps) {
   const deadlineLabel = phase === "Bulk" ? "目標日" : "コンテスト日";
 
@@ -166,6 +170,8 @@ export function MonthlyGoalPlanSection({
       planStartWeight={planStartWeight}
       overrides={overrides}
       onOverridesChange={onOverridesChange}
+      editing={editing}
+      onEdit={onEdit}
       onInputState={onInputState}
       deadlineLabel={deadlineLabel}
       phase={phase}
@@ -206,6 +212,8 @@ interface PlanContentProps {
   planStartWeight?: number | null;
   overrides: MonthlyGoalOverride[];
   onOverridesChange: (overrides: MonthlyGoalOverride[]) => void;
+  editing?: boolean;
+  onEdit?: () => void;
   onInputState?: (pending: boolean, invalid: boolean) => void;
   deadlineLabel: string;
   phase?: string;
@@ -222,6 +230,8 @@ function PlanContent({
   overrides,
   onOverridesChange,
   onInputState,
+  editing = true,
+  onEdit,
   deadlineLabel,
   phase,
 }: PlanContentProps) {
@@ -255,6 +265,7 @@ function PlanContent({
 
   // 入力中の月だけを保持し、他の月は再配分後の値を直接使う。
   const [inputValues, setInputValues] = useState<Record<string, string>>({});
+  const [all, setAll] = useState(!onEdit);
   const pending = Object.keys(inputValues).length > 0;
   const invalid = Object.values(inputValues).some(raw => !validWeight(raw));
   useEffect(() => {
@@ -321,19 +332,34 @@ function PlanContent({
 
   return (
     <div>
-      {/* テーブル */}
-      <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-700">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-slate-100 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
-              <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">月</th>
-              <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">目標体重</th>
-              <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">前月比</th>
-              <th className="px-3 py-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">種別</th>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        {plan.entries.some(e => e.month < today_month) && (
+          <div role="group" aria-label="表示期間" className="flex rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
+            {[false, true].map(value => (
+              <button key={String(value)} type="button" aria-pressed={all === value}
+                className="min-h-10 rounded-lg px-3 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-blue-700 aria-pressed:shadow-sm dark:aria-pressed:bg-slate-700 dark:aria-pressed:text-blue-200"
+                onClick={() => setAll(value)}>{value ? "全期間" : "今月以降"}</button>
+            ))}
+          </div>
+        )}
+        {!editing && onEdit && plan.entries.slice(0, -1).some(e => e.month >= today_month) && (
+          <button type="button" onClick={onEdit} aria-label="月別目標を編集"
+            className="ml-auto min-h-11 rounded-xl border px-4 text-sm font-semibold text-blue-700 dark:text-blue-300">編集</button>
+        )}
+      </div>
+      <div className="@container min-w-0">
+        <table className="block w-full text-sm tabular-nums @min-[31rem]:table">
+          <thead className="sr-only @min-[31rem]:not-sr-only @min-[31rem]:table-header-group">
+            <tr className="bg-slate-50 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              <th scope="col" className="p-2 text-left">対象月</th>
+              <th scope="col" className="p-2 text-right">目標体重</th>
+              <th scope="col" className="p-2 text-right">前月比</th>
+              <th scope="col" className="p-2 text-center">設定方法</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-50 dark:divide-slate-700/60">
+          <tbody className="block divide-y divide-slate-100 dark:divide-slate-800 @min-[31rem]:table-row-group">
             {plan.entries.map((entry, idx) => {
+              if (!all && entry.month < today_month) return null;
               const isLast = idx === plan.entries.length - 1;
               const isCurrent = entry.month === today_month;
               const isPast = entry.month < today_month;
@@ -342,10 +368,10 @@ function PlanContent({
               return (
                 <tr
                   key={entry.month}
-                  className={`${isCurrent ? "bg-blue-50/40 dark:bg-blue-900/10" : "bg-white dark:bg-slate-900"} hover:bg-slate-50/60 dark:hover:bg-slate-800`}
+                  className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-center gap-x-1 rounded-lg px-1 py-2 @min-[31rem]:table-row ${isCurrent ? "bg-blue-50/70 dark:bg-blue-900/20" : ""}`}
                 >
                   {/* 月 */}
-                  <td className="px-3 py-2.5 whitespace-nowrap">
+                  <td className="min-w-0 py-1 @min-[31rem]:p-2">
                     <span className="font-medium text-slate-700 dark:text-slate-200">{fmtMonth(entry.month)}</span>
                     {isCurrent && (
                       <span className="ml-1.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
@@ -360,8 +386,8 @@ function PlanContent({
                   </td>
 
                   {/* 目標体重 */}
-                  <td className="px-3 py-2 text-right">
-                    {isLast || isPast ? (
+                  <td className="min-w-0 py-1 text-right @min-[31rem]:p-2">
+                    {!editing || isLast || isPast ? (
                       <span className="font-semibold text-teal-600 dark:text-teal-400">
                         {entry.targetWeight.toFixed(1)} kg
                       </span>
@@ -396,7 +422,8 @@ function PlanContent({
                   </td>
 
                   {/* 前月比 */}
-                  <td className="px-3 py-2 text-right">
+                  <td className="col-start-2 row-start-2 text-right text-xs @min-[31rem]:p-2 @min-[31rem]:text-sm">
+                    <span className="mr-1 text-slate-500 @min-[31rem]:hidden">前月比</span>
                     <span
                       className={`font-medium ${
                         entry.requiredDeltaKg < 0
@@ -411,7 +438,7 @@ function PlanContent({
                   </td>
 
                   {/* 種別バッジ */}
-                  <td className="px-3 py-2 text-center">
+                  <td className="col-start-1 row-start-2 @min-[31rem]:p-2 @min-[31rem]:text-center">
                     {isLast ? (
                       <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-600 dark:bg-teal-900/30 dark:text-teal-400">
                         最終目標
@@ -434,22 +461,22 @@ function PlanContent({
                         <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
                           手動
                         </span>
-                        <button
+                        {editing && <button
                           type="button"
                           onClick={() => handleReset(entry.month)}
                           className="text-[9px] text-slate-400 underline hover:text-rose-500 dark:text-slate-500 dark:hover:text-rose-400"
                           aria-label={`${fmtMonth(entry.month)} 手動設定を解除`}
                         >
                           解除
-                        </button>
+                        </button>}
                       </div>
                     ) : (<>
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-400 dark:bg-slate-700 dark:text-slate-400">
                         自動
                       </span>
-                      <button type="button" className="block min-h-10 text-xs text-blue-600 dark:text-blue-300"
+                      {editing && <button type="button" className="mx-auto block min-h-10 text-xs text-blue-600 dark:text-blue-300"
                         aria-label={fmtMonth(entry.month) + " この値で固定"}
-                        onClick={() => handleCommit(entry.month, true)}>この値で固定</button>
+                        onClick={() => handleCommit(entry.month, true)}>この値で固定</button>}
                     </>)}
                   </td>
 
@@ -493,7 +520,7 @@ function PlanContent({
 
       {/* 補足説明 */}
       <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-        過去月は履歴として固定表示し、今月以降のみ編集できます。複数月を手動設定すると、その目標体重を基準に間の月が自動配分されます。「解除」で自動に戻せます。下の「月別目標を保存」で確定します。
+        最終月は「目標を変更」から修正できます。{editing && "過去月は履歴として固定し、今月以降のみ編集できます。変更は「月別目標を保存」で確定します。"}
       </p>
     </div>
   );
