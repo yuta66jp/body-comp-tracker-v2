@@ -2,14 +2,18 @@
 
 import { useId } from "react";
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import type { MacroDay, MacroTargets } from "@/lib/utils/calcMacro";
+import { dayFilters, type DayFilter } from "./macroDayFilter";
+import type { MacroTargetResult } from "@/lib/queries/settings";
+import type { MacroDay } from "@/lib/utils/calcMacro";
 import { nutritionStateLabels } from "@/lib/utils/nutritionRecord";
 import { dayLabel } from "./MacroDayDetail";
 import { macroMetrics, signedAmount } from "./macroMetrics";
 
 interface Props {
   days: MacroDay[];
-  targets: MacroTargets;
+  targets: MacroTargetResult;
+  filter: DayFilter;
+  onFilter: (filter: DayFilter) => void;
   open: boolean;
   toggle: () => void;
   selected: string | null;
@@ -18,7 +22,7 @@ interface Props {
   setPage: (page: number) => void;
 }
 
-export function MacroDailyTable({ days, targets, open, toggle, selected, onSelect, page, setPage }: Props) {
+export function MacroDailyTable({ days, targets, filter, onFilter, open, toggle, selected, onSelect, page, setPage }: Props) {
   const id = useId();
   const count = Math.ceil(days.length / 7);
   const rows = days.slice(page * 7, (page + 1) * 7);
@@ -34,6 +38,32 @@ export function MacroDailyTable({ days, targets, open, toggle, selected, onSelec
       <div id={id} hidden={!open}>
         {open && (
           <>
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+              <select aria-label="日別の絞り込み" value={filter} onChange={e => onFilter(e.target.value as DayFilter)}
+                className="min-h-11 max-w-full rounded-lg border border-slate-200 bg-white px-2 dark:border-slate-600 dark:bg-slate-800">
+                {dayFilters.map(label => (
+                  <option key={label} disabled={label === "タンパク質が目標未満" && targets.protein === null}>{label}</option>
+                ))}
+              </select>
+              <span role="status">{days.length}件</span>
+              {filter !== "すべての日" && (
+                <button type="button" className="min-h-11 px-2 font-medium text-blue-700 dark:text-blue-300"
+                  onClick={() => onFilter("すべての日")}>絞り込みを解除</button>
+              )}
+            </div>
+            {targets.protein === null && (
+              <p className="mb-3 text-xs text-slate-600 dark:text-slate-300">
+                タンパク質の目標{targets.kind === "error" ? "を取得できない" : "が未設定の"}ため、目標未満の絞り込みは使えません。
+              </p>
+            )}
+            {(filter === "集計対象" || filter === "タンパク質が目標未満") && (
+              <p className="mb-3 text-xs text-slate-600 dark:text-slate-300">
+                期間内の確定済み・旧記録が対象です。増量計画の対象外の日も含み、理由を各行に表示します。
+              </p>
+            )}
+            {days.length === 0 ? (
+              <p className="pb-5 text-sm">該当する日はありません。</p>
+            ) : (
             <table aria-label="日別の栄養" className="mb-2 block w-full text-[13px] tabular-nums md:table md:text-right md:text-sm">
               <thead className="sr-only text-xs text-slate-600 md:not-sr-only dark:text-slate-300">
                 <tr>
@@ -78,6 +108,7 @@ export function MacroDailyTable({ days, targets, open, toggle, selected, onSelec
                 })}
               </tbody>
             </table>
+            )}
             {count > 1 && (
               <nav aria-label="日別のページ" className="flex items-center justify-center gap-3 pb-2 text-sm">
                 <button aria-label="新しい7日" type="button" className="grid size-11 place-items-center disabled:opacity-30"
