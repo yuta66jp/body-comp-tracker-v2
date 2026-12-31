@@ -48,6 +48,15 @@ export async function deleteFood(name: string): Promise<FoodActionResult> {
   return { error: error?.message ?? null };
 }
 
+async function checkMenuFoods(supabase: Awaited<ReturnType<typeof createClient>>, userId: string, recipe: RecipeItem[]) {
+  if (!recipe.length) return "1品以上追加してください";
+  const names = [...new Set(recipe.map(item => item.name))];
+  const { data, error } = await supabase.from("food_master").select("name").eq("user_id", userId).in("name", names);
+  if (error) return "食品の確認に失敗しました。再試行してください。";
+  if (names.some(name => !data?.some(row => row.name === name))) return "見つからない食品があります。材料を修正してください。";
+  return null;
+}
+
 /** menu_master への insert（新規作成） */
 export async function insertMenu(payload: {
   name: string;
@@ -58,6 +67,8 @@ export async function insertMenu(payload: {
   if (!validMenuAmounts(payload.recipe)) return { error: MENU_AMOUNT_ERROR };
 
   const supabase = await createClient();
+  const issue = await checkMenuFoods(supabase, auth.userId, payload.recipe);
+  if (issue) return { error: issue };
   const { error } = await supabase.from("menu_master").insert({
     user_id: auth.userId,
     name: payload.name,
@@ -77,6 +88,8 @@ export async function updateMenu(
   if (!validMenuAmounts(payload.recipe)) return { error: MENU_AMOUNT_ERROR };
 
   const supabase = await createClient();
+  const issue = await checkMenuFoods(supabase, auth.userId, payload.recipe);
+  if (issue) return { error: issue };
   const { error } = await supabase
     .from("menu_master")
     .update({ name: payload.name, recipe: payload.recipe as unknown as Json })

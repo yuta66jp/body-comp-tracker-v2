@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen } from "@testing-library/react";
+import { resolveMenu } from "./resolveMenu";
 import { FoodPicker } from "./FoodPicker";
 
 const rice = { name: "ご飯", calories: 160 };
@@ -54,4 +55,17 @@ it.each([
   expect(screen.getByText(message)).toBeVisible();
   expect(screen.queryByText(/見つからない食品/)).toBeNull();
   expect(screen.queryByText("まとめて追加")).toBeNull();
+});
+
+it("同名の分量は丸める前に合算し、0 kcalの食品は欠落として扱わない", () => {
+  const base = { id: "1", category: null, protein: 1, fat: 0, carbs: 0, created_at: null };
+  const map = new Map([
+    ["A", { ...base, name: "A", calories: 33 }],
+    ["B", { ...base, name: "B", calories: 0 }],
+  ]);
+  const result = resolveMenu([{ name: "A", amount: 1.1 }, { name: "A", amount: 1.1 }, { name: "B", amount: 100 }], map);
+  expect(result.items).toHaveLength(2);
+  expect(result.totals).toEqual({ calories: 1, protein: 1, fat: 0, carbs: 0 });
+  expect(resolveMenu([{ name: "B", amount: 10 }], map).totals?.calories).toBe(0);
+  expect(resolveMenu([], map).totals).toBeNull();
 });
