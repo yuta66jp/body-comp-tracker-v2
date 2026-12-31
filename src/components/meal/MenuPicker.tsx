@@ -4,7 +4,8 @@ import { useState, useMemo } from "react";
 import { Search, ChevronRight } from "lucide-react";
 import { useMenuList } from "@/lib/hooks/useMenuList";
 import type { FoodMaster } from "@/lib/supabase/types";
-import { calcCartTotals, type CartItem } from "./Cart";
+import { resolveMenu } from "./resolveMenu";
+import type { CartItem } from "./Cart";
 
 interface MenuPickerProps {
   foods: FoodMaster[];
@@ -25,21 +26,6 @@ export function MenuPicker({ foods, onAddSet }: MenuPickerProps) {
     if (!q) return menus;
     return menus.filter((m) => m.name.toLowerCase().includes(q));
   }, [menus, query]);
-
-  function resolveMenu(menu: (typeof menus)[number]) {
-    const missing: string[] = [];
-    const amounts = new Map<string, number>();
-    for (const { name, amount } of menu.recipe) {
-      amounts.set(name, (amounts.get(name) ?? 0) + amount);
-    }
-    const items: CartItem[] = [];
-    for (const [name, grams] of amounts) {
-      const food = foodMap.get(name);
-      if (food) items.push({ kind: "regular", food, grams });
-      else missing.push(name);
-    }
-    return { items, missing };
-  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -65,8 +51,8 @@ export function MenuPicker({ foods, onAddSet }: MenuPickerProps) {
       ) : (
         <ul className="max-h-56 overflow-y-auto rounded-lg border border-gray-100 bg-white dark:border-slate-700 dark:bg-slate-900">
           {filtered.map((menu) => {
-            const { items, missing } = resolveMenu(menu);
-            const canAdd = items.length > 0 && missing.length === 0;
+            const { items, missing, totals } = resolveMenu(menu.recipe, foodMap);
+            const canAdd = totals !== null;
             return (
               <li
                 key={menu.name}
@@ -76,8 +62,8 @@ export function MenuPicker({ foods, onAddSet }: MenuPickerProps) {
                   <p className="text-sm font-medium text-gray-800 dark:text-slate-200">{menu.name}</p>
                   <p className="text-xs text-gray-400 dark:text-slate-500">
                     {canAdd
-                      ? `${items.length} 品 | 計 ${calcCartTotals(items).calories} kcal`
-                      : missing.length > 0 ? `追加できません。見つからない食品：${missing.join("、")}` : "食品が未登録です"}
+                      ? `${items.length} 品 | 計 ${totals.calories} kcal`
+                      : missing.length > 0 ? `追加できません。見つからない食品：${missing.join("、")}` : menu.recipe.length ? "材料の分量を確認してください" : "食品が未登録です"}
                   </p>
                 </div>
                 <button

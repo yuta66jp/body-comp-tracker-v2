@@ -35,7 +35,7 @@ function mockSupabaseAction(error: { message: string } | null = null) {
     delete: jest.fn(() => builder),
   };
   mockCreateClient.mockResolvedValue({
-    from: jest.fn(() => builder),
+    from: jest.fn(() => ({ ...builder, select: () => ({ eq: () => ({ in: () => ({ data: [{ name: "食品" }] }) }) }) })),
   } as never);
   return builder;
 }
@@ -43,8 +43,8 @@ function mockSupabaseAction(error: { message: string } | null = null) {
 const actions = [
   ["insertFood", () => insertFood({ name: "鶏むね", calories: 100, protein: 20, fat: 1, carbs: 0 })],
   ["deleteFood", () => deleteFood("鶏むね")],
-  ["insertMenu", () => insertMenu({ name: "朝食", recipe: [] })],
-  ["updateMenu", () => updateMenu("朝食", { name: "朝食2", recipe: [] })],
+  ["insertMenu", () => insertMenu({ name: "朝食", recipe: [{ name: "食品", amount: 100 }] })],
+  ["updateMenu", () => updateMenu("朝食", { name: "朝食2", recipe: [{ name: "食品", amount: 100 }] })],
   ["deleteMenu", () => deleteMenu("朝食")],
 ] as const;
 
@@ -75,6 +75,16 @@ describe("セットの分量をサーバー側でも検証する", () => {
     expect((await insertMenu(payload)).error).toMatch(/1.*9999/);
     expect((await updateMenu("朝食", payload)).error).toMatch(/1.*9999/);
     expect(mockCreateClient).not.toHaveBeenCalled();
+  });
+
+  it("空または取得できない材料を含むセットを保存しない", async () => {
+    const db = mockSupabaseAction();
+    for (const recipe of [[], [{ name: "削除済み", amount: 20 }]]) {
+      expect((await insertMenu({ name: "朝食", recipe })).error).toBeTruthy();
+      expect((await updateMenu("朝食", { name: "朝食", recipe })).error).toBeTruthy();
+    }
+    expect(db.update).not.toHaveBeenCalled();
+    expect(db.insert).not.toHaveBeenCalled();
   });
 
   it.each([1, 1.5, 9999])("範囲内の %s gをそのまま保存する", async amount => {

@@ -462,3 +462,42 @@ it("保存失敗後も下書きを保持し、編集対象を変更する前に�
   fireEvent.click(screen.getByText("破棄して閉じる"));
   expect(amount).not.toBeInTheDocument();
 });
+
+it("未登録の食品を0扱いせず、分量を維持して代わりの単品で修正できる", async () => {
+  jest.clearAllMocks();
+  mockUpdateMenu.mockResolvedValue({ error: null });
+  const foods = [
+    { ...makeFoodMaster("さつまいも", 131), protein: 1.2, fat: 0.2, carbs: 31.9 },
+    { ...makeFoodMaster("ホエイ", 390), protein: 75, fat: 6, carbs: 9 },
+  ];
+  render(<MenuTable initialMenus={[{ name: "補食", recipe: [{ name: "さつまいも", amount: 120 }, { name: "旧商品", amount: 30 }] }]} foods={foods} />);
+  fireEvent.click(screen.getAllByText("材料を修正")[0]!);
+  expect(screen.getByText("計 — kcal")).toBeVisible();
+  fireEvent.click(screen.getByText("保存"));
+  expect(mockUpdateMenu).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("旧商品を置き換える"));
+  expect(screen.getByLabelText("セットに追加する分量 (g)")).toHaveValue(30);
+  fireEvent.change(screen.getByLabelText("セットに追加する食品"), { target: { value: "ホエイ" } });
+  fireEvent.click(screen.getByText("保存"));
+  expect(mockUpdateMenu).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("置き換える"));
+  expect(screen.getByText("計 274 kcal")).toBeVisible();
+  expect(screen.getByText("P 24g F 2g C 41g")).toBeVisible();
+  fireEvent.click(screen.getByText("保存"));
+  await screen.findByText("✓ セットを保存しました");
+  expect(mockUpdateMenu).toHaveBeenCalledWith("補食", {
+    name: "補食", recipe: [{ name: "さつまいも", amount: 120 }, { name: "ホエイ", amount: 30 }],
+  });
+});
+
+it("置き換えを取り消せて、再選択で同じ食品にまとめられる", () => {
+  render(<MenuTable initialMenus={[{ name: "補食", recipe: [{ name: "白米", amount: 100 }, { name: "旧商品", amount: 30 }] }]} foods={FOODS} />);
+  fireEvent.click(screen.getAllByText("材料を修正")[0]!);
+  fireEvent.click(screen.getByLabelText("旧商品を置き換える"));
+  fireEvent.click(screen.getByText("選択を取り消す"));
+  fireEvent.click(screen.getByLabelText("旧商品を置き換える"));
+  fireEvent.change(screen.getByLabelText("セットに追加する食品"), { target: { value: "白米" } });
+  fireEvent.click(screen.getByLabelText("置き換える"));
+  expect(screen.getByLabelText("白米の分量 (g)")).toHaveValue(130);
+  expect(screen.queryByLabelText("旧商品を置き換える")).toBeNull();
+});
