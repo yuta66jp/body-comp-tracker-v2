@@ -19,7 +19,7 @@ export interface MacroDiff {
   carbs:    number | null;
 }
 
-/** 今週の PFC kcal 比率 */
+/** PFC 由来の熱量とその構成比。記録カロリーとは独立。 */
 export interface PfcKcalRatio {
   proteinKcal: number;
   fatKcal:     number;
@@ -69,6 +69,10 @@ export function roundPfcPercentages(p: number, f: number, c: number): [number, n
  */
 export function calcPfcKcalRatio(stats: MacroPeriodStats): PfcKcalRatio | null {
   const { avgProtein: p, avgFat: f, avgCarbs: c } = stats;
+  return pfcEnergyShare(p, f, c);
+}
+
+export function pfcEnergyShare(p: number | null, f: number | null, c: number | null): PfcKcalRatio | null {
   if (p === null || f === null || c === null) return null;
   const pKcal = p * 4;
   const fKcal = f * 9;
@@ -170,10 +174,7 @@ export function calcMacroKpi(
 
   // タンパク質比率
   const weekly = weeklyStats(last7, today);
-  const proteinRatio =
-    weekly.avgCalories && weekly.avgCalories > 0 && weekly.avgProtein !== null
-      ? (weekly.avgProtein * 4 / weekly.avgCalories) * 100
-      : null;
+  const proteinRatio = calcPfcKcalRatio(weekly)?.proteinPct ?? null;
 
   return {
     period: { start, end: today, prevStart, prevEnd, bulkStart },
