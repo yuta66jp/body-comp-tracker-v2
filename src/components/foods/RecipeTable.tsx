@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useTransition } from "react";
+import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
 import { saveRecipe, setRecipeArchived } from "@/app/actions/recipes";
 import { useRecipeList } from "@/lib/hooks/useRecipeList";
@@ -158,7 +159,7 @@ function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
   );
 }
 
-export function RecipeTable({ initialRecipes, foods }: { initialRecipes: Recipe[]; foods: FoodMaster[] }) {
+export function RecipeTable({ initialRecipes, foods, unavailable = false }: { initialRecipes: Recipe[]; foods: FoodMaster[]; unavailable?: boolean }) {
   const { data: recipes = initialRecipes, error: fetchError, mutate } = useRecipeList(initialRecipes);
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
@@ -190,10 +191,10 @@ export function RecipeTable({ initialRecipes, foods }: { initialRecipes: Recipe[
 
   return (
     <section id="recipes" aria-labelledby="recipes-title" className="space-y-4 text-slate-700 dark:text-slate-200">
-      <div className="flex items-center justify-between gap-3">
-        <div><h2 id="recipes-title" className="text-sm font-semibold">料理</h2><p className="text-xs text-slate-500">1食分の材料を保存して、料理名から記録</p></div>
-        <button type="button" disabled={pending || !!editing} onClick={() => { setEditing({ copy: false }); setError(null); setMessage(""); }} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">新規料理</button>
-      </div>
+      <h2 id="recipes-title" className="sr-only">料理</h2>
+      <RegisterButton name="料理" disabled={unavailable || pending || !!editing}
+        onClick={() => { setEditing({ copy: false }); setError(null); setMessage(""); }} />
+      <p className="text-xs text-slate-600 dark:text-slate-300">1食あたり ・ 料理全体の量を食数で調整</p>
       {(error || fetchError) && <div role="alert" className="text-sm text-rose-600">{error ?? "料理の最新情報を取得できませんでした。"}<button type="button" onClick={() => { setError(null); void mutate(); }} className="ml-2 underline">一覧を更新</button></div>}
       {message && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{message}</p>}
       {editing && <RecipeForm key={`${editing.recipe?.id ?? "new"}-${editing.copy}`} foods={foods} recipe={editing.recipe} copy={editing.copy}
@@ -214,8 +215,8 @@ export function RecipeTable({ initialRecipes, foods }: { initialRecipes: Recipe[
               </details>
               <p className="mt-2 text-xs text-slate-500 dark:text-slate-400"><RecipeNutritionLabel ingredients={recipe.ingredients} /> · 材料 {recipe.ingredients.length}品</p>
               <div className="mt-3 flex flex-wrap justify-end gap-2">
-                <button type="button" disabled={pending || !!editing} aria-label={`${recipe.name}を編集`} className={buttonClass} onClick={() => { setEditing({ recipe, copy: false }); setMessage(""); }}>編集</button>
-                <button type="button" disabled={pending || !!editing} aria-label={`${recipe.name}を複製`} className={buttonClass} onClick={() => { setEditing({ recipe, copy: true }); setMessage(""); }}>複製</button>
+                <button type="button" disabled={unavailable || pending || !!editing} aria-label={`${recipe.name}を編集`} className={buttonClass} onClick={() => { setEditing({ recipe, copy: false }); setMessage(""); }}>編集</button>
+                <button type="button" disabled={unavailable || pending || !!editing} aria-label={`${recipe.name}を複製`} className={buttonClass} onClick={() => { setEditing({ recipe, copy: true }); setMessage(""); }}>複製</button>
                 <button type="button" disabled={pending || !!editing} aria-label={`${recipe.name}を${recipe.is_archived ? "再表示" : "非表示"}`} className={buttonClass} onClick={() => archive(recipe)}>{recipe.is_archived ? "再表示" : "非表示"}</button>
               </div>
             </li>

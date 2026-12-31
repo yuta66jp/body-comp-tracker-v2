@@ -14,7 +14,8 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await page.setViewportSize({ width, height });
     const { client } = await loginForWrite(page, baseURL, "E2E_RECIPE_TESTS");
     await page.goto("/foods");
-    await page.getByRole("button", { name: "新規料理" }).click();
+    await page.getByRole("tab", { name: "料理" }).click();
+    await page.getByRole("button", { name: "料理を登録" }).click();
     await page.getByLabel("料理名", { exact: true }).fill(recipeName);
     await page.getByLabel("追加する材料").selectOption(foodName);
     await page.getByLabel("使用量 (g)", { exact: true }).fill("150.5");
@@ -37,8 +38,11 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await expect(page.getByRole("button", { name: `${copiedName}を非表示`, exact: true })).toBeEnabled();
     await page.getByLabel("料理名で検索", { exact: true }).fill(copiedName);
     await page.locator("#recipes").screenshot({ path: testInfo.outputPath(`recipes-${width}.png`) });
-    await expect(page.getByRole("heading", { name: "食品マスタ", exact: true })).toHaveCount(1);
-    await expect(page.getByRole("heading", { name: "セットメニュー", exact: true })).toHaveCount(1);
+    for (const name of ["単品", "セット", "料理"]) {
+      await page.getByRole("tab", { name }).click();
+      await expect(page.getByRole("tabpanel", { name })).toBeVisible();
+    }
+    await expect(page.getByLabel("料理名で検索", { exact: true })).toHaveValue(copiedName);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     await page.goto("/");
@@ -93,6 +97,7 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     expect(error).toBeNull();
     expect(log).toEqual({ calories: 400, protein: 80, fat: 4, carbs: 0 });
     await page.goto("/foods");
+    await page.getByRole("tab", { name: "料理" }).click();
     await page.getByRole("button", { name: `${copiedName}を編集`, exact: true }).click();
     await page.getByLabel(`${foodName}の使用量`, { exact: true }).fill("300");
     await page.getByRole("button", { name: "料理を保存" }).click();

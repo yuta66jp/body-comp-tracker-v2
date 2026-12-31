@@ -8,6 +8,7 @@ import { MENU_GRAMS, MENU_AMOUNT_ERROR, addMenuAmounts, parseMenuAmount, validMe
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
 import { insertMenu, updateMenu, deleteMenu } from "@/app/actions/foods";
 import { combineMenuItems, resolveMenu } from "@/components/meal/resolveMenu";
+import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
@@ -87,7 +88,7 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
       return item.name !== previous?.name || (item.amountInput ?? String(item.amount)) !== String(previous.amount);
     })
   );
-  const guard = useDraftGuard(dirty, isSaving, () => setEditing(null));
+  const guard = useDraftGuard(dirty, isSaving, () => setEditing(null), !!editing);
 
   function startNew() {
     setReplaceName(null);
@@ -215,20 +216,8 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
           onCancel={() => setConfirmRemoveItem(null)}
         />
       )}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">セットメニュー</h2>
-          <p className="text-xs text-slate-400 dark:text-slate-500">複数食品をまとめてログ登録</p>
-        </div>
-        <button
-          disabled={isSaving || isPending || editing?.originalName === null}
-          onClick={() => guard.request(startNew)}
-          className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-600"
-        >
-          <Plus size={15} />
-          新規セット
-        </button>
-      </div>
+      <RegisterButton name="セット" disabled={isSaving || isPending || editing?.originalName === null} onClick={() => guard.request(startNew)} />
+      <p className="text-xs text-slate-600 dark:text-slate-300">1セット合計 ・ 食品ごとに分量を調整</p>
 
       {listError && (
         <p role="alert" className="rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-xs text-rose-600 dark:border-rose-800/50 dark:bg-rose-900/20 dark:text-rose-300">

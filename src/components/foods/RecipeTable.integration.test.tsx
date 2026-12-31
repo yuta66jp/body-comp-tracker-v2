@@ -31,7 +31,7 @@ it("新規→編集→複製→非表示→復帰を同じページで続けて�
   });
   (setRecipeArchived as jest.Mock).mockImplementation(async (id, archived) => ({ ok: true, data: { ...saved, id, is_archived: archived } }));
   mount();
-  fireEvent.click(screen.getByRole("button", { name: "新規料理" }));
+  fireEvent.click(screen.getByRole("button", { name: "料理を登録" }));
   fireEvent.change(screen.getByLabelText("料理名"), { target: { value: TEST_RECIPE.name } });
   addIngredient("100");
   addIngredient("50");
@@ -65,7 +65,7 @@ it("新規→編集→複製→非表示→復帰を同じページで続けて�
 it("項目の入力不備と保存失敗時に入力内容を保持する", async () => {
   (saveRecipe as jest.Mock).mockResolvedValue({ ok: false, error: "同じ名前です" });
   mount();
-  fireEvent.click(screen.getByRole("button", { name: "新規料理" }));
+  fireEvent.click(screen.getByRole("button", { name: "料理を登録" }));
   fireEvent.click(screen.getByRole("button", { name: "料理を保存" }));
   expect(screen.getByText("料理名は必須です")).toBeVisible();
   expect(screen.getByText("材料を1品以上追加してください")).toBeVisible();
@@ -101,7 +101,7 @@ it("非表示の料理を除外し、名前検索する", () => {
 it("材料を選んだまま送信すると追加操作に戻し、確定後にだけ保存する", async () => {
   (saveRecipe as jest.Mock).mockResolvedValue({ ok: true, data: TEST_RECIPE });
   mount();
-  fireEvent.click(screen.getByText("新規料理"));
+  fireEvent.click(screen.getByText("料理を登録"));
   fireEvent.change(screen.getByLabelText("料理名"), { target: { value: "夕食" } });
   addIngredient("100");
   fireEvent.change(screen.getByLabelText("追加する材料"), { target: { value: RECIPE_FOOD.name } });
@@ -117,7 +117,7 @@ it("材料を選んだまま送信すると追加操作に戻し、確定後に�
 
 it("未追加の材料とメモを破棄確認から戻っても維持する", () => {
   mount();
-  fireEvent.click(screen.getByText("新規料理"));
+  fireEvent.click(screen.getByText("料理を登録"));
   fireEvent.change(screen.getByLabelText("メモ（任意）"), { target: { value: "下書き" } });
   fireEvent.change(screen.getByLabelText("追加する材料"), { target: { value: RECIPE_FOOD.name } });
   fireEvent.click(screen.getByText("キャンセル"));
