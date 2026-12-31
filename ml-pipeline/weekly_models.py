@@ -115,3 +115,42 @@ def comparisons(data: Calendar, h: int, k: Estimate, t: Estimate,
         if "np" in row["config"]["weights"]:
             row["config"]["daily_version"] = daily_version
     return rows
+
+def trend(data: Calendar, h: int, method: str) -> Estimate:
+    values = carry_forward(data)
+    if len(data.weights) < 14:
+        return Estimate(reason="short_history")
+    if min(values) == max(values):
+        return full_week(values[-7:])
+    try:
+        if method == "holt":
+            from statsmodels.tsa.holtwinters import Holt
+
+            fit = Holt(values, damped_trend=True, initialization_method="estimated").fit()
+            converged = fit.mle_retvals.success
+        else:
+            from statsmodels.tsa.statespace.structural import UnobservedComponents
+
+            fit = UnobservedComponents(values, level="local linear trend").fit(disp=False)
+            converged = fit.mle_retvals["converged"]
+        if not converged:
+            return Estimate(reason="not_converged")
+        return full_week(fit.forecast(h)[-7:])
+    except Exception:
+        return Estimate(reason="fit_failed")
+
+
+def trends(data: Calendar, h: int, k: Estimate, phase: str) -> dict:
+    if h not in (14, 30):
+        return {}
+    rows = {}
+    for name in (["holt"] if h == 14 else ["holt", "local"]):
+        eligible = h == 30 or phase == "normal"
+        estimate = trend(data, h, name) if eligible and not data.hold else Estimate()
+        row = blend("candidate", {"kalman": (.5, k), name: (.5, estimate)},
+                    branch=phase, eligible=eligible, hold=data.hold)
+        row["config"].update(start=str(min(data.weights)) if data.weights else None,
+                             end=str(data.day), fill="forward", damped=name == "holt",
+                             statsmodels="0.14.6")
+        rows["k_" + name] = row
+    return rows
