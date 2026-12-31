@@ -8,7 +8,6 @@ const props = {
   errors: { raw: false, estimate: false, settings: false, season: false },
   evidence: { start: "2026-12-17", end: "2026-12-30", weightDays: 7, foodDays: 6, pairedDays: 6, estimatedDays: 11,
     draft: 1, legacy: 1, confirmed: 5, confidence: { level: "high" as const, reason: "記録が揃っています。" } },
-  theoreticalWeightChange: -0.44, measuredWeightChange: -0.37, interpretation: "参考値です。",
 };
 
 it("初期は3指標だけ。補助情報は展開時に読める", () => {
