@@ -49,7 +49,7 @@ export function TdeeDetailChart({ data, avgTdee14d }: TdeeDetailChartProps) {
       <ResponsiveContainer width="100%" height={300}>
         <ComposedChart data={data} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-          <XAxis dataKey="date" tick={{ fontSize: 11, fill: tickColor }} minTickGap={20} />
+          <XAxis dataKey="date" tickFormatter={(date: string) => date.slice(5)} tick={{ fontSize: 11, fill: tickColor }} minTickGap={20} />
           <YAxis domain={["auto", "auto"]} tick={{ fontSize: 11, fill: tickColor }} width={56} tickFormatter={(v: number) => v.toLocaleString()} />
           <Tooltip
             {...tooltipStyle}

@@ -22,9 +22,9 @@ interface TdeeDailyTableProps {
 }
 
 export function TdeeDailyTable({ data, phase = null }: TdeeDailyTableProps) {
-  const recent = [...data].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 14);
+  const recent = [...data].sort((a, b) => b.date.localeCompare(a.date));
 
-  // 表示14行の balance 絶対値最大値（diverging bar 正規化用）
+  // 表示行の balance 絶対値最大値（diverging bar 正規化用）
   const maxAbs = (() => {
     const absDiffs = recent
       .filter((row): row is TdeeDailyRow & { calories: number; tdee: number } =>
@@ -39,7 +39,7 @@ export function TdeeDailyTable({ data, phase = null }: TdeeDailyTableProps) {
   if (recent.length === 0) {
     return (
       <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-        <h2 className="mb-2 text-sm font-semibold text-gray-700 dark:text-slate-200">日次 TDEE ログ（直近 14 日）</h2>
+        <h2 className="mb-2 text-sm font-semibold text-gray-700 dark:text-slate-200">日次 TDEE ログ</h2>
         <p className="py-8 text-center text-sm text-slate-400">データがありません</p>
       </div>
     );
@@ -48,7 +48,7 @@ export function TdeeDailyTable({ data, phase = null }: TdeeDailyTableProps) {
   return (
     <div className="rounded-2xl border border-gray-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
       <div className="px-5 pt-5 pb-1">
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">日次 TDEE ログ（直近 14 日）</h2>
+        <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">日次 TDEE ログ</h2>
         <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">日次値の参考表示。傾向判断には上部の14日平均をご利用ください</p>
       </div>
 

@@ -9,6 +9,7 @@ const mockRaw = jest.fn();
 const mockSettings = jest.fn();
 const mockEnriched = jest.fn();
 const mockSeason = jest.fn();
+jest.mock("./actions", () => ({ loadTdeeHistory: jest.fn() }));
 jest.mock("@/lib/queries/dailyLogs", () => ({
   fetchTdeeDailyLogs: () => mockRaw(),
   fetchLatestUpdatedAt: async () => null,

@@ -1,5 +1,7 @@
 "use server";
 
+import { fetchTdeeHistory } from "@/lib/queries/dailyLogs";
+import { toJstDateStr } from "@/lib/utils/date";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { AUTH_REQUIRED_MESSAGE } from "@/lib/auth/actionErrors";
 import { revalidateAfterEnrichedLogsMutation } from "@/lib/cache/revalidate";
@@ -20,4 +22,10 @@ export async function revalidateTdee() {
   }
   revalidateAfterEnrichedLogsMutation();
   return { ok: true } as const;
+}
+
+export async function loadTdeeHistory(end: string) {
+  if (!(await getCurrentUser())) return { kind: "error", message: AUTH_REQUIRED_MESSAGE } as const;
+  if (end !== toJstDateStr()) return { kind: "error", message: "日付が変わりました。表示を更新してください。" } as const;
+  return fetchTdeeHistory(end);
 }

@@ -9,8 +9,7 @@
 // 摂取7日平均はホーム・栄養と同じ記録状態・所属で集計する。
 import { StatusNotice } from "@/components/ui/StatusNotice";
 import { TdeeKpiCard } from "@/components/tdee/TdeeKpiCard";
-import { TdeeDetailChart } from "@/components/tdee/TdeeDetailChart";
-import { TdeeDailyTable } from "@/components/tdee/TdeeDailyTable";
+import { TdeeExplorer } from "@/components/tdee/TdeeExplorer";
 import { tdeePageState } from "@/lib/utils/tdeeStatus";
 import { TdeeRefreshButton } from "@/components/tdee/TdeeRefreshButton";
 import {
@@ -21,22 +20,20 @@ import {
 } from "@/lib/utils/calcTdee";
 import { fetchTdeeDailyLogs, fetchLatestUpdatedAt } from "@/lib/queries/dailyLogs";
 import { fetchActiveSeason } from "@/lib/queries/seasons";
-import { summaryAmounts, tdeeWeek, tdeeEvidence } from "@/lib/utils/tdeeSummary";
+import { summaryAmounts, tdeeEvidence } from "@/lib/utils/tdeeSummary";
 import { fetchSettings } from "@/lib/queries/settings";
 import { fetchEnrichedLogs } from "@/lib/queries/analytics";
 import { mapToAppSettings } from "@/lib/domain/settings";
 import type { CurrentPhase } from "@/lib/utils/energyBalance";
 import { PageShell } from "@/components/ui/PageShell";
-import { TableScroll } from "@/components/ui/TableScroll";
 import { toJstDateStr, addDaysStr, dateRangeStr } from "@/lib/utils/date";
-import { recordedCaloriesOrNull } from "@/lib/utils/nutritionRecord";
 
 export const revalidate = 3600;
 
 export default async function TdeePage() {
   const today = toJstDateStr();
   const [rawLogsResult, settingsResult, latestUpdatedAt, seasonResult] = await Promise.all([
-    fetchTdeeDailyLogs(180, today),
+    fetchTdeeDailyLogs(180 + 13, today),
     fetchSettings(),
     fetchLatestUpdatedAt(today),
     fetchActiveSeason(),
@@ -90,24 +87,6 @@ export default async function TdeePage() {
   const amounts = summaryAmounts(sortedRaw, today, season, estimate, enrichedAvailability.status === "fresh");
   const avgCalories7 = amounts.intake;
   const hasEnrichedData = enrichedAvailability.status === "fresh" || enrichedAvailability.status === "stale" || enrichedAvailability.status === "unknown";
-  const chartData = hasEnrichedData
-    ? enrichedRows.map((row) => ({
-        date: row.log_date.slice(5),
-        tdee: row.tdee_estimated,              // per-row canonical (常に存在)
-        tdee7d: row.avg_tdee_7d ?? null,       // per-row canonical (旧バッチは null)
-        tdee14d: row.avg_tdee_14d ?? null,     // per-row canonical (旧バッチは null)
-        intake: tdeeWeek(sortedRaw, row.log_date, season).intake,
-        theoretical: theoreticalTdee,          // frontend-computed (設定値から算出)
-      }))
-    : sortedRaw.map((row) => ({
-        date: row.log_date.slice(5),
-        tdee: null,
-        tdee7d: null,
-        tdee14d: null,
-        intake: tdeeWeek(sortedRaw, row.log_date, season).intake,
-        theoretical: theoreticalTdee,
-      }));
-
   const avgTdee = estimate.avg7;
   const avgTdee14d = estimate.avg14;
 
@@ -134,17 +113,6 @@ export default async function TdeePage() {
   const evidence = tdeeEvidence(amounts.week, enrichedRows, estimate.date, avgTdee14d !== null,
     enrichedAvailability.status === "fresh" && estimate.date === today && season !== undefined && rawLogsResult.kind === "ok");
   const interpretation = buildTdeeInterpretation(balance, theoreticalWeightChange, measuredWeightChange);
-
-  // テーブル用: rawLogs を主軸にして直近14日を表示（enriched にない新規エントリも反映）
-  // TDEE 列は canonical の tdee_estimated をそのまま使う
-  const enrichedTdeeMap = new Map<string, number | null>(
-    enrichedRows.map((r) => [r.log_date, r.tdee_estimated])
-  );
-  const tableData = sortedRaw.filter((row) => row.log_date >= d14Start && row.log_date <= today).map((row) => ({
-    date: row.log_date,
-    calories: recordedCaloriesOrNull(row.calories),
-    tdee: enrichedTdeeMap.get(row.log_date) ?? null,
-  }));
 
   const status = tdeePageState({
     today, date: estimate.date, status: enrichedAvailability.status, previous: amounts.previous,
@@ -185,10 +153,11 @@ export default async function TdeePage() {
             season: season === undefined, settings: settingsResult.kind === "error" }}
           interpretation={interpretation}
         />
-        <TdeeDetailChart data={chartData} avgTdee14d={avgTdee14d} />
-        <TableScroll>
-          <TdeeDailyTable data={tableData} phase={currentPhase} />
-        </TableScroll>
+        <TdeeExplorer key={[today, latestUpdatedAt, estimate.date, enrichedAvailability.status].join(":")} source={{
+          today, logs: rawLogs, estimates: enrichedRows, theoretical: theoreticalTdee,
+          season: season && { id: season.id, phase: season.phase, startDate: season.startDate, monthlyPlanStartDate: season.monthlyPlanStartDate },
+          fresh: enrichedAvailability.status === "fresh", phase: currentPhase,
+        }} />
       </div>}
     </PageShell>
   );

@@ -173,9 +173,7 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 | `training_type` | RecentLogsTable, calendarUtils (タグ表示) | null 許容 |
 | `work_mode` | RecentLogsTable, calendarUtils (タグ表示) | null 許容 |
 | `had_bowel_movement` | RecentLogsTable, calendarUtils (タグ表示) | null 許容 |
-| nutrition_status | 食事の確定状態 | 旧形式では省略 |
-| season_id | 所属シーズン | 未所属は null |
-| updated_at | 更新判定用に別取得 | 末日以前の最新更新 |
+| `updated_at` | 更新判定 | 日本時間の当日以前のログから最新の更新日時を使用 |
 | `season_id` | buildMonthlySeasonSummary | `seasons.id` と照合。null は未所属、未取得・参照先不明は所属不明。未入力日は数えない |
 
 睡眠・歩数・HRV・安静時心拍数は `daily_logs` ではなく `google_health_daily_metrics` から別 query で取得し、日付でマージする。
@@ -230,31 +228,16 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 
 | 列 | 参照箇所 | 備考 |
 |---|---|---|
-| `log_date` | chartData (fallback 時の軸), rawCaloriesMap, tableData, last7/prev7 | |
-| `weight` | latestWeight (最新値取得), last7/prev7 平均 (KPI 計算) | null 許容 |
-| `calories` | rawCaloriesMap (enriched fallback), last7 平均 (KPI 計算), tableData | null 許容 |
-| `updated_at` | stale 判定 (`MAX(updated_at)` → fetchEnrichedLogs に渡す) | **全ログ分が必要** |
+| `log_date` | 期間・選択日・日別 | 年込みの日付 |
+| `weight` | 平均体重・信頼度・設定値からの推定 | 食事状態と独立 |
+| `calories` | 摂取・収支 | 0 と欠損は対象外 |
+| `nutrition_status` | 食事の確定状態 | 旧形式では省略 |
+| `season_id` | 所属シーズン | 未所属は null |
+| `updated_at` | 更新判定用に別取得 | 末日以前の最新更新 |
 
 raw fallback と記録日数は `calories > 0` の行だけを対象にする。MLバッチは次回の通常計算から日本時間の当日までを対象とし、正の有限な確定・旧記録だけを TDEE 候補と摂取7日平均に使う。入力中でも体重の観測は残す（#1045）。
 
-**必要期間（表示 window）:**
-- **グラフ: enriched_logs を主軸とする「約 6 か月以上の全履歴」** — rawLogs はグラフ fallback 専用
-- **KPI 計算: 直近 14 行** (last7 + prev7, `sortedRaw.slice(-14)`)
-- **テーブル: 直近 14 行** (`sortedRaw.slice(-14)`)
-- **stale 判定: 全ログの MAX(updated_at)**
-- **グラフ fallback: 全ログ**（enriched 未計算時のみ）
-
-**sort:** log_date ASC（page 内で `.sort()` で再ソートしているが fetchDailyLogs 自体は ASC 取得）
-
-**error fallback:** QueryResult → error banner 表示。ページはブロックしない。enriched が使えれば主要グラフは表示継続。
-
-> **UI 表示期間固定要件（#164 確定）**
-> TDEE グラフの表示 window は enriched_logs の日付範囲に依存する（約 6 か月以上）。
-> rawLogs の期間を短縮してもグラフ影響は小さいが、
-> enriched 未計算時の fallback グラフが短期表示になるというトレードオフが生じる。
-> KPI 計算と表示 window は分離可能（後述）。
-
----
+**表示期間（#1055）** 初期30日間。14・30・60・90・180暦日と、選択時のみ分割取得する全期間をグラフ・日別で共有する。初回の実績取得は180日と旧平均に必要な先行13日。過去の推定は保存済みの値を優先し、欠測日の繰り越しを行わない。取得エラーでは表示可能な指標を残す。
 
 ### 2-4. History (`src/app/history/page.tsx`)
 

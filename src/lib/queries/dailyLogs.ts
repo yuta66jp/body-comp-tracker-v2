@@ -174,6 +174,19 @@ export async function fetchTdeeDailyLogs(days = 180, end = toJstDateStr()): Prom
   return { kind: "ok", data: sorted };
 }
 
+/** 長期の表示を選んだときだけ全期間を読み、途中までの結果は返さない。 */
+export async function fetchTdeeHistory(end: string): Promise<QueryResult<TdeeDailyLog[]>> {
+  const supabase = await createClient();
+  const { data, error } = await withNutritionStatus(suffix =>
+    fetchAllPages((from, to) => supabase.from("daily_logs")
+      .select("log_date, weight, calories, season_id" + suffix, { count: "exact" })
+      .lte("log_date", end)
+      .order("log_date", { ascending: true })
+      .range(from, to)));
+  if (error) return { kind: "error", message: "履歴を取得できませんでした。" };
+  return { kind: "ok", data: (data ?? []) as unknown as TdeeDailyLog[] };
+}
+
 /**
  * daily_logs の最終更新日時を取得する。
  *
