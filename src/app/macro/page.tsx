@@ -62,21 +62,17 @@ export default async function MacroPage({ searchParams }: {
           {targets.calorieSource === "legacy" && (
             <p className="text-sm text-slate-600 dark:text-slate-300">カロリーは旧設定の目標を使用しています。</p>
           )}
-          {kpi && seasonResult.kind === "ok" && kpi.weekly.days > 0 && (
+          {kpi && (
             <>
               <MacroKpiCards
                 kpi={kpi}
                 targets={targets}
                 diff={calcMacroDiff(kpi.weekly, targets)}
-                phase={seasonResult.data?.phase}
+                days={dailyData.slice(-14)}
+                emptyReason={reason}
               />
-              <MacroPfcSummary ratio={kpi.weekly.pfcRatio} />
+              {kpi.weekly.days > 0 && <MacroPfcSummary ratio={kpi.weekly.pfcRatio} />}
             </>
-          )}
-          {kpi && kpi.weekly.days === 0 && (
-            <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-              {reason}
-            </p>
           )}
           {!kpi && (
             <StatusNotice status="error">
