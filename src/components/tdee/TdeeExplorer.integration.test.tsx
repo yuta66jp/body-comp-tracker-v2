@@ -73,3 +73,28 @@ it("収支では補助線を隠し、戻ると選択を保持する", () => {
   fireEvent.click(screen.getByRole("button", { name: "消費と摂取" }));
   expect(screen.getByText("日別の推定TDEE")).toBeVisible();
 });
+
+it("選択を固定し、入力中の日別を平均から区別。両端・解除・種類と期間の変更", () => {
+  const logs = source.logs.map(row => row.log_date === today ? { ...row, calories: 620, nutrition_status: "draft" as const } : row);
+  render(<TdeeExplorer source={{ ...source, logs }} />);
+  const seek = screen.getByRole("slider");
+  expect(screen.queryByRole("region", { name: "選択日の詳細" })).toBeNull();
+  fireEvent.keyDown(seek, { key: "End" });
+  const detail = screen.getByRole("region", { name: "選択日の詳細" });
+  expect(detail).toHaveTextContent("摂取 620 kcal");
+  expect(detail).toHaveTextContent("日別収支 —");
+  expect(detail).toHaveTextContent("−450");
+  expect(screen.getByRole("button", { name: "翌日" })).toBeDisabled();
+  fireEvent.keyDown(seek, { key: "ArrowLeft" });
+  expect(detail).toHaveTextContent("2026/12/29");
+  fireEvent.click(screen.getByRole("button", { name: "TDEE推移" }));
+  expect(detail).toHaveTextContent("推定TDEE・7日平均");
+  fireEvent.keyDown(seek, { key: "Home" });
+  expect(screen.getByRole("button", { name: "前日" })).toBeDisabled();
+  fireEvent.keyDown(seek, { key: "Escape" });
+  expect(seek).toHaveFocus();
+  expect(detail).not.toBeInTheDocument();
+  fireEvent.keyDown(seek, { key: "Enter" });
+  change("14");
+  expect(screen.queryByRole("region", { name: "選択日の詳細" })).toBeNull();
+});

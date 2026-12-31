@@ -7,6 +7,7 @@ import { addDaysStr } from "@/lib/utils/date";
 import { seasonRanges } from "@/lib/utils/tdeeSeasons";
 import { timeline, tdeePeriods, type TdeePeriod, type TimelineSource } from "@/lib/utils/tdeeTimeline";
 import { TdeeDetailChart, type ChartMode } from "./TdeeDetailChart";
+import { TdeeDayDetail } from "./TdeeDayDetail";
 import { TdeeDailyTable } from "./TdeeDailyTable";
 
 export function TdeeExplorer({ source }: { source: TimelineSource }) {
@@ -22,8 +23,30 @@ export function TdeeExplorer({ source }: { source: TimelineSource }) {
   const newest = days.length - page * 7;
   const pages = Math.ceil(days.length / 7);
 
+  const [date, setDate] = useState<string | null>(null);
+  const seek = useRef<HTMLDivElement>(null);
+  const settings = useRef<HTMLButtonElement>(null);
+  const index = date === null ? -1 : days.findIndex(day => day.date === date);
+  const chosen = days[index];
+
+  function pick(i: number) {
+    if (!days[i]) return;
+    setDate(days[i].date);
+    setPage(Math.floor((days.length - 1 - i) / 7));
+  }
+  function close() {
+    setDate(null);
+    seek.current?.focus({ preventScroll: true });
+  }
+  function step(delta: number) {
+    const next = index + delta;
+    pick(next);
+    if (next === 0 || next === days.length - 1) seek.current?.focus({ preventScroll: true });
+  }
+
   async function changePeriod(next: TdeePeriod) {
     const id = ++request.current;
+    setDate(null);
     setPeriod(next);
     setPage(0);
     setFailure(false);
@@ -56,7 +79,11 @@ export function TdeeExplorer({ source }: { source: TimelineSource }) {
   const field = "min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-2 text-sm font-medium text-slate-700 sm:min-h-9 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
   return (
     <>
-      <section aria-label="消費・摂取・収支の推移" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm md:p-5 dark:border-slate-700 dark:bg-slate-900">
+      <section onKeyDown={e => {
+        if (e.key !== "Escape" || e.target instanceof HTMLSelectElement) return;
+        if (chosen) close();
+        else if (open) { setOpen(false); settings.current?.focus(); }
+      }} aria-label="消費・摂取・収支の推移" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm md:p-5 dark:border-slate-700 dark:bg-slate-900">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
           <div role="group" aria-label="グラフの種類" className="mr-auto hidden rounded-xl bg-slate-100 p-1 md:flex dark:bg-slate-800">
             {modes.map(([key, label]) => (
@@ -79,7 +106,7 @@ export function TdeeExplorer({ source }: { source: TimelineSource }) {
               <option value="previous" disabled={!ranges.previous}>前シーズン</option>
             </select>
           </label>
-          {mode !== "net" && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} aria-label="グラフの表示設定"
+          {mode !== "net" && <button ref={settings} type="button" aria-expanded={open} onClick={() => setOpen(!open)} aria-label="グラフの表示設定"
             className={field + " flex min-w-11 items-center justify-center sm:min-w-9 " + (daily || profile || open ? "ring-1 ring-blue-500" : "")}>
             <SlidersHorizontal size={17} aria-hidden />
           </button>}
@@ -101,7 +128,10 @@ export function TdeeExplorer({ source }: { source: TimelineSource }) {
         {failure ? <p role="alert">履歴を取得できませんでした。<button type="button" className="min-h-11 text-blue-700" onClick={() => changePeriod(period)}>再試行</button></p>
           : loading ? <p role="status">履歴を読み込み中…</p>
           : days.length === 0 ? <p>この期間には記録がありません。</p>
-          : <TdeeDetailChart data={days} mode={mode} daily={daily} profile={profile} />}
+          : <TdeeDetailChart data={days} mode={mode} daily={daily} profile={profile}
+              selected={chosen ? index : null} onPick={pick} seekRef={seek} />}
+        {chosen && <TdeeDayDetail day={chosen} mode={mode} profile={profile}
+          first={index === 0} last={index === days.length - 1} move={step} onClose={close} />}
       </section>
       {!failure && !loading && days.length > 0 && <>
           <TdeeDailyTable data={days.slice(Math.max(0, newest - 7), newest).map(d => ({
