@@ -18,21 +18,27 @@ import { PastResults } from "./PastResults";
 
 const labels = ["予測の実績", "モデル比較", "過去データでの検証"];
 
-
-export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; past: PastData }) {
-  const [stage, setStage] = useState<Stage>("all");
-  const [chosen, choose] = useState<string | null>(null);
-  const [tab, setTab] = useState(0);
-  const [h, setH] = useState<Horizon>(7);
-  const [season, setSeason] = useState<number | null>(null);
-  const [pastDate, setPastDate] = useState<string | null>(null);
+export function Accuracy({ weekly, past, target }: { weekly: QueryResult<WeekHistory>; past: PastData; target?: string }) {
   const rows = weekly.kind === "ok" ? weekly.data.weeks : [];
+  const linked = rows.find(w => w.id === target);
+  const source = linked?.context.season;
+  const initialSeason = linked?.score?.phase.season_id ?? source?.id ?? null;
+  const [stage, setStage] = useState<Stage>("all");
+  const [chosen, choose] = useState<string | null>(linked?.id ?? null);
+  const [tab, setTab] = useState(0);
+  const [h, setH] = useState<Horizon>(linked?.horizon ?? 7);
+  const [season, setSeason] = useState<number | null>(initialSeason);
+  const [pastDate, setPastDate] = useState<string | null>(null);
   const seasons = new Map<number, string>();
+  if (source && source.id === initialSeason) seasons.set(source.id, source.name);
   for (const w of rows) {
     const phase = w.score?.phase;
     if (phase?.season_id) seasons.set(phase.season_id, phase.name ?? "名称未設定");
   }
+  const focusId = linked?.horizon === h && season === initialSeason ? linked.id : undefined;
+  // An unscored target has no confirmed season. Pin it to the list only.
   const history = historyFor(rows, h, season);
+  if (linked && focusId && !history.includes(linked)) history.unshift(linked);
   const perf = performanceFor(rows, h, season);
   const selected = history.find(w => w.id === chosen);
   const individual = selected && !selected.representative && evaluate(selected);
@@ -87,10 +93,12 @@ export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; p
       {problem && <p role="alert">保存結果の一部を取得できません。再読み込みしてください。</p>}
     </>}
     <section className="space-y-4" role="tabpanel" aria-labelledby="forecast-tab-0" id="forecast-panel-0" hidden={tab !== 0}>
+      {target !== undefined && !linked && !problem &&
+        <p role="status" className={muted}>指定された予測を確認できませんでした。通常の実績を表示しています。</p>}
       {!problem && <Summary perf={perf} latest={history[0]} openPast={() => switchTab(2)} />}
       {individual && <button className={muted + " min-h-11"} onClick={() => choose(null)}>個別予測と同じ曜日を表示中・代表週に戻す</button>}
       {!problem && <WeeklyChart points={points} chosen={chosen} onChoose={choose} />}
-      <History key={h + "/" + season} weeks={history} choose={choose} />
+      <History key={h + "/" + season} weeks={history} choose={choose} focusId={focusId} />
     </section>
     <section role="tabpanel" aria-labelledby="forecast-tab-1" id="forecast-panel-1" hidden={tab !== 1}>
       {!problem && <ModelComparison rows={rows} h={h} season={season} stage={stage} setStage={setStage} report={report} />}
