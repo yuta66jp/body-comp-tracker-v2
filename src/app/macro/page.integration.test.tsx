@@ -422,3 +422,32 @@ it("グラフと日別の選択は双方向に同期し、一覧の展開は利�
   toggleList();
   expect(screen.getByRole("region", { name: "選択日の栄養内訳" })).toHaveTextContent("2,100 kcal");
 });
+it("一覧だけを絞り込み、対象外の選択日には別の行を割り当てない", async () => {
+  mockRows = dateRangeStr("2026-12-16", "2026-12-29").map(date => ({
+    ...row(date), protein: date === "2026-12-29" ? 150 : 140,
+  }));
+  render(await MacroPage());
+  period(14);
+  expect(screen.queryByRole("combobox", { name: "日別の絞り込み" })).not.toBeInTheDocument();
+  toggleList();
+  const filter = (value: string) => fireEvent.change(screen.getByLabelText("日別の絞り込み"), { target: { value } });
+  const selected = screen.getByRole("button", { name: /12\/29.*の内訳/ });
+  fireEvent.click(selected);
+  fireEvent.click(screen.getByRole("button", { name: "古い7日" }));
+  filter("タンパク質が目標未満");
+  expect(screen.getByText("13件")).toBeVisible();
+  expect(screen.getByText("1 / 2 ページ")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /を表示/, pressed: true })).not.toBeInTheDocument();
+  expect(selected).toHaveAttribute("aria-pressed", "true");
+  expect(calorieSummary()).toHaveTextContent("2,100");
+  filter("入力中");
+  expect(screen.getByText(/該当する日はありません/)).toBeVisible();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "絞り込みを解除" }));
+  expect(screen.getByText("14件")).toBeVisible();
+  expect(screen.getByRole("button", { name: /12\/29.*を表示/ })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "古い7日" }));
+  period(7);
+  expect(screen.getByText("7件")).toBeVisible();
+  expect(screen.queryByRole("navigation", { name: "日別のページ" })).not.toBeInTheDocument();
+});

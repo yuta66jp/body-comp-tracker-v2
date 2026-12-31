@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { MacroTargetResult } from "@/lib/queries/settings";
 import { macroMetrics, type TrendMetric } from "./macroMetrics";
 import type { MacroDay } from "@/lib/utils/calcMacro";
+import { filterMacroDays, type DayFilter } from "./macroDayFilter";
 import { MacroDayDetail } from "./MacroDayDetail";
 import { MacroStackedChart } from "./MacroStackedChart";
 import { MacroDailyTable } from "./MacroDailyTable";
@@ -35,9 +36,16 @@ function WeekExplorer({ data, targets, balance, bulkStart, open, toggle, metric,
   const days = data.slice(-duration);
   const fromList = useRef(false);
   const [manualPage, setPage] = useState<number | null>(null);
-  const newest = [...days].reverse();
+  const [choice, setChoice] = useState<DayFilter>("すべての日");
+  const filter = choice === "タンパク質が目標未満" && targets.protein === null ? "すべての日" : choice;
+  const newest = filterMacroDays([...days].reverse(), filter, targets.protein);
   const position = newest.findIndex(d => d.fullDate === selected);
-  const page = manualPage ?? Math.max(0, Math.floor(position / 7));
+  const lastPage = Math.max(0, Math.ceil(newest.length / 7) - 1);
+  const page = Math.min(manualPage ?? Math.max(0, Math.floor(position / 7)), lastPage);
+  const changeFilter = (next: DayFilter) => {
+    setChoice(next);
+    setPage(0);
+  };
   const select = (date: string, list = false) => {
     fromList.current = list;
     setPage(null);
@@ -65,7 +73,7 @@ function WeekExplorer({ data, targets, balance, bulkStart, open, toggle, metric,
   };
   const resize = (size: number) => {
     if (!data.slice(-size).some(d => d.fullDate === selected)) setSelected(null);
-    setPage(null);
+    setPage(0);
     setDuration(size);
   };
   const start = days[0]?.fullDate;
@@ -98,7 +106,7 @@ function WeekExplorer({ data, targets, balance, bulkStart, open, toggle, metric,
         <MacroDayDetail day={day} metric={metric} targets={targets} first={index === 0}
           last={index === days.length - 1} move={move} close={close} />
       )}
-      <MacroDailyTable days={newest} targets={targets} open={open} toggle={toggle} page={page} setPage={setPage}
+      <MacroDailyTable filter={filter} onFilter={changeFilter} days={newest} targets={targets} open={open} toggle={toggle} page={page} setPage={setPage}
         selected={selected} onSelect={date => select(date, true)} />
     </>
   );
