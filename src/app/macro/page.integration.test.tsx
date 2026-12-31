@@ -4,11 +4,12 @@ import MacroPage from "./page";
 import { fetchActiveSeason } from "@/lib/queries/seasons";
 import { dateRangeStr } from "@/lib/utils/date";
 import type { MacroDailyLog } from "@/lib/supabase/types";
-import { MacroStackedChart } from "@/components/macro/MacroStackedChart";
+import { macroFixture } from "../../../e2e/macroFixture";
 
-jest.mock("@/components/macro/MacroStackedChart", () => ({
-  MacroStackedChart: jest.fn(jest.requireActual("@/components/macro/MacroStackedChart").MacroStackedChart),
-}));
+function plot() {
+  return screen.queryAllByRole("button", { name: /の内訳・/ });
+}
+
 jest.mock("@/lib/queries/seasons", () => ({ fetchActiveSeason: jest.fn() }));
 let mockTargets: import("@/lib/queries/settings").MacroTargetResult;
 jest.mock("@/lib/queries/settings", () => ({
@@ -80,17 +81,20 @@ it("60件以上の予定があっても当日までの実績が週平均・グ�
   expect(mockLte).toHaveBeenCalledWith("log_date", "2026-12-29");
   expect(calorieSummary()).toHaveTextContent("2,100");
   expect(screen.queryByText(/2,800|12-30/)).not.toBeInTheDocument();
-  const data = (MacroStackedChart as jest.Mock).mock.calls[0][0].data;
-  expect(data).toHaveLength(7);
-  expect(data[0]).toMatchObject({ fullDate: "2026-12-23", calories: 2100 });
-  expect(data[6]).toMatchObject({ fullDate: "2026-12-29", calories: 2100, protein: 150 });
+  expect(plot()).toHaveLength(7);
+  expect(plot()[0]).toHaveAccessibleName(/2026\/12\/23/);
+  expect(plot()[6]).toHaveAccessibleName(/2026\/12\/29/);
+  fireEvent.click(plot()[6]!);
+  const detail = screen.getByRole("region", { name: "選択日の栄養内訳" });
+  expect(detail).toHaveTextContent("2,100 kcal");
+  expect(detail).toHaveTextContent("150 g");
 });
 
 it("予定だけのときは実績なしと表示し、日本時間の翌日0時からその日の記録を含める", async () => {
   mockRows = [row("2026-12-30", 2800)];
   const view = render(await MacroPage());
   expect(screen.getByText(/この7日間に栄養の記録はありません/)).toBeVisible();
-  expect(MacroStackedChart).not.toHaveBeenCalled();
+  expect(plot()).toHaveLength(0);
   jest.setSystemTime(new Date("2026-12-29T15:00:00Z"));
   view.rerender(await MacroPage());
   expect(calorieSummary()).toHaveTextContent("2,800");
@@ -138,7 +142,7 @@ it("増量開始前のログは週次評価から除き、グラフ・日次表�
   expect(calorieSummary()).toHaveTextContent("2,100");
   previousComparison();
   expect(screen.getByText(/前7日の記録なし/)).toBeVisible();
-  expect((MacroStackedChart as jest.Mock).mock.calls[0][0].data).toHaveLength(7);
+  expect(plot()).toHaveLength(7);
   toggleList();
   expect(screen.getAllByText(/2,800/).length).toBeGreaterThan(0);
 });
@@ -150,7 +154,7 @@ it("シーズン取得失敗時は週次評価を保留し、取得できた日�
   expect(screen.getByText(/進行中のシーズンを確認できない/)).toBeVisible();
   expect(screen.queryByRole("group", { name: "カロリーの1日平均" })).not.toBeInTheDocument();
   expect(screen.getByText(/日別の内訳/)).toBeVisible();
-  expect(MacroStackedChart).toHaveBeenCalled();
+  expect(plot()).toHaveLength(7);
 });
 
 it("取得エラーを実績なしと案内しない", async () => {
@@ -168,7 +172,7 @@ it("420kcalは入力中なら日次のみ、確定で週平均にも反映する
   expect(screen.getByText(/集計6日（確定6日）/)).toHaveTextContent("入力中1日は集計外");
   expect(calorieSummary()).toHaveTextContent("2,100");
   expect(screen.getAllByText("入力中")[0]).toBeVisible();
-  expect((MacroStackedChart as jest.Mock).mock.calls[0][0].data.at(-1).draft).toBe(true);
+  expect(plot().at(-1)).toHaveAccessibleName(/入力中/);
   mockRows[6]!.nutrition_status = "confirmed";
   view.rerender(await MacroPage());
   expect(screen.getByText("集計7日（確定7日）")).toBeVisible();
@@ -218,7 +222,7 @@ it("7日ずつ移動し、前期間も再計算する。未来方向と直近へ
   previousComparison();
   expect(calorieSummary()).toHaveTextContent("前7日比+100 kcal");
   expect(mockLte).toHaveBeenLastCalledWith("log_date", "2026-12-23");
-  expect((MacroStackedChart as jest.Mock).mock.calls.at(-1)[0].data.at(-1).fullDate).toBe("2026-12-23");
+  expect(plot().at(-1)).toHaveAccessibleName(/2026\/12\/23/);
 });
 
 it("初回取得の範囲外も読み直し、空の週も移動できる", async () => {
@@ -244,7 +248,7 @@ it("体重のみなら空の推移を出さず週移動を残す", async () => {
   expect(screen.getByText(/この7日間に栄養の記録はありません/)).toBeVisible();
   expect(screen.getByRole("link", { name: "前の7日間" })).toBeVisible();
   expect(screen.queryByText(/日別の内訳/)).not.toBeInTheDocument();
-  expect(MacroStackedChart).not.toHaveBeenCalled();
+  expect(plot()).toHaveLength(0);
   expect(screen.queryByText(/食事を記録|編集|確定する/)).not.toBeInTheDocument();
 });
 
@@ -269,7 +273,7 @@ it("カロリーだけの日、個別0g、内訳の一部欠損では判明し�
   expect(screen.getAllByText("確定済み")[0]).toBeVisible();
   expect(screen.getByRole("table")).toHaveTextContent("P 0 g");
   expect(calorieSummary()).toHaveTextContent("1,950");
-  expect(MacroStackedChart).toHaveBeenCalled();
+  expect(plot()).toHaveLength(7);
 });
 it("初期は体重を隠し、詳細で各対象日・換算熱量と平均体重の変化を確認できる", async () => {
   mockRows = [
@@ -336,12 +340,11 @@ it("推移と日別は同じ暦日を使い、週を動かしても選択日数�
   jest.setSystemTime(new Date("2026-12-30T00:00Z"));
   mockRows = [row("2026-11-01", 900), row("2026-12-23", 1800), row("2026-12-30", 2000)];
   const view = render(await MacroPage());
-  const plot = () => (MacroStackedChart as jest.Mock).mock.calls.at(-1)[0].data;
   expect(screen.queryByRole("navigation", { name: "日別のページ" })).not.toBeInTheDocument();
   for (const [n, start] of [[7, "12-24"], [14, "12-17"], [30, "12-01"], [60, "11-01"]] as const) {
     period(n);
     expect(plot()).toHaveLength(n);
-    expect(plot()[0].fullDate).toBe("2026-" + start);
+    expect(plot()[0]?.getAttribute("aria-label")).toContain("2026/" + start.replace("-", "/"));
     expect(calorieSummary()).toHaveTextContent("2,000");
   }
   toggleList();
@@ -353,7 +356,7 @@ it("推移と日別は同じ暦日を使い、週を動かしても選択日数�
   expect(screen.getAllByRole("row")).toHaveLength(5);
   view.rerender(await week("2026-12-23"));
   expect(screen.getByText("1 / 9 ページ")).toBeVisible();
-  expect(plot().at(-1).fullDate).toBe("2026-12-23");
+  expect(plot().at(-1)).toHaveAccessibleName(/2026\/12\/23/);
   expect(plot()).toHaveLength(60);
   period(7);
   expect(screen.queryByRole("navigation", { name: "日別のページ" })).not.toBeInTheDocument();
@@ -462,4 +465,42 @@ it("通常表示で補足や選択日は閉じたまま、平均4項目と推移
   expect(screen.queryByRole("region", { name: "選択日の栄養内訳" })).not.toBeInTheDocument();
   expect(screen.queryByText(/平均体重/)).not.toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
+});
+it("共通例の実グラフ・週平均・集計根拠・選択日・日別の絞り込みが一致する", async () => {
+  jest.setSystemTime(new Date("2026-12-30T00:00Z"));
+  mockRows = macroFixture("2026-12-30");
+  mockTargets = { ...mockTargets, calories: 2200, protein: 160, carbs: 255 };
+  render(await MacroPage());
+  expect(calorieSummary()).toHaveTextContent("2,028 kcal目標差−172 kcal");
+  expect(screen.getByLabelText("PFCの熱量比")).toHaveTextContent("タンパク質28%脂質29%炭水化物43%");
+  toggleDetails();
+  expect(screen.getByText(/PFC由来は平均2,015 kcal/)).toHaveTextContent("対象4日");
+  expect(screen.getByRole("rowheader", { name: "タンパク質" }).parentElement).toHaveTextContent("4日");
+  expect(screen.getByRole("rowheader", { name: "カロリー" }).parentElement).toHaveTextContent("5日");
+  toggleDetails();
+  fireEvent.click(screen.getByRole("button", { name: /12\/29.*の内訳/ }));
+  const metric = screen.getByRole("combobox", { name: "推移を表示する指標" });
+  fireEvent.change(metric, { target: { value: "fat" } });
+  expect(screen.getByRole("region", { name: "選択日の栄養内訳" })).toHaveTextContent("目標差 +15 g");
+  toggleList();
+  fireEvent.change(screen.getByLabelText("日別の絞り込み"), { target: { value: "入力中" } });
+  expect(screen.getByRole("table")).toHaveTextContent("620 kcal");
+  expect(screen.getByRole("table")).not.toHaveTextContent("1,580");
+  expect(plot()).toHaveLength(7);
+  expect(screen.queryByRole("link", { name: /食事|編集|確定/ })).not.toBeInTheDocument();
+});
+
+it("同じ食事の週・推移・選択日は熱量比で一致し、記録kcalを変更しない", async () => {
+  mockRows = dateRangeStr("2026-12-23", "2026-12-29").map(date => ({
+    ...row(date, 2000), protein: 150, fat: 50, carbs: 200,
+  }));
+  render(await MacroPage());
+  fireEvent.change(screen.getByLabelText("推移を表示する指標"), { target: { value: "ratio" } });
+  expect(screen.getByLabelText("PFCの熱量比")).toHaveTextContent("タンパク質33%脂質24%炭水化物43%");
+  expect(screen.getByRole("group", { name: "PFC熱量比（%）の日別推移" })).toBeVisible();
+  fireEvent.click(plot().at(-1)!);
+  const detail = screen.getByRole("region", { name: "選択日の栄養内訳" });
+  expect(detail).toHaveTextContent("2,000 kcal");
+  expect(detail).toHaveTextContent("タンパク質 33% 脂質 24% 炭水化物 43%");
+  expect(screen.queryByText(/重量比/)).not.toBeInTheDocument();
 });
