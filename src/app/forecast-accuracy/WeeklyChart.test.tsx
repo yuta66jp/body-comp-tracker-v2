@@ -19,6 +19,11 @@ it("12週より前へ移動し表示を切り替えても選択を引き継ぎ�
   const { container } = render(<View />);
   expect(screen.getAllByRole("button", { name: /実測 .* kg 差/ })).toHaveLength(12);
   expect(screen.getByText("差 0.00 kg")).toBeVisible();
+  const buttons = screen.getAllByRole("button", { name: /実測 .* kg 差/ });
+  fireEvent.keyDown(buttons.at(-1)!, { key: "ArrowLeft" });
+  expect(buttons.at(-2)).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(buttons.at(-2)!, { key: "ArrowRight" });
+  expect(buttons.at(-1)).toHaveAttribute("aria-pressed", "true");
   for (let i = 0; i < 12; i++) fireEvent.click(screen.getByLabelText("前の評価週"));
   fireEvent.click(screen.getByText("予測と実測"));
   expect(screen.getByText("旅行")).toBeVisible();

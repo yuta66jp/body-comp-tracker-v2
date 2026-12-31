@@ -54,7 +54,7 @@ export function PastResults({ data, onDate }: { data: PastData; onDate?: (date: 
         <h2 className="flex items-center gap-2 font-bold"><ChartNoAxesColumn size={19} className="text-blue-600" />{h ? h + "日先の検証" : "検証結果"}</h2>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <p className={muted}>{reason || "平均のずれが小さい順"}</p>
-          <select className="min-h-11 rounded-lg border border-slate-300 bg-transparent px-3 text-sm dark:bg-slate-900"
+          <select className="min-h-11 max-w-full rounded-lg border border-slate-300 bg-transparent px-3 text-sm dark:bg-slate-900"
             aria-label="検証条件" value={condition} onChange={e => setPolicy(e.target.value)}>
             {policies.map(p => <option key={p} value={p}>{names.get(p) ?? p}</option>)}
           </select>

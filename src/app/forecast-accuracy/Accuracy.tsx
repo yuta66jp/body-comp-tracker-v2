@@ -52,8 +52,8 @@ export function Accuracy({ weekly, past, target }: { weekly: QueryResult<WeekHis
     setTab(next);
     document.getElementById("forecast-tab-" + next)?.focus({ preventScroll: true });
   }
-  return <div className="mx-auto max-w-5xl space-y-4 text-slate-900 dark:text-slate-100 md:space-y-5">
-    <header className="flex items-center gap-2">
+  return <div className="mx-auto max-w-5xl space-y-4 text-slate-900 [overflow-wrap:anywhere] dark:text-slate-100 md:space-y-5 [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-blue-600 dark:[&_:focus-visible]:outline-blue-300 [&_summary]:min-h-11 [&_summary]:content-center [&_summary]:scroll-my-24 [&_button]:scroll-my-24">
+    <header className="flex flex-wrap items-center gap-2">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
         <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight md:text-2xl">
           <ChartNoAxesColumn className="text-blue-600" aria-hidden />予測精度
@@ -68,7 +68,7 @@ export function Accuracy({ weekly, past, target }: { weekly: QueryResult<WeekHis
     <div role="tablist" aria-label="予測精度" className="grid grid-cols-3 border-b border-slate-200 dark:border-slate-700 sm:flex sm:gap-6">
       {labels.map((label, i) => <button type="button" key={label} role="tab" id={"forecast-tab-" + i}
         aria-controls={"forecast-panel-" + i} tabIndex={tab === i ? 0 : -1} aria-selected={tab === i}
-        className="-mb-px min-h-11 border-b-[3px] border-transparent text-[13px] font-semibold text-slate-500 aria-selected:border-blue-600 aria-selected:text-blue-600 dark:text-slate-400 dark:aria-selected:text-blue-400 sm:px-2 sm:text-base"
+        className="-mb-px min-h-11 border-b-[3px] border-transparent text-[0.8125rem] font-semibold text-slate-600 aria-selected:border-blue-600 aria-selected:text-blue-600 dark:text-slate-400 dark:aria-selected:text-blue-400 sm:px-2 sm:text-base"
         onClick={() => setTab(i)} onKeyDown={e => {
           const next = ({ ArrowLeft: (i + 2) % 3, ArrowRight: (i + 1) % 3, Home: 0, End: 2 } as Record<string, number>)[e.key];
           if (next != null) { e.preventDefault(); switchTab(next); }
@@ -88,8 +88,8 @@ export function Accuracy({ weekly, past, target }: { weekly: QueryResult<WeekHis
           {[...seasons].map(([id, name]) => <option value={id} key={id}>{name}</option>)}
         </select>
       </div>
-      <p className={muted}>{h - 6}〜{h}日後の平均体重{h === 30 && "（参考）"}
-        {tab === 0 && perf.latest && <span className="ml-3 inline-block">直近の評価週　{range(perf.latest)}</span>}</p>
+      <p className={"flex flex-wrap gap-x-3 " + muted} aria-live="polite" aria-atomic="true">{h - 6}〜{h}日後の平均体重{h === 30 && "（参考）"}
+        {tab === 0 && perf.latest && <span>直近の評価週　{range(perf.latest)}</span>}</p>
       {problem && <p role="alert">保存結果の一部を取得できません。再読み込みしてください。</p>}
     </>}
     <section className="space-y-4" role="tabpanel" aria-labelledby="forecast-tab-0" id="forecast-panel-0" hidden={tab !== 0}>
@@ -98,7 +98,7 @@ export function Accuracy({ weekly, past, target }: { weekly: QueryResult<WeekHis
       {!problem && <Summary perf={perf} latest={history[0]} openPast={() => switchTab(2)} />}
       {individual && <button className={muted + " min-h-11"} onClick={() => choose(null)}>個別予測と同じ曜日を表示中・代表週に戻す</button>}
       {!problem && <WeeklyChart points={points} chosen={chosen} onChoose={choose} />}
-      <History key={h + "/" + season} weeks={history} choose={choose} focusId={focusId} />
+      <History key={h + "/" + season} weeks={history} choose={choose} focusId={focusId} scoreError={problem} />
     </section>
     <section role="tabpanel" aria-labelledby="forecast-tab-1" id="forecast-panel-1" hidden={tab !== 1}>
       {!problem && <ModelComparison rows={rows} h={h} season={season} stage={stage} setStage={setStage} report={report} />}
