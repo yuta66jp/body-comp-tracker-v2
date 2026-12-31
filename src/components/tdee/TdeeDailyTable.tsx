@@ -1,171 +1,75 @@
 "use client";
 
-import { DivergingBar } from "@/components/ui/DivergingBar";
-import { getNormalizedDiffWidth } from "@/lib/utils/calorieDiff";
-import {
-  getBalanceBarColors,
-  isBalanced,
-  getBalanceTextColor,
-  type CurrentPhase,
-} from "@/lib/utils/energyBalance";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { TdeeDay } from "@/lib/utils/tdeeTimeline";
+import { longDate, stateLabel } from "./TdeeDayDetail";
+import { amount, balanceInk } from "./format";
 
-interface TdeeDailyRow {
-  date: string;
-  calories: number | null;
-  tdee: number | null;
+interface Props {
+  data: TdeeDay[];
+  page: number;
+  selected: string | null;
+  onSelect: (index: number) => void;
+  onPage: (page: number) => void;
 }
 
-interface TdeeDailyTableProps {
-  data: TdeeDailyRow[];
-  /** settings.current_phase ("Cut" | "Bulk") — 未設定時は null */
-  phase?: CurrentPhase | null;
-}
-
-export function TdeeDailyTable({ data, phase = null }: TdeeDailyTableProps) {
-  const recent = [...data].sort((a, b) => b.date.localeCompare(a.date));
-
-  // 表示行の balance 絶対値最大値（diverging bar 正規化用）
-  const maxAbs = (() => {
-    const absDiffs = recent
-      .filter((row): row is TdeeDailyRow & { calories: number; tdee: number } =>
-        row.calories !== null && row.tdee !== null
-      )
-      .map((row) => Math.abs(Math.round(row.calories - row.tdee)));
-    return absDiffs.length > 0 ? Math.max(...absDiffs) : 0;
-  })();
-
-
-
-  if (recent.length === 0) {
-    return (
-      <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-        <h2 className="mb-2 text-sm font-semibold text-gray-700 dark:text-slate-200">日次 TDEE ログ</h2>
-        <p className="py-8 text-center text-sm text-slate-400">データがありません</p>
-      </div>
-    );
-  }
-
+export function TdeeDailyTable({ data, page, selected, onSelect, onPage }: Props) {
+  const pages = Math.ceil(data.length / 7);
+  const end = data.length - page * 7;
+  const rows = data.slice(Math.max(0, end - 7), end).reverse();
+  const pageButton = "flex min-h-11 items-center gap-1 rounded-lg px-2 font-medium text-blue-700 disabled:text-slate-400 dark:text-blue-300 dark:disabled:text-slate-500";
+  if (!rows.length) return null;
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <div className="px-5 pt-5 pb-1">
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">日次 TDEE ログ</h2>
-        <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">日次値の参考表示。傾向判断には上部の14日平均をご利用ください</p>
+    <div className="text-sm tabular-nums">
+      <div className="mb-2 flex flex-wrap justify-between gap-1 text-xs text-slate-600 dark:text-slate-300">
+        <span>{rows.at(-1)?.date}〜{rows[0]?.date}</span>
+        <span>当日の摂取 − 日別推定TDEE</span>
       </div>
-
-      {/* ── モバイル: カードリスト (md 未満) ── */}
-      <div className="md:hidden divide-y divide-slate-50 dark:divide-slate-700/60 px-4 pb-4">
-        {recent.map((row) => {
-          const balance =
-            row.calories !== null && row.tdee !== null
-              ? Math.round(row.calories - row.tdee)
-              : null;
-          const { leftColor, rightColor } = getBalanceBarColors(balance !== null && !isBalanced(balance) ? phase : null);
-          const ratio =
-            balance !== null ? getNormalizedDiffWidth(balance, maxAbs) : 0;
-          const textColor =
-            balance !== null
-              ? getBalanceTextColor(balance, phase)
-              : "text-gray-300 dark:text-slate-600";
-
-          return (
-            <div key={row.date} className="py-3">
-              {/* 行 1: 日付 + 収支 */}
-              <div className="flex items-baseline justify-between">
-                <span className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300">{row.date}</span>
-                <span className={`tabular-nums text-sm font-semibold ${textColor}`}>
-                  {balance !== null
-                    ? `${balance > 0 ? "+" : ""}${balance.toLocaleString()} kcal`
-                    : "—"}
-                </span>
-              </div>
-              {/* 行 2: TDEE + 摂取 */}
-              <div className="mt-1 flex items-center gap-5 text-xs">
-                <div>
-                  <span className="text-slate-400 dark:text-slate-500">TDEE </span>
-                  <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
-                    {row.tdee !== null ? Math.round(row.tdee).toLocaleString() : "—"}
+      <table aria-label="日別の摂取と推定TDEE" className="block w-full text-right sm:table">
+        <thead className="sr-only text-xs text-slate-600 sm:not-sr-only sm:table-header-group dark:text-slate-300">
+          <tr><th className="text-left">日付</th><th>記録</th><th>摂取</th><th>推定TDEE</th><th>日別収支</th></tr>
+        </thead>
+        <tbody className="block sm:table-row-group">
+          {rows.map((d, i) => {
+            const active = d.date === selected;
+            const date = longDate(d.date);
+            return (
+              <tr key={d.date} className={`relative grid grid-cols-[1fr_auto_1fr] items-center gap-x-1 gap-y-1 border-t border-slate-100 py-3 hover:bg-slate-50 sm:table-row dark:border-slate-700 dark:hover:bg-slate-800 ${active ? "bg-blue-50 dark:bg-blue-950" : ""}`}>
+                <th scope="row" className="text-left">
+                  <button type="button" data-tdee-day={d.date} aria-pressed={active} aria-label={date + "の詳細"}
+                    className="font-medium text-blue-700 after:absolute after:inset-0 aria-pressed:underline sm:min-h-11 dark:text-blue-300"
+                    onClick={() => onSelect(end - i - 1)}>
+                    {date.slice(5)}
+                  </button>
+                </th>
+                <td className="col-start-2 row-start-1 text-xs text-slate-600 dark:text-slate-300">
+                  <span className={d.state === "confirmed" ? "sr-only sm:not-sr-only" : d.state === "draft" ? "text-amber-800 dark:text-amber-300" : ""}>
+                    {stateLabel[d.state]}
                   </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 dark:text-slate-500">摂取 </span>
-                  <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
-                    {row.calories !== null ? row.calories.toLocaleString() : "—"}
-                  </span>
-                </div>
-              </div>
-              {/* 行 3: Diverging bar */}
-              {balance !== null && (
-                <div className="mt-2">
-                  <DivergingBar
-                    diff={balance}
-                    ratio={ratio}
-                    leftColor={leftColor}
-                    rightColor={rightColor}
-                  />
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* ── デスクトップ: テーブル (md+) ── */}
-      <div className="hidden md:block overflow-x-auto px-5 pb-5 pt-4">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-100 dark:border-slate-700 text-left text-xs text-gray-500 dark:text-slate-400">
-              <th className="pb-2 pr-4 font-medium">日付</th>
-              <th className="pb-2 pr-4 font-medium text-right">摂取カロリー</th>
-              <th className="pb-2 pr-4 font-medium text-right">推定TDEE</th>
-              <th className="pb-2 font-medium">バランス</th>
-            </tr>
-          </thead>
-          <tbody>
-            {recent.map((row) => {
-              const balance =
-                row.calories !== null && row.tdee !== null
-                  ? Math.round(row.calories - row.tdee)
-                  : null;
-              const { leftColor, rightColor } = getBalanceBarColors(balance !== null && !isBalanced(balance) ? phase : null);
-              const ratio =
-                balance !== null ? getNormalizedDiffWidth(balance, maxAbs) : 0;
-              const textColor =
-                balance !== null
-                  ? getBalanceTextColor(balance, phase)
-                  : "text-gray-300 dark:text-slate-600";
-
-              return (
-                <tr key={row.date} className="border-b border-gray-50 dark:border-slate-700/60 hover:bg-gray-50 dark:hover:bg-slate-800">
-                  <td className="py-2 pr-4 font-medium text-gray-700 dark:text-slate-300">{row.date}</td>
-                  <td className="py-2 pr-4 text-right text-gray-600 dark:text-slate-400">
-                    {row.calories !== null ? row.calories.toLocaleString() : "—"}
-                  </td>
-                  <td className="py-2 pr-4 text-right text-gray-600 dark:text-slate-400">
-                    {row.tdee !== null ? Math.round(row.tdee).toLocaleString() : "—"}
-                  </td>
-                  <td className="py-2">
-                    <div className="flex flex-col gap-1">
-                      <span className={`text-xs font-medium ${textColor}`}>
-                        {balance !== null
-                          ? `${balance > 0 ? "+" : ""}${balance.toLocaleString()}`
-                          : "—"}
-                      </span>
-                      {balance !== null && (
-                        <DivergingBar
-                          diff={balance}
-                          ratio={ratio}
-                          leftColor={leftColor}
-                          rightColor={rightColor}
-                        />
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                </td>
+                <td className="col-span-2 col-start-1 row-start-2 text-left text-xs sm:text-right sm:text-sm">
+                  <span className="sm:hidden">摂取 </span>{amount(d.calories, false, " kcal")}
+                </td>
+                <td className="col-span-2 col-start-2 row-start-2 text-xs sm:text-sm">
+                  <span className="sm:hidden">推定TDEE </span>{amount(d.tdee, false, " kcal")}
+                </td>
+                <td className={"col-start-3 row-start-1 font-medium " + balanceInk(d.dailyBalance, d.phase)}>
+                  <span className="sr-only sm:hidden">日別収支 </span>{amount(d.dailyBalance, true, " kcal")}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {pages > 1 && <div className="mt-2 flex items-center justify-between">
+        <button type="button" disabled={page === 0} onClick={() => onPage(page - 1)} className={pageButton}>
+          <ChevronLeft size={16} aria-hidden />新しい日
+        </button>
+        <span className="text-xs" aria-live="polite">{page + 1} / {pages}</span>
+        <button type="button" disabled={page + 1 === pages} onClick={() => onPage(page + 1)} className={pageButton}>
+          過去の日<ChevronRight size={16} aria-hidden />
+        </button>
+      </div>}
     </div>
   );
 }

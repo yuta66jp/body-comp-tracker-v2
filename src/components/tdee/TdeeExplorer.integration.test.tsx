@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { dateRangeStr } from "@/lib/utils/date";
 import type { TimelineSource } from "@/lib/utils/tdeeTimeline";
 import { loadTdeeHistory } from "@/app/tdee/actions";
@@ -97,4 +97,27 @@ it("選択を固定し、入力中の日別を平均から区別。両端・解�
   fireEvent.keyDown(seek, { key: "Enter" });
   change("14");
   expect(screen.queryByRole("region", { name: "選択日の詳細" })).toBeNull();
+});
+
+it("日別7日送りと選択が境界を越えて同期し、閉じると日付へ戻れる", async () => {
+  render(<TdeeExplorer source={source} />);
+  const list = screen.getByRole("button", { name: "日別の内訳" });
+  expect(screen.queryByRole("table")).toBeNull();
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "Home" });
+  fireEvent.click(list);
+  expect(screen.getByText("5 / 5")).toBeVisible();
+  expect(screen.getAllByRole("row")).toHaveLength(3);
+  expect(screen.getByRole("button", { name: "過去の日" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "新しい日" }));
+  const row = screen.getByRole("button", { name: /12\/3.*の詳細/ });
+  fireEvent.click(row);
+  expect(row).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("region", { name: "選択日の詳細" })).toHaveTextContent("12/3");
+  fireEvent.click(screen.getByRole("button", { name: "前日" }));
+  expect(screen.getByText("5 / 5")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "日付の選択を解除" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /12\/2.*の詳細/ })).toHaveFocus());
+  change("14");
+  expect(screen.getByText("1 / 2")).toBeVisible();
+  expect(screen.getByRole("button", { name: "新しい日" })).toBeDisabled();
 });
