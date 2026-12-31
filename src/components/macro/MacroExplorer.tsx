@@ -81,33 +81,36 @@ function WeekExplorer({ data, targets, balance, bulkStart, open, toggle, metric,
   if (!start || !end || !data.some(d => d.calories !== null)) return null;
   const hasIntake = days.some(d => d.calories !== null);
   return (
-    <>
-      <div className={balance ? "grid gap-4 md:grid-cols-[minmax(0,1.6fr)_minmax(288px,1fr)]" : ""}>
-        <section aria-label="摂取量の推移" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm md:p-5 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="mr-auto text-[15px] font-semibold md:text-base">摂取量の推移</h2>
-            <select aria-label="推移を表示する指標" value={metric} onChange={e => setMetric(e.target.value as TrendMetric)}
-              className="min-h-10 rounded-lg border border-slate-200 bg-white px-1.5 text-[13px] dark:border-slate-600 dark:bg-slate-800">
-              {macroMetrics.map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
-              <option value="ratio">PFC構成比</option>
-            </select>
-            <select aria-label="推移と日別内訳の期間" value={duration} onChange={e => resize(Number(e.target.value))}
-              className="min-h-10 rounded-lg border border-slate-200 bg-white px-2 text-[13px] dark:border-slate-600 dark:bg-slate-800">
-              {[7, 14, 30, 60].map(n => <option key={n} value={n}>{n}日間</option>)}
-            </select>
-          </div>
-          {duration !== 7 && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{start.replaceAll("-", "/")} 〜 {end.replaceAll("-", "/")}</p>}
-          {hasIntake && <MacroStackedChart data={days} metric={metric} targets={targets} bulkStart={bulkStart}
-            selected={selected} onSelect={select} onClose={close} />}
-        </section>
-        {balance}
-      </div>
+    <div className={`grid grid-cols-[minmax(0,1fr)] gap-3 md:gap-4 ${balance ? "md:grid-cols-[minmax(0,1.6fr)_minmax(288px,1fr)]" : ""}`}>
+      <section aria-label="摂取量の推移" className="min-w-0 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-slate-900 shadow-sm max-[361px]:py-2 md:p-5 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 max-[361px]:gap-1">
+          <h2 className="mr-auto text-[15px] font-semibold md:text-base">摂取量の推移</h2>
+          <select aria-label="推移を表示する指標" value={metric} onChange={e => setMetric(e.target.value as TrendMetric)}
+            className="min-h-11 max-w-full rounded-lg border border-slate-200 bg-white px-1.5 text-[13px] max-[361px]:px-1 dark:border-slate-600 dark:bg-slate-800">
+            {macroMetrics.map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
+            <option value="ratio">PFC構成比</option>
+          </select>
+          <select aria-label="推移と日別内訳の期間" value={duration} onChange={e => resize(Number(e.target.value))}
+            className="min-h-11 max-w-full rounded-lg border border-slate-200 bg-white px-1 text-[13px] dark:border-slate-600 dark:bg-slate-800">
+            {[7, 14, 30, 60].map(n => <option key={n} value={n}>{n}日間</option>)}
+          </select>
+        </div>
+        {duration !== 7 && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{start.replaceAll("-", "/")} 〜 {end.replaceAll("-", "/")}</p>}
+        {!hasIntake && duration > 7 && (
+          <p className="py-3 text-sm text-slate-600 dark:text-slate-300">選択した期間に栄養の記録はありません。</p>
+        )}
+        {hasIntake && <MacroStackedChart data={days} metric={metric} targets={targets} bulkStart={bulkStart}
+          selected={selected} onSelect={select} onClose={close} />}
+      </section>
       {day && (
         <MacroDayDetail day={day} metric={metric} targets={targets} first={index === 0}
           last={index === days.length - 1} move={move} close={close} />
       )}
-      <MacroDailyTable filter={filter} onFilter={changeFilter} days={newest} targets={targets} open={open} toggle={toggle} page={page} setPage={setPage}
-        selected={selected} onSelect={date => select(date, true)} />
-    </>
+      {balance}
+      <div className={balance ? "col-span-full -mt-3 max-md:[&>section]:rounded-t-none max-md:[&>section]:border-t-0 md:mt-0" : "col-span-full"}>
+        <MacroDailyTable filter={filter} onFilter={changeFilter} days={newest} targets={targets} open={open}
+          toggle={toggle} page={page} setPage={setPage} selected={selected} onSelect={date => select(date, true)} />
+      </div>
+    </div>
   );
 }

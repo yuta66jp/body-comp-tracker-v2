@@ -39,14 +39,14 @@ export function MacroDetails({ kpi, targets, days }: Props) {
       {period.bulkStart && (
         <p>増量計画開始日（{period.bulkStart.slice(0, 4) === period.end.slice(0, 4) ? date(period.bulkStart) : period.bulkStart.replaceAll("-", "/")}）以降で、進行中のシーズンに属する記録のみ集計します。</p>
       )}
-      <table className="w-full text-right tabular-nums">
+      <table className="w-full text-right tabular-nums [overflow-wrap:anywhere] [&_th]:text-balance [&_th]:px-0.5">
         <caption className="sr-only">項目別の集計日数と比較の基準</caption>
         <thead>
           <tr>
             <th scope="col" className="text-left">栄養素</th>
-            <th scope="col">対象日数</th>
-            <th scope="col">現在の目標</th>
-            <th scope="col">前7日平均</th>
+            <th scope="col">対象<span className="sr-only sm:not-sr-only">日数</span></th>
+            <th scope="col"><span className="sr-only sm:not-sr-only">現在の</span>目標</th>
+            <th scope="col">前7日<span className="sr-only sm:not-sr-only">平均</span></th>
           </tr>
         </thead>
         <tbody>

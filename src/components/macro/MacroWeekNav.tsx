@@ -20,17 +20,17 @@ export function MacroWeekNav({ today, end }: { today: string; end: string }) {
           {latest ? "直近7日" : "選択した7日間"}
         </span>
       </div>
-      <nav aria-label="集計期間" className="flex max-w-full flex-wrap items-center justify-end gap-2">
+      <nav aria-label="集計期間" className={`flex max-w-full flex-wrap items-center justify-end gap-2 ${!latest ? "max-[365px]:contents" : ""}`}>
         {!latest && (
           <Link href="/macro" prefetch={false} className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-blue-700 dark:text-blue-300">
             直近へ
           </Link>
         )}
-        <div className="flex max-w-full items-center rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <div className="flex max-w-full items-center justify-between rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <Link href={`/macro?end=${previous}`} prefetch={false} aria-label="前の7日間" className={arrow}>
             <ChevronLeft size={18} aria-hidden />
           </Link>
-          <span aria-live="polite" className="flex items-center justify-center gap-2 text-center text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+          <span aria-live="polite" className="flex min-w-0 flex-wrap items-center justify-center gap-2 text-center text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-100">
             <CalendarDays size={16} className="hidden text-slate-500 sm:block dark:text-slate-400" aria-hidden />
             {format(start)} 〜 {format(end)}
           </span>

@@ -451,3 +451,15 @@ it("一覧だけを絞り込み、対象外の選択日には別の行を割り�
   expect(screen.getByText("7件")).toBeVisible();
   expect(screen.queryByRole("navigation", { name: "日別のページ" })).not.toBeInTheDocument();
 });
+it("通常表示で補足や選択日は閉じたまま、平均4項目と推移を閲覧できる", async () => {
+  mockRows = [row("2026-12-29")];
+  render(await MacroPage());
+  for (const name of ["集計の詳細", "PFCバランス", "日別の内訳"]) {
+    expect(screen.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
+  }
+  expect(screen.getAllByRole("group", { name: /の1日平均$/ })).toHaveLength(4);
+  expect(screen.getByRole("group", { name: "カロリー（kcal）の日別推移" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "選択日の栄養内訳" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/平均体重/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+});
