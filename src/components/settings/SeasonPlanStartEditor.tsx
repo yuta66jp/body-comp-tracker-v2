@@ -1,5 +1,6 @@
 "use client";
 
+import { SeasonPlanReview } from "./SeasonPlanReview";
 import { useMemo, useState } from "react";
 import type { Season } from "@/lib/domain/season";
 import { parseSeasonPlanStartInput } from "@/lib/schemas/seasonLifecycleSchema";
@@ -83,14 +84,10 @@ export function SeasonPlanStartEditor({ season, weightLogs, today, busy, onSave,
         </>
       ) : preview && (
         <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800">
+          <p className="mb-2">変更前　{initialDate} ／ {season.monthlyPlanStartWeight?.toFixed(1) ?? "未設定"} kg</p>
           <p>増量計画開始日: {planStartDate}・基準体重: {weight?.toFixed(1)} kg</p>
           {planStartDate > season.startDate && <p className="mt-2 text-xs text-slate-500">{season.startDate}から{planStartDate}の前日までを体重調整期間としてBulk評価から除外します。</p>}
-          <p className="mt-4 font-semibold">再計算後の月別目標</p>
-          <ul className="mt-2 grid gap-1 sm:grid-cols-2">
-            {preview.entries.map((entry) => <li key={entry.month}>{entry.month}: {entry.targetWeight.toFixed(1)} kg（{entry.source === "manual" ? "手動" : "自動"}）</li>)}
-          </ul>
-          {preview.removedOverrides.length > 0 && <p className="mt-3 text-amber-700 dark:text-amber-300">保存時に解除される手動設定: {preview.removedOverrides.map((item) => item.month).join("、")}</p>}
-          <p className="mt-2 text-xs text-slate-500">範囲内に残る手動設定は保持されます。</p>
+          <SeasonPlanReview season={season} preview={preview} />
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" disabled={busy || !canSave} onClick={() => void onSave(planStartDate)} className="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-40">{busy ? "保存中..." : "開始日変更を確定"}</button>
             <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="rounded-xl px-4 py-2 text-slate-500">戻る</button>

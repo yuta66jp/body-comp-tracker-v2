@@ -9,6 +9,7 @@ import {
   updateSeasonGoal,
   updateSeasonPlanStart,
 } from "@/app/settings/seasonActions";
+import { SeasonPlanReview } from "./SeasonPlanReview";
 import { SeasonPlanStartEditor } from "./SeasonPlanStartEditor";
 import type { SeasonLifecycleResult } from "@/app/settings/seasonActions";
 import type { Season, SeasonPhase } from "@/lib/domain/season";
@@ -546,25 +547,15 @@ export function SeasonLifecycleSection({
             </>
           ) : (
             <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800">
-              <p className="font-semibold">再計算後の月別目標</p>
+              <p className="font-semibold">変更内容の確認</p>
+              <p className="mt-3">目標日　{initialSeason.targetDate} → {goalInput.targetDate}</p>
+              <p>目標体重　{formatWeight(initialSeason.targetWeight)} → {formatWeight(Number(goalInput.targetWeight))}</p>
               {goalPreview ? (
-                <>
-                  <ul className="mt-2 grid gap-1 text-slate-600 dark:text-slate-300 sm:grid-cols-2">
-                    {goalPreview.entries.map((entry) => (
-                      <li key={entry.month}>{entry.month}: {entry.targetWeight.toFixed(1)} kg（{entry.source === "manual" ? "手動" : "自動"}）</li>
-                    ))}
-                  </ul>
-                  {goalPreview.removedOverrides.length > 0 && (
-                    <p className="mt-3 text-amber-700 dark:text-amber-300">
-                      保存時に解除される手動設定: {goalPreview.removedOverrides.map((override) => override.month).join("、")}
-                    </p>
-                  )}
-                  <p className="mt-2 text-xs text-slate-500">範囲内に残る手動設定は保持されます。</p>
-                </>
+                <SeasonPlanReview season={initialSeason} preview={goalPreview} />
               ) : (
                 <p className="mt-2 text-rose-600">月次計画を再計算できません。入力内容を確認してください。</p>
               )}
-              <div className="mt-4 flex gap-2"><button type="button" disabled={busy || goalPreview === null} onClick={() => void completeAction(() => updateSeasonGoal(goalInput), "目標を更新しました")} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "保存中..." : "目標変更を確定"}</button><button type="button" disabled={busy} onClick={() => setConfirming(false)} className="rounded-xl px-4 py-2 text-sm text-slate-500">戻る</button></div>
+              <div className="mt-4 flex flex-wrap gap-2"><button type="button" disabled={busy || goalPreview === null} onClick={() => void completeAction(() => updateSeasonGoal(goalInput), "目標を更新しました")} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "保存中..." : "目標変更を確定"}</button><button type="button" disabled={busy} onClick={() => setConfirming(false)} className="rounded-xl px-4 py-2 text-sm text-slate-500">戻る</button></div>
             </div>
           )}
         </div>

@@ -202,6 +202,12 @@ describe("SeasonLifecycleSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "変更内容を確認" }));
     expect(screen.getByText("再計算後の月別目標")).toBeInTheDocument();
     expect(screen.getByText(/2026-07: 80.0 kg/)).toBeInTheDocument();
+    expect(screen.getByText(/目標日.*→ 2026-07-31/)).toBeInTheDocument();
+    expect(screen.getByText(/目標体重.*→ 80.0 kg/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect(mockGoal).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("変更後の目標体重")).toHaveValue(80);
+    fireEvent.click(screen.getByRole("button", { name: "変更内容を確認" }));
     fireEvent.click(screen.getByRole("button", { name: "目標変更を確定" }));
 
     await waitFor(() => expect(mockGoal).toHaveBeenCalledWith({
