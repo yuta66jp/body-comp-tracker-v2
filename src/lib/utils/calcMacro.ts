@@ -1,7 +1,7 @@
 import type { MacroDailyLog } from "@/lib/supabase/types";
 import type { Season } from "@/lib/domain/season";
 import { addDaysStr, dateRangeStr } from "./date";
-import { isRecordedCalories, weeklyNutrition, type MealDays } from "./nutritionRecord";
+import { getNutritionState, isRecordedCalories, nutritionUsage, weeklyNutrition, type MealDays } from "./nutritionRecord";
 
 /** Macro 画面用の目標値（settings から取得）*/
 export interface MacroTargets {
@@ -68,11 +68,12 @@ export function roundPfcPercentages(p: number, f: number, c: number): [number, n
  * P/F/C いずれかが null、または合計 0 の場合は null。
  */
 export function calcPfcKcalRatio(stats: MacroPeriodStats): PfcKcalRatio | null {
+  if (stats.pfcRatio !== undefined) return stats.pfcRatio;
   const { avgProtein: p, avgFat: f, avgCarbs: c } = stats;
   return pfcEnergyShare(p, f, c);
 }
 
-export function pfcEnergyShare(p: number | null, f: number | null, c: number | null): PfcKcalRatio | null {
+export function pfcEnergyShare(p: number | null, f: number | null, c: number | null, days = 1): PfcKcalRatio | null {
   if (p === null || f === null || c === null) return null;
   const pKcal = p * 4;
   const fKcal = f * 9;
@@ -82,10 +83,10 @@ export function pfcEnergyShare(p: number | null, f: number | null, c: number | n
   if (!percentages) return null;
   const [proteinPct, fatPct, carbsPct] = percentages;
   return {
-    proteinKcal: Math.round(pKcal),
-    fatKcal:     Math.round(fKcal),
-    carbsKcal:   Math.round(cKcal),
-    totalKcal:   Math.round(total),
+    proteinKcal: Math.round(pKcal / days),
+    fatKcal:     Math.round(fKcal / days),
+    carbsKcal:   Math.round(cKcal / days),
+    totalKcal:   Math.round(total / days),
     proteinPct,
     fatPct,
     carbsPct,
@@ -99,6 +100,7 @@ export interface MacroPeriodStats {
   avgCarbs: number | null;
   days: number;
   mealDays?: MealDays;
+  pfcRatio?: PfcKcalRatio | null;
 }
 
 export interface MacroKpiData {
@@ -109,8 +111,8 @@ export interface MacroKpiData {
     prevEnd: string;
     bulkStart: string | null;
   };
-  weekly: MacroPeriodStats;
-  prevWeekly: MacroPeriodStats;
+  weekly: MacroWeek;
+  prevWeekly: MacroWeek;
   monthly: MacroPeriodStats;
   weightChangeRate: number | null; // %/週
   proteinRatio: number | null;     // %
@@ -132,54 +134,78 @@ function periodStats(logs: MacroDailyLog[]): MacroPeriodStats {
   };
 }
 
-function weeklyStats(logs: MacroDailyLog[], today: string) {
+type MacroSeason = Pick<Season, "id" | "phase" | "startDate" | "monthlyPlanStartDate">;
+
+function bulkBoundary(season: MacroSeason | null) {
+  if (season?.phase !== "Bulk") return null;
+  return season.monthlyPlanStartDate && season.monthlyPlanStartDate > season.startDate
+    ? season.monthlyPlanStartDate : season.startDate;
+}
+
+function exclusion(log: MacroDailyLog, season: MacroSeason | null) {
+  const start = bulkBoundary(season);
+  if (!start) return null;
+  if (log.log_date < start) return "増量開始前";
+  return log.season_id !== season?.id ? "シーズン対象外" : null;
+}
+
+export interface MacroWeek extends MacroPeriodStats {
+  mealDays: MealDays;
+  samples: Record<keyof MacroTargets, number>;
+  pfcDays: number;
+  pfcRatio: PfcKcalRatio | null;
+  weightDays: number;
+  avgWeight: number | null;
+}
+
+function weeklyStats(logs: MacroDailyLog[], today: string): MacroWeek {
   const { nutritionLogs, mealDays } = weeklyNutrition(logs, today);
-  return { ...periodStats(nutritionLogs), mealDays };
+  const complete = nutritionLogs.filter(d => pfcEnergyShare(d.protein, d.fat, d.carbs) !== null);
+  const sum = (key: "protein" | "fat" | "carbs") => complete.reduce((s, d) => s + d[key]!, 0);
+  const count = (key: keyof MacroTargets) => nutritionLogs.filter(d => d[key] !== null).length;
+  const weights = logs.map(d => d.weight).filter(w => w !== null);
+  return {
+    ...periodStats(nutritionLogs), mealDays,
+    samples: { calories: nutritionLogs.length, protein: count("protein"), fat: count("fat"), carbs: count("carbs") },
+    pfcDays: complete.length,
+    pfcRatio: complete.length ? pfcEnergyShare(sum("protein"), sum("fat"), sum("carbs"), complete.length) : null,
+    weightDays: weights.length,
+    avgWeight: avg(weights),
+  };
 }
 
 export function calcMacroKpi(
   logs: MacroDailyLog[],
   today: string,
-  activeSeason: Pick<Season, "id" | "phase" | "startDate" | "monthlyPlanStartDate"> | null = null,
+  activeSeason: MacroSeason | null = null,
 ): MacroKpiData {
   const start = addDaysStr(today, -6) ?? today;
   const prevEnd = addDaysStr(today, -7) ?? today;
   const prevStart = addDaysStr(today, -13) ?? today;
-  const bulk = activeSeason?.phase === "Bulk" ? activeSeason : null;
-  const bulkStart = bulk
-    ? (bulk.monthlyPlanStartDate && bulk.monthlyPlanStartDate > bulk.startDate
-      ? bulk.monthlyPlanStartDate : bulk.startDate)
-    : null;
+  const bulkStart = bulkBoundary(activeSeason);
 
   // ホームの週次レビューと同じ期間。欠測日を古い記録で補わない。
   const sorted = logs.filter(row => row.log_date <= today)
     .sort((a, b) => a.log_date.localeCompare(b.log_date));
   const twoWeeks = sorted.filter(row =>
     row.log_date >= prevStart &&
-    (bulkStart === null || (row.season_id === bulk?.id && row.log_date >= bulkStart))
+    !exclusion(row, activeSeason)
   );
   const last7 = twoWeeks.filter(row => row.log_date >= start);
   const prev7 = twoWeeks.filter(row => row.log_date <= prevEnd);
   const last30 = sorted.slice(-30);
 
-  // 週次体重変化率
-  const weightsLast7 = last7.filter((d) => d.weight !== null).map((d) => d.weight!);
-  const weightsPrev7 = prev7.filter((d) => d.weight !== null).map((d) => d.weight!);
-  let weightChangeRate: number | null = null;
-  if (weightsLast7.length > 0 && weightsPrev7.length > 0) {
-    const avgCurr = weightsLast7.reduce((a, b) => a + b, 0) / weightsLast7.length;
-    const avgPrev = weightsPrev7.reduce((a, b) => a + b, 0) / weightsPrev7.length;
-    weightChangeRate = avgPrev > 0 ? ((avgCurr - avgPrev) / avgPrev) * 100 : null;
-  }
-
-  // タンパク質比率
   const weekly = weeklyStats(last7, today);
-  const proteinRatio = calcPfcKcalRatio(weekly)?.proteinPct ?? null;
+  const prevWeekly = weeklyStats(prev7, today);
+  const prev = prevWeekly.avgWeight;
+  const weightChangeRate = weekly.avgWeight !== null && prev !== null && prev > 0
+    ? (weekly.avgWeight - prev) / prev * 100 : null;
+  const proteinRatio = weekly.pfcRatio?.proteinPct ?? null;
 
   return {
     period: { start, end: today, prevStart, prevEnd, bulkStart },
     weekly,
-    prevWeekly: weeklyStats(prev7, today),
+    prevWeekly,
     monthly: periodStats(last30),
     weightChangeRate,
     proteinRatio,
@@ -187,15 +213,20 @@ export function calcMacroKpi(
 }
 
 /** 末日を含む N 暦日。表示用の欠測日は週次・月間集計に渡さない。 */
-export function calcDailyMacro(logs: MacroDailyLog[], days: number, end: string) {
+export function calcDailyMacro(logs: MacroDailyLog[], days: number, end: string, season: MacroSeason | null = null) {
   const byDate = new Map(logs.map(log => [log.log_date, log]));
   return dateRangeStr(addDaysStr(end, 1 - days) ?? end, end).map(fullDate => {
     const log = byDate.get(fullDate);
-    const meal = log && isRecordedCalories(log.calories) ? log : null;
+    const state = getNutritionState(log ?? null, end);
+    const meal = log && nutritionUsage(state).daily ? log : null;
+    const excluded = meal ? exclusion(meal, season) : null;
     return {
       date: fullDate.slice(5),
       fullDate,
-      ...(meal?.nutrition_status === "draft" ? { draft: true } : {}),
+      state,
+      excluded,
+      eligible: nutritionUsage(state).weekly && !excluded,
+      draft: state === "draft",
       calories: meal?.calories ?? null,
       protein: meal?.protein ?? null,
       fat: meal?.fat ?? null,
@@ -203,3 +234,5 @@ export function calcDailyMacro(logs: MacroDailyLog[], days: number, end: string)
     };
   });
 }
+
+export type MacroDay = ReturnType<typeof calcDailyMacro>[number];
