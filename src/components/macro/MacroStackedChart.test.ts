@@ -22,9 +22,13 @@ describe("normalizeMacroPoint", () => {
   });
 });
 
-it("重量比は同率の端数をPから配り、0gの栄養素には割り当てない", () => {
-  expect(normalizeMacroPoint({ date: "09-04", protein: 150, fat: 60, carbs: 240 }))
-    .toMatchObject({ タンパク質: 34, 脂質: 13, 炭水化物: 53 });
-  expect(normalizeMacroPoint({ date: "09-04", protein: 5, fat: 3, carbs: 0 }))
-    .toMatchObject({ タンパク質: 63, 脂質: 37, 炭水化物: 0 });
+it("熱量比に換算し、同率の端数はPから配り、0gには割り当てない", () => {
+  const share = (protein: number, fat: number, carbs: number) =>
+    normalizeMacroPoint({ date: "09-04", protein, fat, carbs });
+  expect(share(150, 50, 200)).toMatchObject({ タンパク質: 33, 脂質: 24, 炭水化物: 43 });
+  expect(share(9, 4, 9)).toMatchObject({ タンパク質: 34, 脂質: 33, 炭水化物: 33 });
+  expect(share(0, 10, 0)).toMatchObject({ タンパク質: 0, 脂質: 100, 炭水化物: 0 });
+  for (const invalid of [-1, NaN, Infinity]) {
+    expect(share(150, invalid, 200)).toMatchObject({ タンパク質: null, 脂質: null, 炭水化物: null });
+  }
 });

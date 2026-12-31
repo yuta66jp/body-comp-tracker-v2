@@ -89,13 +89,18 @@ describe("calcMacroKpi", () => {
     expect(kpi.weekly.avgCalories).toBeCloseTo(2300, 1);
   });
 
-  it("タンパク質比率が正しく計算される (protein * 4 / calories * 100)", () => {
-    // protein: 150g → 600 kcal、calories: 2000 kcal → 30%
+  it("PFC由来の熱量を分母とし、記録カロリーを保持する", () => {
+    // 600 + 450 + 800 = 1,850 kcal
     const logs = Array.from({ length: 7 }, (_, i) =>
       makeLog(`2026-03-0${i + 1}`, { protein: 150, calories: 2000 })
     );
     const kpi = calcMacroKpi(logs, "2026-03-07");
-    expect(kpi.proteinRatio).toBeCloseTo(30, 1);
+    expect(kpi.weekly.avgCalories).toBe(2000);
+    expect(kpi.proteinRatio).toBe(33);
+    expect(calcPfcKcalRatio(kpi.weekly)).toEqual({
+      proteinKcal: 600, fatKcal: 450, carbsKcal: 800, totalKcal: 1850,
+      proteinPct: 33, fatPct: 24, carbsPct: 43,
+    });
   });
 
   it("週次体重変化率が正しく計算される", () => {

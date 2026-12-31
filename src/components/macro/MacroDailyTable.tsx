@@ -1,5 +1,6 @@
 "use client";
 
+import { pfcEnergyShare } from "@/lib/utils/calcMacro";
 import { DivergingBar } from "@/components/ui/DivergingBar";
 import { getNormalizedDiffWidth } from "@/lib/utils/calorieDiff";
 
@@ -18,13 +19,14 @@ interface MacroDailyTableProps {
   calTarget?: number | null;
 }
 
-function pct(macro_g: number | null, total_kcal: number | null, multiplier: number) {
-  if (macro_g === null || total_kcal === null || total_kcal <= 0) return "—";
-  return `${Math.round((macro_g * multiplier / total_kcal) * 100)}%`;
+function pct(value?: number) {
+  return value === undefined ? "—" : `${value}%`;
 }
 
 export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps) {
-  const recent = [...data].sort((a, b) => b.fullDate.localeCompare(a.fullDate)).slice(0, 14);
+  const recent = [...data].sort((a, b) => b.fullDate.localeCompare(a.fullDate)).slice(0, 14)
+    .map(row => ({ ...row, ratio: row.calories && row.calories > 0
+      ? pfcEnergyShare(row.protein, row.fat, row.carbs) : null }));
 
   // diverging bar 正規化用: 表示14行の diff 絶対値最大値
   const maxAbs = (() => {
@@ -87,10 +89,10 @@ export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps
               {/* 行 2: P / F / C グリッド */}
               <div className="mt-2 grid grid-cols-3 gap-1.5 text-xs">
                 {[
-                  { label: "P", value: row.protein, mult: 4 },
-                  { label: "F", value: row.fat,     mult: 9 },
-                  { label: "C", value: row.carbs,   mult: 4 },
-                ].map(({ label, value, mult }) => (
+                  { label: "P", value: row.protein, share: row.ratio?.proteinPct },
+                  { label: "F", value: row.fat, share: row.ratio?.fatPct },
+                  { label: "C", value: row.carbs, share: row.ratio?.carbsPct },
+                ].map(({ label, value, share }) => (
                   <div
                     key={label}
                     className="rounded-lg bg-slate-50 dark:bg-slate-800 px-2 py-1.5 text-center"
@@ -102,7 +104,7 @@ export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps
                       {value !== null ? `${value}g` : "—"}
                     </div>
                     <div className="text-[10px] text-slate-400 dark:text-slate-500">
-                      {pct(value, row.calories, mult)}
+                      {pct(share)}
                     </div>
                   </div>
                 ))}
@@ -131,9 +133,9 @@ export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps
             <tr className="border-b border-gray-100 dark:border-slate-700 text-left text-xs text-gray-500 dark:text-slate-400">
               <th className="pb-2 pr-4 font-medium">日付</th>
               <th className="pb-2 pr-4 font-medium">カロリー</th>
-              <th className="pb-2 pr-4 font-medium text-right">P (g / %)</th>
-              <th className="pb-2 pr-4 font-medium text-right">F (g / %)</th>
-              <th className="pb-2 font-medium text-right">C (g / %)</th>
+              <th className="pb-2 pr-4 font-medium text-right">P (g / 熱量比)</th>
+              <th className="pb-2 pr-4 font-medium text-right">F (g / 熱量比)</th>
+              <th className="pb-2 font-medium text-right">C (g / 熱量比)</th>
             </tr>
           </thead>
           <tbody>
@@ -178,17 +180,17 @@ export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps
                   </td>
                   <td className="py-2 pr-4 text-right text-xs text-gray-600 dark:text-slate-400">
                     {row.protein !== null && row.calories !== null ? (
-                      <>{row.protein}g <span className="text-gray-400 dark:text-slate-500">({pct(row.protein, row.calories, 4)})</span></>
+                      <>{row.protein}g <span className="text-gray-400 dark:text-slate-500">({pct(row.ratio?.proteinPct)})</span></>
                     ) : "—"}
                   </td>
                   <td className="py-2 pr-4 text-right text-xs text-gray-600 dark:text-slate-400">
                     {row.fat !== null && row.calories !== null ? (
-                      <>{row.fat}g <span className="text-gray-400 dark:text-slate-500">({pct(row.fat, row.calories, 9)})</span></>
+                      <>{row.fat}g <span className="text-gray-400 dark:text-slate-500">({pct(row.ratio?.fatPct)})</span></>
                     ) : "—"}
                   </td>
                   <td className="py-2 text-right text-xs text-gray-600 dark:text-slate-400">
                     {row.carbs !== null && row.calories !== null ? (
-                      <>{row.carbs}g <span className="text-gray-400 dark:text-slate-500">({pct(row.carbs, row.calories, 4)})</span></>
+                      <>{row.carbs}g <span className="text-gray-400 dark:text-slate-500">({pct(row.ratio?.carbsPct)})</span></>
                     ) : "—"}
                   </td>
                 </tr>
