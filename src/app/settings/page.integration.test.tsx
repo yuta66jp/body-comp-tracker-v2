@@ -194,7 +194,7 @@ describe("SettingsPageのシーズン更新", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("計画開始日の保存後も重複せず、シーズン編集と隣のフォームが最新データで初期化される", async () => {
+  it("計画開始日の保存後も身長と摂取目標の入力を保ち、取り消し時に最新値を反映する", async () => {
     const { rerender } = render(await SettingsPage());
     fireEvent.change(screen.getByPlaceholderText("170"), { target: { value: "180" } });
     fireEvent.click(screen.getByRole("button", { name: "シーズン設定を編集" }));
@@ -204,12 +204,33 @@ describe("SettingsPageのシーズン更新", () => {
     fireEvent.click(screen.getByRole("button", { name: "開始日変更を確定" }));
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
     mockHeight = "171";
+    fireEvent.change(screen.getByPlaceholderText("2000"), { target: { value: "2300" } });
     rerender(await SettingsPage());
     expectSingleSections();
+    expect(screen.getByPlaceholderText("170")).toHaveValue(180);
+    expect(screen.getByPlaceholderText("2000")).toHaveValue(2300);
+    expect(screen.getByText("増量計画開始日を更新しました")).toBeInTheDocument();
+    expect(saveSettings).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("region", { name: "目標・身体情報" })).getByText("取り消す"));
     expect(screen.getByPlaceholderText("170")).toHaveValue(171);
     expect(screen.getByText("2026-09-05 ／ 67.8 kg")).toBeInTheDocument();
     expect(screen.queryByLabelText("増量計画開始日")).not.toBeInTheDocument();
     expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it("編集中の再選択は入力を保ち、操作の変更では破棄を選べる", async () => {
+    render(await SettingsPage());
+    fireEvent.click(screen.getByText("シーズン設定を編集"));
+    const weight = screen.getByLabelText("変更後の目標体重");
+    fireEvent.change(weight, { target: { value: "72" } });
+    fireEvent.click(screen.getByRole("button", { name: "最終目標" }));
+    expect(screen.getByLabelText("変更後の目標体重")).toHaveValue(72);
+    fireEvent.click(screen.getByRole("button", { name: "シーズンを終了" }));
+    fireEvent.click(screen.getByText("編集を続ける"));
+    expect(weight).toHaveValue(72);
+    fireEvent.click(screen.getByRole("button", { name: "シーズンを終了" }));
+    fireEvent.click(screen.getByText("変更を破棄"));
+    expect(screen.queryByLabelText("変更後の目標体重")).toBeNull();
   });
 
   it("未開始・開始・別シーズン・終了の切り替えでも各セクションは1つだけ表示する", async () => {
