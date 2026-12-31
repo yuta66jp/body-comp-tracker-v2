@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsReadError } from "./SettingsReadError";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -33,6 +34,7 @@ interface SeasonLifecycleSectionProps {
   weightLogs: WeightLog[];
   today: string;
   readError?: boolean;
+  logsError?: boolean;
   onNotice?: (text: string) => void;
   onEditingChange?: (editing: boolean) => void;
 }
@@ -67,6 +69,7 @@ export function SeasonLifecycleSection({
   weightLogs,
   today,
   readError = false,
+  logsError = false,
   onNotice,
   onEditingChange,
 }: SeasonLifecycleSectionProps) {
@@ -342,6 +345,12 @@ export function SeasonLifecycleSection({
           </div>
         </div>
       )}
+      {logsError && (
+        <SettingsReadError>体重の記録を取得できないため、開始・切り替え・終了と計画開始日の変更を一時停止しています。</SettingsReadError>
+      )}
+      {logsError && mode && mode !== "goal" && (
+        <button type="button" className="min-h-11" onClick={() => changeMode(null)}>キャンセル</button>
+      )}
       <fieldset disabled={busy || switchTo !== undefined} onChange={() => setEdited(true)} className="min-w-0">
       {readError ? (
         <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-900/30 dark:text-rose-300">
@@ -378,10 +387,10 @@ export function SeasonLifecycleSection({
             <button type="button" onClick={() => changeMode("goal")} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">
               シーズン設定を編集
             </button>
-            <button type="button" onClick={() => changeMode("switch")} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
+            <button type="button" disabled={logsError} onClick={() => changeMode("switch")} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">
               次のシーズンを開始
             </button>
-            <button type="button" onClick={() => changeMode("end")} className="rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-900/20">
+            <button type="button" disabled={logsError} onClick={() => changeMode("end")} className="rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-900/20">
               シーズンを終了
             </button>
           </div>
@@ -389,13 +398,13 @@ export function SeasonLifecycleSection({
       ) : (
         <div className="mt-5">
           <p className="text-sm text-slate-600 dark:text-slate-300">進行中のシーズンはありません。</p>
-          <button type="button" onClick={() => changeMode("start")} className="mt-3 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
+          <button type="button" disabled={logsError} onClick={() => changeMode("start")} className="mt-3 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
             シーズンを開始
           </button>
         </div>
       )}
 
-      {(mode === "start" || mode === "switch") && (
+      {!logsError && (mode === "start" || mode === "switch") && (
         <div className="mt-6 border-t border-slate-100 pt-5 dark:border-slate-700">
           <h3 className="text-sm font-semibold">{mode === "switch" ? "次のシーズン" : "新しいシーズン"}</h3>
           {!confirming ? (
@@ -448,7 +457,7 @@ export function SeasonLifecycleSection({
         </div>
       )}
 
-      {mode === "end" && initialSeason && (
+      {!logsError && mode === "end" && initialSeason && (
         <div className="mt-6 border-t border-slate-100 pt-5 dark:border-slate-700">
           <h3 className="text-sm font-semibold">シーズンを終了</h3>
           {!confirming ? (
@@ -478,9 +487,9 @@ export function SeasonLifecycleSection({
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">変更する項目を選び、再計算結果を確認して保存してください。</p>
           <div className="mt-3 flex flex-wrap gap-2" aria-label="シーズン設定の変更対象">
             <button type="button" aria-pressed={mode === "goal"} onClick={() => changeMode("goal")} className="rounded-xl border border-slate-200 px-3 py-2 text-sm aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:border-slate-600 dark:aria-pressed:bg-blue-900/30 dark:aria-pressed:text-blue-300">最終目標</button>
-            {initialSeason.phase === "Bulk" && <button type="button" aria-pressed={mode === "planStart"} onClick={() => changeMode("planStart")} className="rounded-xl border border-slate-200 px-3 py-2 text-sm aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:border-slate-600 dark:aria-pressed:bg-blue-900/30 dark:aria-pressed:text-blue-300">増量計画開始日</button>}
+            {initialSeason.phase === "Bulk" && <button type="button" aria-pressed={mode === "planStart"} disabled={logsError} onClick={() => changeMode("planStart")} className="rounded-xl border border-slate-200 px-3 py-2 text-sm aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:border-slate-600 dark:aria-pressed:bg-blue-900/30 dark:aria-pressed:text-blue-300">増量計画開始日</button>}
           </div>
-          {mode === "planStart" && (
+          {!logsError && mode === "planStart" && (
             <SeasonPlanStartEditor
               season={initialSeason}
               weightLogs={weightLogs}

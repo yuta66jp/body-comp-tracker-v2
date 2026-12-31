@@ -1,3 +1,4 @@
+import { SettingsReadError } from "@/components/settings/SettingsReadError";
 import { SettingsForm } from "@/components/settings/SettingsForm";
 import { ExportSection } from "@/components/settings/ExportSection";
 import { ImportSection } from "@/components/settings/ImportSection";
@@ -47,7 +48,8 @@ export default async function SettingsPage() {
     ? (activeSeason.monthlyPlanStartDate && activeSeason.monthlyPlanStartDate > activeSeason.startDate
       ? activeSeason.monthlyPlanStartDate : activeSeason.startDate)
     : undefined;
-  const qualityReport = calcDataQuality(logs, today, { pendingSince: startDate });
+  const logsError = logsResult.kind !== "ok";
+  const qualityReport = !logsError && logs.length ? calcDataQuality(logs, today, { pendingSince: startDate }) : null;
 
   return (
     <PageShell title="設定">
@@ -55,11 +57,6 @@ export default async function SettingsPage() {
       {settingsRowsResult.kind === "error" && (
         <div role="alert" className="mb-5 rounded-2xl border border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-700 dark:border-rose-700/50 dark:bg-rose-900/30 dark:text-rose-400">
           設定データの取得中にエラーが発生しました。目標・身体情報と目標マクロを編集するには、ページを再読み込みしてください。
-        </div>
-      )}
-      {logsResult.kind === "error" && (
-        <div className="mb-5 rounded-2xl border border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-700 dark:border-rose-700/50 dark:bg-rose-900/30 dark:text-rose-400">
-          ログデータの取得中にエラーが発生しました。データ品質の表示がデフォルト値になります。
         </div>
       )}
       {activeSeasonResult.kind === "error" && (
@@ -74,6 +71,7 @@ export default async function SettingsPage() {
         <SeasonSettingsSections
           initialSeason={activeSeason}
           weightLogs={logs}
+          logsError={logsError}
           today={today}
           readError={activeSeasonResult.kind === "error"}
         />
@@ -83,7 +81,11 @@ export default async function SettingsPage() {
             initialSettings={settingsRowsResult.data}
           />
         )}
-        <DataQualityPanel report={qualityReport} />
+        {logsError ? (
+          <SettingsReadError>記録を取得できませんでした。記録の状況は確認できません。</SettingsReadError>
+        ) : qualityReport ? <DataQualityPanel report={qualityReport} /> : (
+          <p className="rounded-2xl border p-5 text-sm">まだ記録がありません。記録を始めると、ここで入力状況を確認できます。</p>
+        )}
 
         {/* データ操作セクション: エクスポート / インポート */}
         <div>

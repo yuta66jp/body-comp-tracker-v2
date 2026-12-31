@@ -120,6 +120,23 @@ describe("SettingsPageの通常設定の読み込み", () => {
     expect(saveSettings).toHaveBeenCalledWith({ group: "profile", values: { age: "32" } });
   });
 
+  it("記録の取得失敗と正常0件は区別し、取得できれば判定を再開する", async () => {
+    jest.mocked(fetchDailyLogsForSettings).mockResolvedValueOnce(failure);
+    const { rerender } = render(await SettingsPage());
+    expect(screen.getByText(/記録を取得できませんでした/)).toBeInTheDocument();
+    expect(screen.queryByText(/まだ記録がありません|データ品質レポート/)).toBeNull();
+    expect(screen.getByRole("button", { name: "次のシーズンを開始" })).toBeDisabled();
+    fireEvent.click(screen.getAllByText("再読み込み")[0]!);
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    jest.mocked(fetchDailyLogsForSettings).mockResolvedValueOnce({ kind: "ok", data: [] });
+    rerender(await SettingsPage());
+    expect(screen.getByText(/まだ記録がありません/)).toBeInTheDocument();
+    expect(screen.queryByText(/データ品質レポート/)).toBeNull();
+    rerender(await SettingsPage());
+    expect(screen.queryByText(/まだ記録がありません/)).toBeNull();
+    expect(screen.getByText(/データ品質レポート/)).toBeInTheDocument();
+  });
+
   it("正常な0件なら初回登録ができる", async () => {
     jest.mocked(fetchSettingsRows).mockResolvedValueOnce({ kind: "ok", data: [] });
     render(await SettingsPage());
