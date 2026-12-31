@@ -8,7 +8,6 @@ import { MonthlyGoalPlanSection } from "@/components/settings/MonthlyGoalPlanSec
 import type { Season } from "@/lib/domain/season";
 import type { MonthlyGoalOverride } from "@/lib/utils/monthlyGoalPlan";
 import {
-  MAX_BULK_MONTHLY_GAIN_KG,
   validateBulkMonthlyPlanLimit,
 } from "@/lib/utils/bulkWeeklyPlanPace";
 
@@ -46,8 +45,9 @@ export function SeasonMonthlyGoalPlanSection({
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const initialPlanStartDate = initialSeason?.monthlyPlanStartDate ?? initialSeason?.startDate ?? "";
+  const [resetStaged, setResetStaged] = useState(false);
   const [resetConfirming, setResetConfirming] = useState(false);
-  const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<{ kind: "success" | "error" | "info"; text: string } | null>(null);
   const overrides = draft.baseSignature === initialSignature
     ? draft.overrides
     : initialOverrides;
@@ -83,7 +83,7 @@ export function SeasonMonthlyGoalPlanSection({
   }, []);
 
   async function save(nextOverrides: MonthlyGoalOverride[], resetAll: boolean) {
-    if (!initialSeason || invalid || busy) return;
+    if (!initialSeason || invalid || busy || resetConfirming || bulkLimitViolations.length > 0) return;
     onNotice?.("");
     setBusy(true);
     setMessage(null);
@@ -108,6 +108,8 @@ export function SeasonMonthlyGoalPlanSection({
     }
     setDraft({ baseSignature: initialSignature, overrides: nextOverrides });
     setResetConfirming(false);
+    setResetStaged(false);
+    setEditing(false);
     const notice = resetAll ? "すべての手動設定を解除しました" : "月別目標を保存しました";
     if (onNotice) onNotice(notice);
     else setMessage({ kind: "success", text: notice });
@@ -140,8 +142,9 @@ export function SeasonMonthlyGoalPlanSection({
         </p>
       ) : (
         <>
-          <div className="mt-5">
+          <fieldset disabled={resetConfirming} className="mt-4 min-w-0">
             <MonthlyGoalPlanSection
+              savedOverrides={initialOverrides}
               editing={editing}
               onEdit={() => setEditing(true)}
               key={revision}
@@ -157,19 +160,24 @@ export function SeasonMonthlyGoalPlanSection({
               overrides={overrides}
               onOverridesChange={(next) => {
                 onNotice?.("");
-                setDraft({ baseSignature: initialSignature, overrides: next });
-                setMessage(null);
+                const past = resetStaged ? initialOverrides.filter(o => o.month < today.slice(0, 7)) : [];
+                setResetStaged(false);
+                setDraft({ baseSignature: initialSignature, overrides: [...past, ...next] });
+                setMessage(past.length ? {
+                  kind: "info", text: "再指定したため、過去月の手動設定は履歴として保持します。",
+                } : null);
               }}
             />
-          </div>
+          </fieldset>
 
-          {editing && <div className="mt-5 flex flex-wrap items-center gap-2">
+          {editing && !resetConfirming && <div className="mt-5 flex flex-wrap items-center gap-2">
             {!dirty && <button type="button" disabled={busy || resetConfirming} className="min-h-11 rounded-xl border px-4 text-sm" onClick={() => setEditing(false)}>閉じる</button>}
             <button
               type="button"
               hidden={!dirty}
               disabled={!dirty || busy}
               onClick={() => {
+                setResetStaged(false);
                 if (inputPending) setRevision(v => v + 1);
                 setDraft({ baseSignature: initialSignature, overrides: initialOverrides });
                 setMessage(null);
@@ -182,7 +190,7 @@ export function SeasonMonthlyGoalPlanSection({
               type="button"
               hidden={!dirty}
               disabled={!dirty || invalid || busy || bulkLimitViolations.length > 0}
-              onClick={() => void save(overrides, false)}
+              onClick={() => void save(overrides, resetStaged && !overrides.length)}
               className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40"
             >
               {busy ? "保存中..." : "月別目標を保存"}
@@ -193,22 +201,24 @@ export function SeasonMonthlyGoalPlanSection({
               onClick={() => setResetConfirming(true)}
               className="rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-600 disabled:opacity-40 dark:border-rose-800 dark:text-rose-300"
             >
-              すべて自動に戻す
+              手動設定をすべて解除
             </button>
           </div>}
 
-          {bulkLimitViolations.length > 0 && (
-            <p className="mt-3 text-xs text-rose-600 dark:text-rose-300">
-              月+{MAX_BULK_MONTHLY_GAIN_KG.toFixed(1)} kg（端数月は日数按分）の上限を超えるため、変更を保存できません。
-            </p>
-          )}
+          {resetStaged && <p role="status" className="mt-3 text-sm">全解除はまだ保存されていません。再指定すると過去月の手動設定は残ります。</p>}
 
           {resetConfirming && (
             <div className="mt-4 rounded-xl bg-rose-50 p-4 text-sm text-rose-700 dark:bg-rose-900/20 dark:text-rose-300">
-              <p>このシーズンの手動設定 {overrides.length} 件をすべて解除します。</p>
-              <div className="mt-3 flex gap-2">
-                <button type="button" disabled={busy} onClick={() => void save([], true)} className="rounded-xl bg-rose-600 px-4 py-2 font-semibold text-white disabled:opacity-50">リセットを確定</button>
-                <button type="button" disabled={busy} onClick={() => setResetConfirming(false)} className="rounded-xl px-4 py-2 text-slate-500">キャンセル</button>
+              <p>全期間の手動設定 {overrides.length} 件をすべて解除します。保存するまで取り消せます。</p>
+              <div className="mt-3 flex flex-wrap gap-3">
+                <button type="button" onClick={() => setResetConfirming(false)} className="min-h-11 rounded-xl px-3 text-sm">キャンセル</button>
+                <button type="button" className="min-h-11 rounded-xl border border-rose-400 px-3 text-sm font-semibold" onClick={() => {
+                  setDraft({ baseSignature: initialSignature, overrides: [] });
+                  setResetConfirming(false);
+                  setResetStaged(initialOverrides.length > 0);
+                  setMessage(null);
+                  onNotice?.("");
+                }}>自動に戻す</button>
               </div>
             </div>
           )}

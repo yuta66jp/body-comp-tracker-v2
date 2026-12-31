@@ -44,6 +44,7 @@ interface MonthlyGoalPlanSectionProps {
   planStartWeight?: number | null;
   overrides: MonthlyGoalOverride[];
   onOverridesChange: (overrides: MonthlyGoalOverride[]) => void;
+  savedOverrides?: MonthlyGoalOverride[];
   editing?: boolean;
   onEdit?: () => void;
   onInputState?: (pending: boolean, invalid: boolean) => void;
@@ -131,6 +132,7 @@ export function MonthlyGoalPlanSection({
   overrides,
   onOverridesChange,
   onInputState,
+  savedOverrides,
   editing = true,
   onEdit,
 }: MonthlyGoalPlanSectionProps) {
@@ -170,6 +172,7 @@ export function MonthlyGoalPlanSection({
       planStartWeight={planStartWeight}
       overrides={overrides}
       onOverridesChange={onOverridesChange}
+      savedOverrides={savedOverrides}
       editing={editing}
       onEdit={onEdit}
       onInputState={onInputState}
@@ -212,6 +215,7 @@ interface PlanContentProps {
   planStartWeight?: number | null;
   overrides: MonthlyGoalOverride[];
   onOverridesChange: (overrides: MonthlyGoalOverride[]) => void;
+  savedOverrides?: MonthlyGoalOverride[];
   editing?: boolean;
   onEdit?: () => void;
   onInputState?: (pending: boolean, invalid: boolean) => void;
@@ -230,6 +234,7 @@ function PlanContent({
   overrides,
   onOverridesChange,
   onInputState,
+  savedOverrides,
   editing = true,
   onEdit,
   deadlineLabel,
@@ -254,6 +259,14 @@ function PlanContent({
     [currentWeight, today, goalWeight, contestDate, overrides, phase, planStartDate, planStartMonth, planStartWeight]
   );
 
+  const before = useMemo(() => editing && savedOverrides ? buildMonthlyGoalPlan({
+    currentWeight: planStartWeight ?? currentWeight, today, planStartMonth, planStartDate, phase,
+    finalGoalWeight: goalWeight, goalDeadlineDate: contestDate, monthlyActuals: [], overrides: savedOverrides,
+  }) : null, [editing, savedOverrides, currentWeight, planStartWeight, today, planStartMonth, planStartDate, phase, goalWeight, contestDate]);
+  const automaticChanges = plan.entries.filter((entry, index) => {
+    const original = before?.entries[index];
+    return original && entry.source !== "manual" && entry.targetWeight !== original.targetWeight;
+  });
   const bulkLimitViolations =
     phase === "Bulk" && planStartDate
       ? findBulkMonthlyGainLimitViolations({
@@ -464,17 +477,17 @@ function PlanContent({
                         {editing && <button
                           type="button"
                           onClick={() => handleReset(entry.month)}
-                          className="text-[9px] text-slate-400 underline hover:text-rose-500 dark:text-slate-500 dark:hover:text-rose-400"
+                          className="min-h-11 text-xs font-medium text-blue-700 underline dark:text-blue-300"
                           aria-label={`${fmtMonth(entry.month)} 手動設定を解除`}
                         >
-                          解除
+                          自動に戻す
                         </button>}
                       </div>
                     ) : (<>
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-400 dark:bg-slate-700 dark:text-slate-400">
                         自動
                       </span>
-                      {editing && <button type="button" className="mx-auto block min-h-10 text-xs text-blue-600 dark:text-blue-300"
+                      {editing && <button type="button" className="mx-auto block min-h-11 text-xs text-blue-600 dark:text-blue-300"
                         aria-label={fmtMonth(entry.month) + " この値で固定"}
                         onClick={() => handleCommit(entry.month, true)}>この値で固定</button>}
                     </>)}
@@ -487,6 +500,12 @@ function PlanContent({
         </table>
       </div>
 
+      {editing && (
+        <p className="mt-3 text-sm text-slate-700 dark:text-slate-300" aria-live="polite">
+          全期間の手動設定　{overrides.length}件
+          {automaticChanges.length > 0 && <span className="mt-1 block">自動配分で変わる月　{automaticChanges.map(e => fmtMonth(e.month)).join("、")}</span>}
+        </p>
+      )}
       {/* 警告 */}
       {plan.warnings.length > 0 && (
         <div className="mt-3 space-y-1.5">
@@ -511,7 +530,7 @@ function PlanContent({
             >
               <AlertTriangle size={13} className="mt-0.5 shrink-0" />
               <span>
-                {fmtMonth(violation.month)} の増量 {violation.plannedDeltaKg.toFixed(1)} kg が上限 {violation.allowedDeltaKg.toFixed(1)} kgを超えています（月+{MAX_BULK_MONTHLY_GAIN_KG.toFixed(1)} kg、端数月は日数按分）。保存できません。
+                {fmtMonth(violation.month)} の増量 {violation.plannedDeltaKg.toFixed(1)} kg が上限 {violation.allowedDeltaKg.toFixed(1)} kgを超えています（月+{MAX_BULK_MONTHLY_GAIN_KG.toFixed(1)} kg、端数月は日数按分）。該当月と前後の手動設定を確認してください。保存できません。
               </span>
             </div>
           ))}
