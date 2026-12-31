@@ -61,6 +61,18 @@ describe("項目ごとの保存", () => {
     return screen.getByRole("button", { name: "身体情報を保存" });
   }
 
+  it("未設定の性別と活動係数を初期保存せず、選択を戻せる", () => {
+    render(<SettingsForm initialSettings={emptySettings} />);
+    expect(screen.getByRole("radio", { name: "未設定" })).toBeChecked();
+    expect(screen.getByLabelText(/活動係数.*1.2〜2.5/)).toHaveValue(null);
+    expect(screen.getByLabelText(/活動係数.*1.2〜2.5/)).toHaveAccessibleDescription(/1.55/);
+    fireEvent.click(screen.getByRole("radio", { name: "女性" }));
+    expect(screen.getByRole("radio", { name: "女性" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "未設定" }));
+    expect(screen.queryByRole("button", { name: /保存/ })).toBeNull();
+    expect(mockSaveSettings).not.toHaveBeenCalled();
+  });
+
   it("初期状態と入力を戻したときは保存を表示しない", () => {
     render(<SettingsForm initialSettings={emptySettings} />);
     expect(screen.queryByRole("button", { name: /保存/ })).toBeNull();

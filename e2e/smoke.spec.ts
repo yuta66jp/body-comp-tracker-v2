@@ -95,7 +95,7 @@ test("設定ページ: 設定セクションが表示できる", async ({ page }
   if (await page.getByRole("button", { name: "目標を変更" }).isVisible()) {
     await expect(page.getByRole("heading", { name: "月別目標", exact: true })).toBeVisible();
   }
-  await expect(page.getByRole("heading", { name: "目標・身体情報", exact: true })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "身体情報と活動係数", exact: true })).toBeHidden();
 });
 
 test("PCとスマホのホームからシーズン履歴を開き、一覧を確認して戻れる", async ({ page }) => {

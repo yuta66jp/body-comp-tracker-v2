@@ -24,10 +24,10 @@ interface FieldMeta {
 }
 
 const FIELDS: Record<string, FieldMeta> = {
-  sex:               { label: "性別", type: "select", options: ["male", "female"], optionLabels: ["男性", "女性"] },
+  sex:               { label: "性別", type: "select", options: ["male", "female", ""], optionLabels: ["男性", "女性", "未設定"] },
   height_cm:         { label: "身長", unit: "cm", type: "number", placeholder: "170" },
   age:               { label: "年齢", unit: "歳", type: "number", placeholder: "30" },
-  activity_factor:   { label: "活動係数", unit: "1.2〜1.9", type: "number", placeholder: "1.55" },
+  activity_factor:   { label: "活動係数", unit: "1.2〜2.5", type: "number", placeholder: "例 1.55" },
 };
 
 const MACRO_TARGET_FIELDS: Record<string, FieldMeta> = {
@@ -66,39 +66,30 @@ function FieldItem({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+      {meta.type !== "select" && <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200">
         {meta.label}
-        {meta.unit && <span className="ml-1 normal-case font-normal text-slate-300 dark:text-slate-600">({meta.unit})</span>}
-      </label>
+        {meta.unit && <span className="ml-1 normal-case font-normal text-slate-600 dark:text-slate-300">({meta.unit})</span>}
+      </label>}
 
       {meta.type === "select" ? (
-        <div role="radiogroup" aria-label={meta.label} className="flex gap-2">
-          {meta.options!.map((opt, i) => (
-            <button
-              key={opt}
-              id={i === 0 ? id : undefined}
-              aria-describedby={error ? id + "-error" : undefined}
-              type="button"
-              role="radio"
-              aria-checked={value === opt}
-              onClick={() => onChange(opt)}
-              className={`flex-1 rounded-xl border py-2.5 text-sm font-semibold transition-all ${
-                value === opt
-                  ? opt === "Cut"
-                    ? "border-blue-400 bg-blue-600 text-white shadow-sm dark:border-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
-                    : "border-emerald-400 bg-emerald-600 text-white shadow-sm dark:border-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300"
-                  : "border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-400 dark:hover:border-slate-500 dark:hover:bg-slate-600"
-              }`}
-            >
-              {meta.optionLabels?.[i] ?? opt}
-            </button>
-          ))}
-        </div>
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-semibold">{meta.label}</legend>
+          <div className="flex flex-wrap gap-2">
+            {meta.options!.map((opt, i) => (
+              <label key={opt} className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 px-2 text-sm has-checked:border-blue-500 has-checked:bg-blue-50 has-focus-visible:outline-2 dark:border-slate-600 dark:has-checked:bg-blue-950">
+                <input type="radio" name={id} id={i === 0 ? id : id + "-" + i}
+                  value={opt} checked={value === opt} aria-describedby={error ? id + "-error" : undefined}
+                  onChange={() => onChange(opt)} className="accent-blue-600" />
+                {meta.optionLabels?.[i] ?? opt}
+              </label>
+            ))}
+          </div>
+        </fieldset>
       ) : (
         <input
           id={id}
           aria-invalid={!!error}
-          aria-describedby={error ? id + "-error" : undefined}
+          aria-describedby={[id === "setting-activity_factor" && "activity-hint", error && id + "-error"].filter(Boolean).join(" ") || undefined}
           type={meta.type}
           step={meta.type === "number" ? "any" : undefined}
           placeholder={meta.placeholder}
@@ -212,13 +203,24 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
     <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-900">
       <div role="region" aria-labelledby={"settings-heading-" + group}>
         <h3 id={"settings-heading-" + group} className="text-sm font-semibold">
-          {profile ? "目標・身体情報" : "1日の摂取目標"}
+          {profile ? "身体情報と活動係数" : "1日の摂取目標"}
         </h3>
         <p className="mb-4 mt-1 text-sm text-slate-500 dark:text-slate-400">
-          {profile ? "性別・身長・年齢・活動係数" : "ホームと栄養ページで、摂取量と目標の差を表示します。"}
+          {profile ? "性別・身長・年齢・活動係数を最新の記録体重と合わせて、理論TDEEの計算に使用します。" : "ホームと栄養ページで、摂取量と目標の差を表示します。"}
         </p>
         <fieldset disabled={pending} className="min-w-0">
-          {profile ? <div className="grid gap-4 sm:grid-cols-2">{keys.map(field)}</div> : (
+          {profile ? (
+            <div className="space-y-5">
+              {field("sex")}
+              <div className="grid grid-cols-2 gap-3">{field("height_cm")}{field("age")}</div>
+              <div className="border-t pt-4 dark:border-slate-700">
+                {field("activity_factor")}
+                <p id="activity-hint" className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                  空欄の場合は未設定のまま、計算に1.55を使用します。
+                </p>
+              </div>
+            </div>
+          ) : (
             <>
               {field("target_calories_kcal")}
               {legacy != null && !saved.target_calories_kcal && (
