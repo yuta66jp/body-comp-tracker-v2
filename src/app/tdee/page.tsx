@@ -16,12 +16,11 @@ import {
   tdeeAsOf,
   calcTheoreticalTdee,
   calcTheoreticalWeightChangePerWeek,
-  calcTdeeConfidence,
   buildTdeeInterpretation,
 } from "@/lib/utils/calcTdee";
 import { fetchTdeeDailyLogs, fetchLatestUpdatedAt } from "@/lib/queries/dailyLogs";
 import { fetchActiveSeason } from "@/lib/queries/seasons";
-import { summaryAmounts, tdeeWeek } from "@/lib/utils/tdeeSummary";
+import { summaryAmounts, tdeeWeek, tdeeEvidence } from "@/lib/utils/tdeeSummary";
 import { fetchSettings } from "@/lib/queries/settings";
 import { fetchEnrichedLogs } from "@/lib/queries/analytics";
 import { mapToAppSettings } from "@/lib/domain/settings";
@@ -29,7 +28,7 @@ import type { CurrentPhase } from "@/lib/utils/energyBalance";
 import { PageShell } from "@/components/ui/PageShell";
 import { TableScroll } from "@/components/ui/TableScroll";
 import { toJstDateStr, addDaysStr, dateRangeStr } from "@/lib/utils/date";
-import { isRecordedCalories, recordedCaloriesOrNull } from "@/lib/utils/nutritionRecord";
+import { recordedCaloriesOrNull } from "@/lib/utils/nutritionRecord";
 
 export const revalidate = 3600;
 
@@ -114,23 +113,6 @@ export default async function TdeePage() {
   // ── frontend-computed metrics ─────────────────────────────────────────────
   // 以下は enrich.py の出力に含まれない。信頼度・ノイズ評価・実測変化量は rawLogs から算出する。
 
-  // TDEE 推定値の標準偏差 (信頼度判定に使用)
-  // 直近7暦日の tdee_estimated から算出する（日次ノイズの大きさを反映）。
-  const tdeeValues7 = enrichedRows
-    .filter((r) => d7Dates.has(r.log_date))
-    .map((r) => r.tdee_estimated)
-    .filter((v): v is number => v !== null);
-  const tdeeStdDev =
-    tdeeValues7.length > 1
-      ? (() => {
-          const mean = tdeeValues7.reduce((a, b) => a + b, 0) / tdeeValues7.length;
-          return Math.sqrt(
-            tdeeValues7.map((v) => (v - mean) ** 2).reduce((a, b) => a + b, 0) /
-              tdeeValues7.length
-          );
-        })()
-      : undefined;
-
   // 実測変化: 直近7暦日 vs 前7暦日 の平均体重差
   // batch canonical には存在しないため、フロント側で rawLogs から算出する。
   const last7 = sortedRaw.filter((d) => d7Dates.has(d.log_date));
@@ -143,29 +125,14 @@ export default async function TdeePage() {
     ? Math.round((avgW7 - avgWPrev7) * 100) / 100
     : null;
 
-  // 信頼度算出（直近7暦日内の記録日数・体重 stddev）
-  // batch canonical には存在しないため、フロント側で rawLogs から算出する。
-  const calDays = last7.filter((d) => isRecordedCalories(d.calories)).length;
-  const weightDays = weights7.length;
-  const weightStdDev =
-    weights7.length > 1 && avgW7 !== null
-      ? Math.sqrt(
-          weights7.map((w) => (w - avgW7) ** 2).reduce((a, b) => a + b, 0) / weights7.length
-        )
-      : undefined;
-
   // 収支・理論変化・解釈
   // 参照 TDEE は 14日平均（基準線）に揃える。7日平均は短期変化確認の補助指標であり、
   // 判断用 KPI（収支差分・理論変化・収支の解釈）は日次ノイズに強い 14日平均を基準にする。
   const balance = amounts.balance;
   const theoreticalWeightChange = calcTheoreticalWeightChangePerWeek(balance);
-  const confidence = calcTdeeConfidence({
-    calDays,
-    weightDays,
-    hasTdeeEstimate: avgTdee14d !== null,
-    weightStdDev,
-    tdeeStdDev,
-  });
+  const evidence = tdeeEvidence(amounts.week, enrichedRows, estimate.date, avgTdee14d !== null,
+    enrichedAvailability.status === "fresh" && estimate.date === today && season !== undefined && rawLogsResult.kind === "ok");
+  const confidence = evidence.confidence;
   const interpretation = buildTdeeInterpretation(balance, theoreticalWeightChange, measuredWeightChange);
 
   // テーブル用: rawLogs を主軸にして直近14日を表示（enriched にない新規エントリも反映）

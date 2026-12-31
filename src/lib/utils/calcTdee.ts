@@ -216,7 +216,7 @@ export function calcTheoreticalWeightChangePerWeek(
   return Math.round((balanceKcalPerDay * 7 / KCAL_PER_KG_FAT) * 100) / 100;
 }
 
-export type ConfidenceLevel = "high" | "medium" | "low";
+export type ConfidenceLevel = "high" | "medium" | "low" | "pending" | "previous";
 
 export interface TdeeConfidence {
   level: ConfidenceLevel;
@@ -261,59 +261,28 @@ export function smoothTdeeSeries(
   });
 }
 
-/**
- * @category helper
- *
- * TDEE 推定の信頼度を判定する。
- *
- * canonical 値 (tdee_estimated) が存在するか、直近7日の記録密度・変動幅を元に
- * UI 表示用の信頼度ラベルと説明文を返す。
- * TDEE ページの TdeeKpiCard に渡す用途。
- *
- * 判定基準:
- *   high   : calories + weight ともに直近7エントリ中 6日以上記録 かつ 体重標準偏差 ≤ 1.5 kg かつ TDEE σ ≤ 350 kcal
- *   medium : calories + weight ともに 4日以上、または変動が大きい
- *   low    : いずれかが 3日以下、または実測TDEE推定値なし
- */
+/** 直近7暦日の同日記録と変動幅に基づく表示用の目安。 */
 export function calcTdeeConfidence(params: {
-  calDays: number;
-  weightDays: number;
+  pairedDays: number;
   hasTdeeEstimate: boolean;
+  current?: boolean;
   weightStdDev?: number;
-  /** 直近7日 TDEE 推定値の標準偏差 (kcal) */
   tdeeStdDev?: number;
 }): TdeeConfidence {
-  const { calDays, weightDays, hasTdeeEstimate, weightStdDev, tdeeStdDev } = params;
-  const minDays = Math.min(calDays, weightDays);
-
-  if (!hasTdeeEstimate) {
-    return { level: "low", reason: "実測TDEE推定値がありません (ML バッチ未実行)" };
-  }
-  if (minDays < 4) {
-    return {
-      level: "low",
-      reason: `直近7日のうちカロリー/体重の両方が揃う日が ${minDays} 日のみです。データ不足のため参考値としてのみ扱ってください。`,
-    };
+  const { pairedDays, hasTdeeEstimate, current = true, weightStdDev, tdeeStdDev } = params;
+  if (!hasTdeeEstimate) return { level: "pending", reason: "14日平均を確認できないため、判定を保留しています。" };
+  if (!current) return { level: "previous", reason: "最新の記録を含む推定結果は未確認です。" };
+  if (pairedDays < 4) {
+    return { level: "low", reason: `体重と食事が同日に揃ったのは直近7日で${pairedDays}日です。` };
   }
   if (weightStdDev !== undefined && weightStdDev > 1.5) {
-    return {
-      level: "medium",
-      reason: `直近の体重変動が大きく推定が不安定です (σ ≈ ${weightStdDev.toFixed(1)} kg)。単日変動を平滑化した参考値です。`,
-    };
+    return { level: "medium", reason: "直近7日の体重の変動が大きいため、推定には幅があります。" };
   }
   if (tdeeStdDev !== undefined && tdeeStdDev > 350) {
-    return {
-      level: "medium",
-      reason: `TDEE推定の変動幅が大きい状態です (σ ≈ ${Math.round(tdeeStdDev)} kcal)。直近の体重変動が大きいため参考度は中程度です。`,
-    };
+    return { level: "medium", reason: "日別の推定消費量の変動が大きくなっています。" };
   }
-  if (minDays < 6) {
-    return {
-      level: "medium",
-      reason: `直近7日のうち ${minDays} 日分のデータで推定しています。`,
-    };
-  }
-  return { level: "high", reason: "直近7日のデータが十分に揃っています。" };
+  if (pairedDays < 6) return { level: "medium", reason: `直近7日のうち${pairedDays}日は体重と食事が揃っています。` };
+  return { level: "high", reason: "直近7日のうち6日以上で体重と食事が揃っています。" };
 }
 
 /**

@@ -180,43 +180,43 @@ describe("calcTheoreticalWeightChangePerWeek", () => {
 // ════════════════════════════════════════════════════════════════════════════
 
 describe("calcTdeeConfidence", () => {
-  it("TDEE推定なし → low", () => {
-    const r = calcTdeeConfidence({ calDays: 7, weightDays: 7, hasTdeeEstimate: false });
+  it("TDEE推定なし → 保留", () => {
+    const r = calcTdeeConfidence({ pairedDays: 7, hasTdeeEstimate: false });
+    expect(r.level).toBe("pending");
+  });
+
+  it("同日記録数 < 4 → low", () => {
+    const r = calcTdeeConfidence({ pairedDays: 3, hasTdeeEstimate: true });
     expect(r.level).toBe("low");
   });
 
-  it("最小日数 < 4 → low", () => {
-    const r = calcTdeeConfidence({ calDays: 3, weightDays: 7, hasTdeeEstimate: true });
-    expect(r.level).toBe("low");
-  });
-
-  it("最小日数 4〜5 → medium", () => {
-    const r = calcTdeeConfidence({ calDays: 5, weightDays: 7, hasTdeeEstimate: true });
+  it("同日記録数 4〜5 → medium", () => {
+    const r = calcTdeeConfidence({ pairedDays: 5, hasTdeeEstimate: true });
     expect(r.level).toBe("medium");
   });
 
   it("体重標準偏差 > 1.5 kg → medium", () => {
-    const r = calcTdeeConfidence({ calDays: 7, weightDays: 7, hasTdeeEstimate: true, weightStdDev: 2.0 });
+    const r = calcTdeeConfidence({ pairedDays: 7, hasTdeeEstimate: true, weightStdDev: 2.0 });
     expect(r.level).toBe("medium");
   });
 
   it("tdeeStdDev > 350 → medium", () => {
-    const r = calcTdeeConfidence({ calDays: 7, weightDays: 7, hasTdeeEstimate: true, tdeeStdDev: 400 });
+    const r = calcTdeeConfidence({ pairedDays: 7, hasTdeeEstimate: true, tdeeStdDev: 400 });
     expect(r.level).toBe("medium");
   });
 
   it("tdeeStdDev ≤ 350 かつ minDays ≥ 6 → high", () => {
-    const r = calcTdeeConfidence({ calDays: 7, weightDays: 6, hasTdeeEstimate: true, tdeeStdDev: 200 });
+    const r = calcTdeeConfidence({ pairedDays: 6, hasTdeeEstimate: true, tdeeStdDev: 200 });
     expect(r.level).toBe("high");
   });
 
-  it("最小日数 ≥ 6 かつ σ ≤ 1.5 → high", () => {
-    const r = calcTdeeConfidence({ calDays: 7, weightDays: 6, hasTdeeEstimate: true, weightStdDev: 1.0 });
+  it("同日記録数 ≥ 6 かつ σ ≤ 1.5 → high", () => {
+    const r = calcTdeeConfidence({ pairedDays: 6, hasTdeeEstimate: true, weightStdDev: 1.0 });
     expect(r.level).toBe("high");
   });
 
   it("reason が空文字でない", () => {
-    const r = calcTdeeConfidence({ calDays: 7, weightDays: 7, hasTdeeEstimate: true });
+    const r = calcTdeeConfidence({ pairedDays: 7, hasTdeeEstimate: true });
     expect(r.reason.length).toBeGreaterThan(0);
   });
 });
@@ -356,4 +356,8 @@ describe("batchTdeeAverage", () => {
     expect(batchTdeeAverage(enough, 7)).toBe(2300);
     expect(batchTdeeAverage(enough, 14)).toBe(2300);
   });
+});
+
+it.each([[3, "low"], [4, "medium"], [5, "medium"], [6, "high"]] as const)("同日記録 %d 日と標準偏差が境界値のとき", (pairedDays, level) => {
+  expect(calcTdeeConfidence({ pairedDays, hasTdeeEstimate: true, weightStdDev: 1.5, tdeeStdDev: 350 }).level).toBe(level);
 });
