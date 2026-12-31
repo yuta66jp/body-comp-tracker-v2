@@ -9,6 +9,7 @@
  * write 系はここに含めない。
  * UI 固有の表示文言はここに含めない。
  */
+import { buildExclusionList, buildLongEventBlocks, buildLongEventExclusionList, parseRunConfig, type LongEventBlock } from "@/lib/utils/backtestExclusion";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import type { ForecastBacktestRun, ForecastBacktestMetric, Json } from "@/lib/supabase/types";
@@ -218,6 +219,9 @@ export type PastRun = {
   dates: Record<string, string[] | null>;
   targetError: boolean;
   minimumDays: number | null;
+  exclusions: Record<string, string[] | null>;
+  blocks: LongEventBlock[];
+  tagError: boolean;
 };
 export type PastData = { daily: PastRun | null; sma7: PastRun | null; failures: string[] };
 
@@ -236,12 +240,34 @@ export async function fetchPast(): Promise<PastData> {
       failures.push(name);
       return null;
     }
+    const config = parseRunConfig(run.config);
+    const tags = run.train_min_date && run.train_max_date
+      ? await fetchFlaggedLogsForRun(run.train_min_date, run.train_max_date).catch(() => null) : null;
+    const excluded = "exclude_flagged_plus_recovery", long = "exclude_long_event_blocks";
+    const exclusions: PastRun["exclusions"] = {};
+    let blocks: LongEventBlock[] = [];
+    const settings = run.config;
+    if (tags?.kind === "ok" && settings && typeof settings === "object" && !Array.isArray(settings)
+      && Array.isArray(settings.manual_event_periods)) {
+      const { manualEventPeriods, recoveryDays, longEventThreshold, longEventRecoveryDays } = config;
+      if (cfgNum(run, "recovery_days") !== null) {
+        exclusions[excluded] = buildExclusionList(tags.data, recoveryDays, manualEventPeriods).map(x => x.date);
+      }
+      if (cfgNum(run, "long_event_threshold") !== null && cfgNum(run, "long_event_recovery_days") !== null) {
+        blocks = buildLongEventBlocks(tags.data, manualEventPeriods, longEventThreshold);
+        exclusions[long] = buildLongEventExclusionList(tags.data, manualEventPeriods,
+          longEventThreshold, longEventRecoveryDays).map(x => x.date);
+      }
+    }
     const dates: PastRun["dates"] = {};
     for (const metric of metrics.data) {
-      dates[metric.id] = targets?.kind === "ok" ? verifiedTargets(metric, targets.data) : null;
+      const excludedDays = exclusions[metric.eval_policy];
+      dates[metric.id] = targets?.kind === "ok"
+        ? verifiedTargets(metric, targets.data, excludedDays ? new Set(excludedDays) : undefined) : null;
     }
     return { run, metrics: metrics.data, dates, minimumDays: cfgNum(run, "sma7_min_periods"),
-      targetError: targets?.kind !== "ok" };
+      targetError: targets?.kind !== "ok", blocks, exclusions,
+      tagError: !!run.train_min_date && !!run.train_max_date && tags?.kind !== "ok" };
   }
   const { dailyRun, dailyError, sma7Run, sma7Error } = runs.data;
   const [daily, sma7] = await Promise.all([load(dailyRun, "単日", dailyError), load(sma7Run, "7日平均", sma7Error)]);
