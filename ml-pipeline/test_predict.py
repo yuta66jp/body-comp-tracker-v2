@@ -591,3 +591,28 @@ def test_frozen_weekly_plan():
     plan["updated_at"] = (now + DAY).isoformat()
     with pytest.raises(ValueError):
         read()
+
+def test_atomic_weekly_attempts():
+    from unittest.mock import MagicMock
+    from datetime import datetime, timezone
+    from weekly_context import snapshot
+    from weekly_store import attempts, save_attempts
+
+    now = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    logs = [dict(user_id=_OWNER_ID, log_date=str(d), weight=w)
+            for d, w in weekly_case([70] * 21).weights.items()]
+    snap = snapshot(_OWNER_ID, now, logs, [])
+    rows = attempts(snap, [], "np-test", None, publish=True)
+    assert [r["mode"] for r in rows] == ["served"] * 3
+    assert rows[0]["models"]["theta_k"]["value"] == 70
+    assert rows[1]["models"]["np"]["status"] == "failed"
+    assert all(r["mode"] == "preview" for r in attempts(snap, [], "test", None, publish=False))
+    client = MagicMock()
+    client.rpc.return_value.execute.return_value.data = _OWNER_ID
+    save_attempts(client, snap, rows)
+    client.rpc.assert_called_with("append_forecast_weeks", {"batch": rows})
+    with pytest.raises(ValueError):
+        save_attempts(client, snap, rows[:-1])
+    client.rpc.return_value.execute.return_value.data = None
+    with pytest.raises(SystemExit):
+        save_attempts(client, snap, rows)
