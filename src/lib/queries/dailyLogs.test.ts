@@ -9,6 +9,7 @@ import {
   fetchDashboardDailyLogs,
   fetchMacroDailyLogs,
   fetchTdeeDailyLogs,
+  fetchTdeeHistory,
   fetchLatestUpdatedAt,
   fetchSeasonHistoryDailyLogs,
   fetchDailyLogsForSettings,
@@ -462,5 +463,23 @@ describe("食事状態の投影", () => {
     mockLimit.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "nutrition_status" } });
     expect((await fetchMacroDailyLogs()).kind).toBe("error");
     expect(mockSelect).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("fetchTdeeHistory", () => {
+  it("上限より少ないページも実件数で続行し、不完全な結果を拒否", async () => {
+    const row = { log_date: "2026-12-29", calories: 2000, weight: 72 };
+    const range = jest.fn().mockResolvedValueOnce({ data: [row], count: 2, error: null })
+      .mockResolvedValueOnce({ data: [{ ...row, log_date: "2026-12-30" }], count: 2, error: null })
+      .mockResolvedValueOnce({ data: [], count: 1, error: null });
+    mockFrom.mockReturnValue({ select: mockSelect });
+    mockSelect.mockReturnValue({ lte: mockLte });
+    mockLte.mockReturnValue({ order: mockOrder });
+    mockOrder.mockReturnValue({ range });
+    const result = await fetchTdeeHistory("2026-12-30");
+    expect(result.kind === "ok" && result.data.length).toBe(2);
+    expect(range).toHaveBeenNthCalledWith(2, 1, 1000);
+    expect(mockLte).toHaveBeenLastCalledWith("log_date", "2026-12-30");
+    expect((await fetchTdeeHistory("2026-12-30")).kind).toBe("error");
   });
 });
