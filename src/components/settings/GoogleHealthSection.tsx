@@ -1,15 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import { useSettingsRow } from "./settingsRow";
+import { resolveSyncStatus } from "@/lib/googleHealth/syncStatus";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  Activity,
-  AlertCircle,
-  CheckCircle2,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-  Unlink,
+  CheckCircle2, RefreshCw, Unlink,
 } from "lucide-react";
 import type {
   GoogleHealthStatusApiResponse,
@@ -148,9 +145,15 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
   const [phase, setPhase] = useState<ActionPhase>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const isWorking = phase !== "idle";
   const statusMeta = STATUS_LABELS[status.status];
   const grantedScopeSet = new Set(status.grantedScopes);
+
+  const connected = status.status === "connected";
+  const knownFailure = connected && resolveSyncStatus("error", status.lastErrorCode) === "connected";
+  const lastSync = status.lastSyncAt ? formatJstDateTime(status.lastSyncAt) : "未同期";
+  useSettingsRow("health", knownFailure ? "同期未完了" : connected ? "連携中・" + lastSync : statusMeta.label);
 
   async function fetchStatusSnapshot(): Promise<GoogleHealthStatusSnapshot> {
     const response = await fetch("/api/google-health/status", { method: "GET" });
@@ -182,10 +185,8 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
   }
 
   async function disconnect() {
-    if (!window.confirm("Google Health 連携を解除しますか？保存済みの日次データは削除されません。")) {
-      return;
-    }
-
+    if (!confirming || isWorking) return;
+    setConfirming(false);
     setPhase("disconnecting");
     setNotice(null);
     setMessage(null);
@@ -218,148 +219,58 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
           }
         : null;
 
+  const hasConnection = status.status !== "not_connected" && status.status !== "error";
   return (
-    <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="rounded-xl bg-blue-50 p-2 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">
-            <Activity size={18} aria-hidden="true" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                Google Health
-              </h2>
-              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusMeta.badgeClassName}`}>
-                {statusMeta.label}
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-              {status.status === "connected" && status.lastErrorCode
-                ? "前回の同期は未完了です。ダッシュボードから再度同期してください。"
-                : statusMeta.description}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {primaryAction && (
-            <a
-              href={primaryAction.href}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400"
-            >
-              <ShieldCheck size={15} aria-hidden="true" />
-              {primaryAction.label}
-            </a>
-          )}
-          {status.status === "error" && (
-            <button
-              type="button"
-              onClick={refreshStatus}
-              disabled={isWorking}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-            >
-              {phase === "refreshing" ? (
-                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <RefreshCw size={15} aria-hidden="true" />
-              )}
-              状態を再確認
-            </button>
-          )}
-          {status.status !== "not_connected" && (
-            <button
-              type="button"
-              onClick={disconnect}
-              disabled={isWorking}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-700/60 dark:hover:bg-rose-900/20 dark:hover:text-rose-300"
-            >
-              {phase === "disconnecting" ? (
-                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Unlink size={15} aria-hidden="true" />
-              )}
-              連携を解除
-            </button>
-          )}
-        </div>
+    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-900">
+      {notice && <p role="status" className="rounded-xl bg-blue-50 p-3 dark:bg-blue-950">{notice}</p>}
+      {message && <p role="status" className="text-emerald-700 dark:text-emerald-300">{message}</p>}
+      {errorMessage && <p role="alert" className="text-rose-700 dark:text-rose-300">{errorMessage}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="font-semibold">接続状態</h3>
+        <span className={"rounded-full px-3 py-1 text-xs font-semibold " + statusMeta.badgeClassName}>{statusMeta.label}</span>
       </div>
-
-      <div aria-live="polite" className="space-y-3">
-        {notice && (
-          <p role="status" className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:bg-blue-900/20 dark:text-blue-200">
-            {notice}
-          </p>
-        )}
-        {message && (
-          <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-700/50 dark:bg-emerald-900/20 dark:text-emerald-300">
-            {message}
-          </div>
-        )}
-        {errorMessage && (
-          <div className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-700/50 dark:bg-rose-900/20 dark:text-rose-300">
-            {errorMessage}
-          </div>
-        )}
-      </div>
-
-      <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/70">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-            権限
-          </p>
-          <div className="mt-3 space-y-2">
-            {status.requiredScopes.map((scope) => {
-              const isGranted = grantedScopeSet.has(scope);
-              return (
-                <div key={scope} className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                      {getScopeLabel(scope)}
-                    </p>
-                    <p className="truncate text-xs text-slate-400 dark:text-slate-500" title={scope}>
-                      {scope}
-                    </p>
-                  </div>
-                  {isGranted ? (
-                    <CheckCircle2 size={16} className="flex-shrink-0 text-emerald-500 dark:text-emerald-400" aria-label="許可済み" />
-                  ) : (
-                    <AlertCircle size={16} className="flex-shrink-0 text-amber-500 dark:text-amber-400" aria-label="不足" />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/70">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-            状態
-          </p>
-          <dl className="mt-3 space-y-3">
-            <div>
-              <dt className="text-xs text-slate-400 dark:text-slate-500">最終確認</dt>
-              <dd className="mt-0.5 text-sm font-medium text-slate-600 dark:text-slate-300">
-                {formatJstDateTime(status.lastCheckedAt)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate-400 dark:text-slate-500">最終同期</dt>
-              <dd className="mt-0.5 text-sm font-medium text-slate-600 dark:text-slate-300">
-                {status.lastSyncAt ? formatJstDateTime(status.lastSyncAt) : "未同期"}
-              </dd>
-            </div>
-            {status.lastErrorCode && (
-              <div>
-                <dt className="text-xs text-slate-400 dark:text-slate-500">エラーコード</dt>
-                <dd className="mt-0.5 break-all text-sm font-medium text-slate-600 dark:text-slate-300">
-                  {status.lastErrorCode}
-                </dd>
+      {hasConnection && <dl className="flex flex-wrap justify-between gap-1"><dt>最終同期</dt><dd>{lastSync}</dd></dl>}
+      {knownFailure ? <p>前回の同期は未完了です。ダッシュボードから再度同期してください。</p> :
+        <p className="text-slate-600 dark:text-slate-300">{statusMeta.description}</p>}
+      {status.status === "scope_missing" && status.missingScopes.length > 0 && (
+        <p className="break-words">必要な権限　{status.missingScopes.map(getScopeLabel).join("、")}</p>
+      )}
+      {connected && (!status.lastSyncAt || knownFailure) && (
+        <Link href="/" className="inline-flex min-h-11 items-center font-semibold text-blue-700 dark:text-blue-300">ホームで同期を確認</Link>
+      )}
+      {primaryAction && <a href={primaryAction.href} className="inline-flex min-h-11 items-center rounded-xl bg-blue-600 px-4 font-semibold text-white">{primaryAction.label}</a>}
+      {status.status === "error" && (
+        <button type="button" onClick={refreshStatus} disabled={isWorking} className="flex min-h-11 items-center gap-2 rounded-xl border px-4">
+          <RefreshCw size={16} aria-hidden />{isWorking ? "確認中…" : "状態を再確認"}
+        </button>
+      )}
+      {hasConnection && (
+        <details className="border-t pt-2 dark:border-slate-700">
+          <summary className="cursor-pointer py-3 font-semibold">連携するデータと権限</summary>
+          <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">最終確認　{formatJstDateTime(status.lastCheckedAt)}</p>
+          {status.requiredScopes.map(scope => (
+            <div key={scope} className="border-b py-3 dark:border-slate-800">
+              <div className="flex flex-wrap justify-between gap-1">
+                <span>{getScopeLabel(scope)}</span>
+                {grantedScopeSet.has(scope) ? <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300"><CheckCircle2 size={15} aria-hidden />許可済み</span> : <span>権限が必要</span>}
               </div>
-            )}
-          </dl>
-        </div>
-      </div>
+              <p className="mt-1 text-xs text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{scope}</p>
+            </div>
+          ))}
+          {confirming ? (
+            <div className="mt-4 rounded-xl border border-rose-300 p-3">
+              <p>解除すると今後の同期が停止します。保存済みの日次データは残ります。</p>
+              <div className="mt-3 flex flex-wrap gap-3">
+                <button type="button" className="min-h-11" onClick={() => setConfirming(false)}>キャンセル</button>
+                <button type="button" className="min-h-11 rounded-xl bg-rose-700 px-3 text-white" onClick={disconnect}>解除を確定</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="mt-3 flex min-h-11 items-center gap-2 text-rose-700 dark:text-rose-300"
+              disabled={isWorking} onClick={() => setConfirming(true)}><Unlink size={15} aria-hidden />{isWorking ? "解除中…" : "連携を解除"}</button>
+          )}
+        </details>
+      )}
     </section>
   );
 }
