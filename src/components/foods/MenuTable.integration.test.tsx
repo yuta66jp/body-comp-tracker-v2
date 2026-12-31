@@ -446,3 +446,19 @@ it("分量編集中の行を固定し、未追加分を無視して保存しな�
     name: "鶏飯セット", recipe: [{ name: "鶏むね肉", amount: 100 }, { name: "白米", amount: 150 }],
   }));
 });
+
+it("保存失敗後も下書きを保持し、編集対象を変更する前に確認する", async () => {
+  mockUpdateMenu.mockRejectedValueOnce(new Error("offline"));
+  render(<MenuTable initialMenus={INITIAL_MENUS} foods={FOODS} />);
+  fireEvent.click(screen.getAllByText("編集")[0]!);
+  fireEvent.change(screen.getByLabelText("白米の分量 (g)"), { target: { value: "88" } });
+  fireEvent.click(screen.getByText("保存"));
+  await screen.findByText(/再試行してください/);
+  fireEvent.click(screen.getByText("新規セット"));
+  fireEvent.click(screen.getByText("入力を続ける"));
+  const amount = screen.getByLabelText("白米の分量 (g)");
+  expect(amount).toHaveValue(88);
+  fireEvent.keyDown(amount, { key: "Escape" });
+  fireEvent.click(screen.getByText("破棄して閉じる"));
+  expect(amount).not.toBeInTheDocument();
+});

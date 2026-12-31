@@ -114,3 +114,15 @@ it("材料を選んだまま送信すると追加操作に戻し、確定後に�
   await screen.findByText("料理を保存しました");
   expect(saveRecipe).toHaveBeenCalledWith(expect.objectContaining({ ingredients: [{ ...RECIPE_INGREDIENT, grams: 155 }] }));
 });
+
+it("未追加の材料とメモを破棄確認から戻っても維持する", () => {
+  mount();
+  fireEvent.click(screen.getByText("新規料理"));
+  fireEvent.change(screen.getByLabelText("メモ（任意）"), { target: { value: "下書き" } });
+  fireEvent.change(screen.getByLabelText("追加する材料"), { target: { value: RECIPE_FOOD.name } });
+  fireEvent.click(screen.getByText("キャンセル"));
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.getByLabelText("追加する材料")).toHaveValue(RECIPE_FOOD.name);
+  expect(screen.getByDisplayValue("下書き")).toBeVisible();
+  expect(saveRecipe).not.toHaveBeenCalled();
+});

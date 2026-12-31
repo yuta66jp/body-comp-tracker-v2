@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useTransition } from "react";
+import { useDraftGuard } from "./useDraftGuard";
 import { saveRecipe, setRecipeArchived } from "@/app/actions/recipes";
 import { useRecipeList } from "@/lib/hooks/useRecipeList";
 import { calcRecipeNutrition, ingredientFromFood, NUTRIENT_KEYS, positiveRecipeAmount } from "@/lib/recipes";
@@ -22,7 +23,8 @@ function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
   onSaved: (recipe: Recipe) => void;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState(recipe ? `${recipe.name}${copy ? "（コピー）" : ""}` : "");
+  const initialName = recipe ? `${recipe.name}${copy ? "（コピー）" : ""}` : "";
+  const [name, setName] = useState(initialName);
   const [note, setNote] = useState(recipe?.note ?? "");
   const [items, setItems] = useState(() => (recipe?.ingredients ?? []).map((item) => ({ ingredient: item, grams: String(item.grams) })));
   const addButton = useRef<HTMLButtonElement>(null);
@@ -34,6 +36,11 @@ function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
   const validIngredients = items.every((item) => positiveRecipeAmount(item.grams) !== null)
     ? items.map((item) => ({ ...item.ingredient, grams: Number(item.grams) })) : null;
   const preview = validIngredients && NUTRIENT_KEYS.every((key) => Number.isFinite(calcRecipeNutrition(validIngredients)[key])) ? validIngredients : null;
+
+  const dirty = name !== initialName || note !== (recipe?.note ?? "") || !!foodName || amount !== "100"
+    || items.length !== (recipe?.ingredients.length ?? 0)
+    || items.some(({ ingredient, grams }, index) => ingredient !== recipe?.ingredients[index] || grams !== String(ingredient.grams));
+  const guard = useDraftGuard(dirty, pending, onCancel);
 
   function addMaterial() {
     const grams = positiveRecipeAmount(amount);
@@ -86,7 +93,8 @@ function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-800 dark:bg-emerald-950/30">
+    <form onKeyDown={guard.onKeyDown} onSubmit={submit} noValidate className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-800 dark:bg-emerald-950/30">
+      {guard.dialog}
       <fieldset disabled={pending} className="space-y-4">
         <legend className="mb-3 text-sm font-semibold">{recipe && !copy ? "料理を編集" : "料理を新規登録"}</legend>
         <p className="text-xs text-slate-500 dark:text-slate-400">材料は1食分（1人前）の量を入力してください。</p>
@@ -142,7 +150,7 @@ function RecipeForm({ foods, recipe, copy, onSaved, onCancel }: {
         <p className="text-sm font-medium" aria-live="polite">{preview ? <RecipeNutritionLabel ingredients={preview} /> : "使用量を確認してください"}</p>
         {saveError && <p role="alert" className="text-sm text-rose-600">{saveError}</p>}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onCancel} className={buttonClass}>キャンセル</button>
+          <button type="button" onClick={() => guard.request()} className={buttonClass}>キャンセル</button>
           <button type="submit" className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">{pending ? "保存中..." : "料理を保存"}</button>
         </div>
       </fieldset>
