@@ -2,18 +2,11 @@
 /**
  * ThemeSection — 設定画面のテーマ切り替えセクション
  *
- * ライト / システム / ダーク の 3 択セグメントコントロール。
- * 選択状態は useTheme フックが localStorage に保存し、再訪時にも維持される。
- *
- * ## UI 仕様
- *   - ラジオグループ (role="radiogroup") で Light / System / Dark を排他選択
- *   - 切り替えは即時 UI に反映される
- *   - settings フォームの保存ボタンとは独立 (localStorage のみ)
- *
- * #382 で追加。
+ * ライト・システム・ダークの選択を現在のブラウザで即時反映する。
  */
 
 import { Sun, Monitor, Moon } from "lucide-react";
+import { useSettingsRow } from "./settingsRow";
 import { useTheme } from "@/lib/hooks/useTheme";
 import type { Theme } from "@/lib/hooks/useTheme";
 
@@ -25,43 +18,31 @@ const OPTIONS: { value: Theme; label: string; icon: React.ReactNode }[] = [
 
 export function ThemeSection() {
   const { theme, setTheme } = useTheme();
-
+  useSettingsRow("theme", OPTIONS.find(option => option.value === theme)?.label);
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-      <div className="mb-4">
-        <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">テーマ</h2>
-        <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-          アプリの配色を選択します。「システム」は OS の設定に自動追従します。
-        </p>
+    <fieldset className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-900">
+      <legend className="sr-only">テーマ選択</legend>
+      <h3 className="font-semibold">このブラウザの表示</h3>
+      <p className="mb-5 mt-1 text-sm text-slate-600 dark:text-slate-300">
+        選ぶとこのブラウザにすぐ反映されます。「システム」は端末の配色に合わせて切り替わります。
+      </p>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-3">
+        {OPTIONS.map(({ value, label, icon }) => (
+          <label key={value} className="cursor-pointer rounded-xl border border-slate-300 p-2 has-checked:border-blue-600 has-checked:ring-1 has-checked:ring-blue-600 has-focus-visible:outline-2 has-focus-visible:outline-offset-4 dark:border-slate-600 dark:has-checked:border-blue-400">
+            <span aria-hidden className={"mb-3 block rounded-lg border border-slate-200 p-2 " +
+              (value === "dark" ? "bg-slate-900" : value === "system" ? "bg-linear-to-r from-white from-50% to-slate-900 to-50%" : "bg-white")}>
+              <span className="mb-2 block h-2 w-1/3 rounded-full bg-blue-500" />
+              <span className="block h-6 rounded border border-slate-400/40 bg-slate-400/20" />
+              <span className="mt-2 block h-1.5 w-2/3 rounded-full bg-slate-400" />
+            </span>
+            <span className="flex flex-wrap items-center justify-center gap-1.5 text-sm font-medium">
+              <input type="radio" name="theme" value={value} checked={theme === value}
+                onChange={() => setTheme(value)} className="size-4 accent-blue-600" />
+              <span aria-hidden>{icon}</span>{label}
+            </span>
+          </label>
+        ))}
       </div>
-
-      <div
-        role="radiogroup"
-        aria-label="テーマ選択"
-        className="inline-flex gap-2"
-      >
-        {OPTIONS.map(({ value, label, icon }) => {
-          const isSelected = theme === value;
-          return (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              onClick={() => setTheme(value)}
-              className={[
-                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
-                isSelected
-                  ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700",
-              ].join(" ")}
-            >
-              {icon}
-              {label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    </fieldset>
   );
 }
