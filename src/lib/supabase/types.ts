@@ -905,12 +905,12 @@ export type MacroDailyLog = Pick<DailyLog, "log_date" | "weight" | "calories" | 
 
 /**
  * TDEE ページ専用の daily_logs projection 型。
- * fetchTdeeDailyLogs() が取得する 3 列に対応する。
+ * fetchTdeeDailyLogs() が取得する 5 列に対応する。
  *
  * 除外列: protein / fat / carbs / is_* フラグ / had_bowel_movement /
  *         training_type / work_mode / note / leg_flag / updated_at — TDEE 計算で不要なため除外。
  */
-export type TdeeDailyLog = Pick<DailyLog, "log_date" | "weight" | "calories">;
+export type TdeeDailyLog = Pick<DailyLog, "log_date" | "weight" | "calories" | "season_id" | "nutrition_status">;
 
 export type GoogleHealthDailyMetricRow = Database["public"]["Tables"]["google_health_daily_metrics"]["Row"];
 export type GoogleHealthConnectionRow = Database["private"]["Tables"]["google_health_connections"]["Row"];

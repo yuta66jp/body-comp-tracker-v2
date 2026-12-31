@@ -173,7 +173,9 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 | `training_type` | RecentLogsTable, calendarUtils (タグ表示) | null 許容 |
 | `work_mode` | RecentLogsTable, calendarUtils (タグ表示) | null 許容 |
 | `had_bowel_movement` | RecentLogsTable, calendarUtils (タグ表示) | null 許容 |
-| `updated_at` | stale 判定 (`MAX(updated_at)` → fetchEnrichedLogs に渡す) | **全ログ分が必要** |
+| nutrition_status | 食事の確定状態 | 旧形式では省略 |
+| season_id | 所属シーズン | 未所属は null |
+| updated_at | 更新判定用に別取得 | 末日以前の最新更新 |
 | `season_id` | buildMonthlySeasonSummary | `seasons.id` と照合。null は未所属、未取得・参照先不明は所属不明。未入力日は数えない |
 
 睡眠・歩数・HRV・安静時心拍数は `daily_logs` ではなく `google_health_daily_metrics` から別 query で取得し、日付でマージする。
@@ -222,7 +224,7 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 
 ### 2-3. TDEE (`src/app/tdee/page.tsx`)
 
-**使用クエリ:** `fetchTdeeDailyLogs(180)` + `fetchLatestUpdatedAt()` (3列・DESC LIMIT 180 — #166 実装済み)
+**使用クエリ:** fetchTdeeDailyLogs(days, today) は日本時間の末日までの指定暦日を5列で取得する。fetchLatestUpdatedAt(today) も未来日を除外し、過去の訂正を拾う（#1046）。
 
 **実際に参照する列:**
 
