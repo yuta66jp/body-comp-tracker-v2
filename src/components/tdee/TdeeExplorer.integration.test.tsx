@@ -18,6 +18,38 @@ const source: TimelineSource = {
   })),
 };
 const change = (value: string) => fireEvent.change(screen.getByRole("combobox", { name: "グラフと日別の表示期間" }), { target: { value } });
+const dailyToggle = () => screen.getByRole("button", { name: "日別の内訳" });
+
+it("長い前シーズンの初回取得中も日別を開いたままにし、取得後はその期間の先頭ページを表示する", async () => {
+  const previous = {
+    id: 1, phase: "Cut", status: "completed", startDate: "2026-01-01", endDate: "2026-09-30", monthlyPlanStartDate: null,
+  } as const;
+  (loadTdeeHistory as jest.Mock).mockResolvedValueOnce({
+    kind: "ok", data: [{ log_date: previous.endDate, weight: 70, calories: 1890 }, ...source.logs],
+  });
+  render(<TdeeExplorer source={{ ...source, seasons: [previous] }} />);
+  fireEvent.click(dailyToggle());
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "Home" });
+  expect(screen.getByText("5 / 5")).toBeVisible();
+  change("previous");
+  expect(dailyToggle()).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByRole("region", { name: "選択日の詳細" })).toBeNull();
+  expect(await screen.findByRole("table")).toHaveTextContent("1,890 kcal");
+  expect(screen.getByText("2026-09-24〜2026-09-30")).toBeVisible();
+  expect(screen.getByRole("button", { name: "新しい日" })).toBeDisabled();
+});
+
+it.each([false, true])("全期間の取得完了で閉じた日別を開かない（取得中に閉じる %s）", async closeDuringLoad => {
+  (loadTdeeHistory as jest.Mock).mockResolvedValueOnce({ kind: "ok", data: source.logs });
+  render(<TdeeExplorer source={source} />);
+  if (closeDuringLoad) fireEvent.click(dailyToggle());
+  change("all");
+  if (closeDuringLoad) fireEvent.click(dailyToggle());
+  await screen.findByText("2026-10-01〜2026-12-30");
+  expect(dailyToggle()).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("table")).toBeNull();
+});
 
 it("期間は初期30日。先の全期間リクエストで後から選んだ14日間を上書きしない", async () => {
   let finish!: () => void;
@@ -26,21 +58,29 @@ it("期間は初期30日。先の全期間リクエストで後から選んだ14
   }));
   render(<TdeeExplorer source={source} />);
   expect(screen.getByRole("combobox", { name: "グラフと日別の表示期間" })).toHaveValue("30");
+  fireEvent.click(dailyToggle());
   change("all");
   expect(screen.getByText("履歴を読み込み中…")).toBeInTheDocument();
   change("14");
   await act(async () => finish());
   expect(screen.getByRole("combobox", { name: "グラフと日別の表示期間" })).toHaveValue("14");
   expect(screen.queryByRole("alert")).toBeNull();
+  expect(dailyToggle()).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText("1 / 2")).toBeVisible();
 });
 
 it("取得失敗時は全期間と誤認させず再試行する", async () => {
   (loadTdeeHistory as jest.Mock).mockResolvedValueOnce({ kind: "error" })
     .mockResolvedValueOnce({ kind: "ok", data: [{ log_date: "2020-05-01", calories: 2000, weight: 72 }, ...source.logs] });
   render(<TdeeExplorer source={source} />);
+  fireEvent.click(dailyToggle());
   change("all");
-  fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+  const retry = await screen.findByRole("button", { name: "再試行" });
+  expect(dailyToggle()).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByRole("table")).toBeNull();
+  fireEvent.click(retry);
   expect(await screen.findByText(/2020[-/]0?5[-/]0?1/)).toBeInTheDocument();
+  expect(screen.getByRole("table")).toBeVisible();
 });
 
 it("初期2本、TDEE推移、設定の追加系列を切り替え、期間は維持", () => {

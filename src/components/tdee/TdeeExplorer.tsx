@@ -142,19 +142,25 @@ export function TdeeExplorer({ source, children }: { source: TimelineSource; chi
           first={index === 0} last={index === days.length - 1} move={step} onClose={close} /></div>}
       </section>
       {children}
-      {!failure && !loading && days.length > 0 && (
+      {days.length > 0 && (
         <TdeeSection title="日別の内訳" onOpen={() => {
           if (chosen) setPage(Math.floor((days.length - 1 - index) / 7));
         }}>
-          <div ref={list}>
-            <TdeeDailyTable data={days} page={page} selected={date} onPage={setPage} onSelect={i => {
-              pick(i, "list");
-              requestAnimationFrame(() => {
-                const button = detail.current?.querySelector<HTMLButtonElement>('button[aria-label="日付の選択を解除"]');
-                button?.focus({ preventScroll: true });
-                detail.current?.scrollIntoView?.({ block: "nearest" });
-              });
-            }} />
+          <div ref={list} aria-busy={loading}>
+            {loading || failure ? (
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {loading ? "日別の記録を読み込み中…" : "日別の記録を取得できませんでした。グラフ欄から再試行してください。"}
+              </p>
+            ) : (
+              <TdeeDailyTable data={days} page={page} selected={date} onPage={setPage} onSelect={i => {
+                pick(i, "list");
+                requestAnimationFrame(() => {
+                  const button = detail.current?.querySelector<HTMLButtonElement>('button[aria-label="日付の選択を解除"]');
+                  button?.focus({ preventScroll: true });
+                  detail.current?.scrollIntoView?.({ block: "nearest" });
+                });
+              }} />
+            )}
           </div>
         </TdeeSection>
       )}
