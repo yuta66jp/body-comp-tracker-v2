@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { addDaysStr, toJstDateStr } from "../src/lib/utils/date";
+import { macroFixture } from "./macroFixture";
 import { loginForWrite } from "./writeSession";
 
 // テストデータは run-smoke.mjs がジョブ終了時に一時環境ごと回収する。
@@ -243,4 +244,92 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
     await expect(list).toHaveAttribute("aria-expanded", "false");
     await expect(monthly).toBeHidden();
   }
+});
+test("栄養の共通例をPC・スマホで閲覧しても保存値は変わらない", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  const { client, userId } = await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");
+  // ホームの保存シナリオが使う直近の記録から十分離れた過去の週を利用する。
+  const end = addDaysStr(toJstDateStr(), -84)!;
+  const yesterday = addDaysStr(end, -1)!;
+  const goals = { target_calories_kcal: 2200, target_protein_g: 160, target_fat_g: 60, target_carbs_g: 255 };
+  expect((await client.from("settings").upsert(Object.entries(goals).map(([key, value_num]) => ({
+    key, user_id: userId, value_num,
+  })))).error).toBeNull();
+  for (const { log_date, nutrition_status, ...values } of macroFixture(end)) {
+    const { error } = nutrition_status === null
+      ? await client.rpc("save_daily_log_partial", { p_log_date: log_date, p_fields: values })
+      : await client.rpc("save_daily_log_with_status", { p_log_date: log_date, p_fields: { ...values, nutrition_status } });
+    expect(error).toBeNull();
+  }
+  const read = async () => {
+    const { data, error } = await client.from("daily_logs")
+      .select("log_date,weight,calories,protein,fat,carbs,nutrition_status,nutrition_revision")
+      .eq("user_id", userId).gte("log_date", addDaysStr(end, -14)!).lte("log_date", end).order("log_date");
+    expect(error).toBeNull();
+    expect(data).toHaveLength(15);
+    return data;
+  };
+  const before = await read();
+  const main = page.getByRole("main");
+  const average = main.getByRole("group", { name: "カロリーの1日平均" });
+  const trend = main.getByRole("region", { name: "摂取量の推移" });
+  const detail = main.getByRole("region", { name: "選択日の栄養内訳" });
+  const button = (name: string) => main.getByRole("button", { name, exact: true });
+  for (const [width, height] of [[1440, 960], [1024, 768], [390, 844], [375, 812]] as const) {
+    const mobile = width < 768;
+    await page.setViewportSize({ width, height });
+    await page.goto(`/macro?end=${end}`);
+    await expect(average).toContainText("2,028");
+    await expect(average).toContainText("−172 kcal");
+    await expect(main.getByRole("group", { name: "タンパク質の1日平均" })).toContainText("140 g");
+    await expect(trend.getByText("目標 2,200 kcal")).toBeVisible();
+    // 途中に欠測日があっても、入力中の棒だけが斜線になる。
+    await expect(trend.locator('rect[fill^="url"]')).toHaveCount(1);
+    await expect(button("日別の内訳")).toHaveAttribute("aria-expanded", "false");
+    await expect(detail).toHaveCount(0);
+    await expect(main.getByRole("link", { name: /食事|記録|編集|確定/ })).toHaveCount(0);
+    const values = (await main.innerText()).match(/[+−]?\d[\d,]*(?:\.\d+)?\s*(?:kcal|kg|g|%)/g);
+    expect(values).toHaveLength(mobile ? 9 : 12);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const bottom = await page.locator("nav:visible").evaluateAll(nodes => Math.min(innerHeight,
+      ...nodes.filter(n => getComputedStyle(n).position === "fixed").map(n => n.getBoundingClientRect().top)));
+    expect(await trend.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(bottom);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width !== 390 && width !== 1440) continue;
+
+    await main.getByRole("link", { name: "前の7日間" }).click();
+    await expect(average).toContainText("2,000");
+    await main.getByRole("link", { name: "次の7日間" }).click();
+    await expect(average).toContainText("2,028");
+    if (mobile) await main.getByRole("combobox", { name: "平均の比較対象" }).selectOption("前7日比");
+    else await button("前7日比").click();
+    await expect(average).toContainText("+28 kcal");
+    await button("集計の詳細").click();
+    await expect(main.getByText(/対象4日、PFC由来は平均2,015/)).toBeVisible();
+    await button("集計の詳細").click();
+    if (mobile) await button("PFCバランス").click();
+    await expect(main.getByLabel("PFCの熱量比")).toContainText("28%");
+    if (mobile) await button("PFCバランス").click();
+    await main.getByLabel("推移と日別内訳の期間").selectOption("14");
+    await main.getByLabel("推移を表示する指標").selectOption("fat");
+    await trend.locator(`#macro-bar-${yesterday}`).click();
+    await expect(detail).toContainText("目標差 +15 g");
+    await main.getByLabel("推移を表示する指標").selectOption("calories");
+    await button("翌日").click();
+    await expect(detail).toContainText("入力中（週集計外）");
+    await expect(detail).toContainText("目標まで 1,580 kcal");
+    await button("選択日の詳細を閉じる").click();
+    await expect(trend.locator(`#macro-bar-${end}`)).toBeFocused();
+    await button("日別の内訳").click();
+    await main.getByLabel("日別の絞り込み").selectOption("入力中");
+    await expect(main.getByRole("table")).toContainText("620 kcal");
+    await button("絞り込みを解除").click();
+    await main.locator(`#macro-row-${yesterday}`).click();
+    await expect(detail).toContainText("2,043 kcal");
+    await expect(trend.locator(`#macro-bar-${yesterday}`)).toHaveAttribute("aria-pressed", "true");
+    await main.getByRole("link", { name: "直近へ" }).click();
+    await expect(button("次の7日間")).toBeDisabled();
+    await expect(detail).toHaveCount(0);
+  }
+  expect(await read()).toEqual(before);
 });
