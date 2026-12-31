@@ -15,7 +15,7 @@ jest.mock("@/lib/queries/dailyLogs", () => ({
   fetchLatestUpdatedAt: async () => null,
 }));
 jest.mock("@/lib/queries/settings", () => ({ fetchSettings: () => mockSettings() }));
-jest.mock("@/lib/queries/seasons", () => ({ fetchActiveSeason: () => mockSeason() }));
+jest.mock("@/lib/queries/seasons", () => ({ fetchSeasons: () => mockSeason(), selectActiveSeason: () => ({ kind: "ok", data: null }) }));
 jest.mock("@/lib/queries/analytics", () => ({ fetchEnrichedLogs: () => mockEnriched() }));
 jest.mock("@/components/tdee/TdeeRefreshButton", () => ({ TdeeRefreshButton: () => <button>表示を更新</button> }));
 jest.mock("@/components/tdee/TdeeDetailChart", () => ({ TdeeDetailChart: () => <div>グラフ表示</div> }));
@@ -32,7 +32,7 @@ const payload = (status: string, count: number) => ({
 
 beforeEach(() => {
   mockRaw.mockReturnValue(ok([{ log_date: day, weight: 72, calories: 2200, nutrition_status: "confirmed" }]));
-  mockSeason.mockReturnValue(ok(null));
+  mockSeason.mockReturnValue(ok([]));
   mockSettings.mockReturnValue(ok(mapToAppSettings([])));
   mockEnriched.mockReturnValue(payload("fresh", 11));
 });

@@ -19,7 +19,7 @@ import {
   buildTdeeInterpretation,
 } from "@/lib/utils/calcTdee";
 import { fetchTdeeDailyLogs, fetchLatestUpdatedAt } from "@/lib/queries/dailyLogs";
-import { fetchActiveSeason } from "@/lib/queries/seasons";
+import { fetchSeasons, selectActiveSeason } from "@/lib/queries/seasons";
 import { summaryAmounts, tdeeEvidence } from "@/lib/utils/tdeeSummary";
 import { fetchSettings } from "@/lib/queries/settings";
 import { fetchEnrichedLogs } from "@/lib/queries/analytics";
@@ -32,12 +32,17 @@ export const revalidate = 3600;
 
 export default async function TdeePage() {
   const today = toJstDateStr();
-  const [rawLogsResult, settingsResult, latestUpdatedAt, seasonResult] = await Promise.all([
+  const [rawLogsResult, settingsResult, latestUpdatedAt, seasonsResult] = await Promise.all([
     fetchTdeeDailyLogs(180 + 13, today),
     fetchSettings(),
     fetchLatestUpdatedAt(today),
-    fetchActiveSeason(),
+    fetchSeasons(),
   ]);
+  const seasonResult = seasonsResult.kind === "ok" ? selectActiveSeason(seasonsResult.data) : seasonsResult;
+  const seasons = seasonsResult.kind === "ok" && seasonResult.kind === "ok"
+    ? seasonsResult.data.map(({ id, phase, status, startDate, endDate, monthlyPlanStartDate }) =>
+        ({ id, phase, status, startDate, endDate, monthlyPlanStartDate }))
+    : [];
 
   // QueryResult を展開。エラー時はフォールバック値で graceful degradation を維持する。
   const rawLogs = rawLogsResult.kind === "ok" ? rawLogsResult.data : [];
@@ -153,8 +158,8 @@ export default async function TdeePage() {
             season: season === undefined, settings: settingsResult.kind === "error" }}
           interpretation={interpretation}
         />
-        <TdeeExplorer key={[today, latestUpdatedAt, estimate.date, enrichedAvailability.status].join(":")} source={{
-          today, logs: rawLogs, estimates: enrichedRows, theoretical: theoreticalTdee,
+        <TdeeExplorer key={[today, latestUpdatedAt, estimate.date, enrichedAvailability.status, JSON.stringify(seasons)].join(":")} source={{
+          today, seasons, logs: rawLogs, estimates: enrichedRows, theoretical: theoreticalTdee,
           season: season && { id: season.id, phase: season.phase, startDate: season.startDate, monthlyPlanStartDate: season.monthlyPlanStartDate },
           fresh: enrichedAvailability.status === "fresh", phase: currentPhase,
         }} />

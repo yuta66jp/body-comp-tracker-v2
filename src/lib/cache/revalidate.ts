@@ -72,6 +72,7 @@ export function revalidateAfterSettingsMutation(): void {
  * season情報とdaily_logs.season_idを参照する画面を再検証する。
  */
 export function revalidateAfterCompletedSeasonMutation(): void {
+  revalidatePath("/tdee");
   revalidatePath("/");
   revalidatePath("/history");
   revalidatePath("/settings");
