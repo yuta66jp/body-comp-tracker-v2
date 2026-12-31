@@ -106,11 +106,39 @@ describe("項目ごとの保存", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("保存に失敗しました");
   });
 
+  it("ラベルと修正欄を関連づけ、閉じた欄のエラーへ移動する", async () => {
+    mockSaveSettings.mockResolvedValueOnce({ ok: false, error: "値を確認してください",
+      errors: [{ field: "target_calories_kcal", message: "500〜6000 kcalで入力してください" }] });
+    render(<SettingsForm initialSettings={emptySettings} />);
+    const calories = screen.getByLabelText(/目標カロリー/);
+    fireEvent.change(calories, { target: { value: "200" } });
+    fireEvent.click(screen.getByRole("button", { name: "摂取目標を保存" }));
+    await waitFor(() => expect(calories).toHaveFocus());
+    expect(calories).toHaveAccessibleDescription("500〜6000 kcalで入力してください");
+    expect(calories).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("通信失敗と認証切れの後も再入力せずに再試行できる", async () => {
+    mockSaveSettings.mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce({ ok: false, reason: "auth_required", error: "ログインし直してください" });
+    const save = changeAge();
+    fireEvent.click(save);
+    await screen.findByText(/もう一度お試しください/);
+    fireEvent.click(save);
+    await screen.findByText("ログインし直してください");
+    expect(screen.getByLabelText(/年齢/)).toHaveValue(31);
+    fireEvent.click(save);
+    await screen.findByText("身体情報を保存しました");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("送信中は保存と同じグループの入力を止める", async () => {
     mockSaveSettings.mockImplementationOnce(() => new Promise<SaveSettingsResult>(() => {}));
     const button = changeAge();
     fireEvent.click(button);
     await waitFor(() => expect(button).toBeDisabled());
+    fireEvent.click(button);
+    expect(mockSaveSettings).toHaveBeenCalledTimes(1);
     expect(screen.getByPlaceholderText("30")).toBeDisabled();
     expect(screen.getByPlaceholderText("2000")).toBeEnabled();
     expect(button).toHaveTextContent("保存中...");

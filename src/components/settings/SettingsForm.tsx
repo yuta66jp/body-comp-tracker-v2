@@ -98,11 +98,13 @@ function FormSection({ id, title, subtitle, isOpen, onToggle, children, border =
 // ─── フィールド描画ヘルパー ────────────────────────────────────────────────────
 
 function FieldItem({
+  id,
   meta,
   value,
   error,
   onChange,
 }: {
+  id: string;
   meta: FieldMeta;
   value: string;
   error?: string;
@@ -110,7 +112,7 @@ function FieldItem({
 }) {
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+      <label htmlFor={id} className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
         {meta.label}
         {meta.unit && <span className="ml-1 normal-case font-normal text-slate-300 dark:text-slate-600">({meta.unit})</span>}
       </label>
@@ -120,6 +122,8 @@ function FieldItem({
           {meta.options!.map((opt, i) => (
             <button
               key={opt}
+              id={i === 0 ? id : undefined}
+              aria-describedby={error ? id + "-error" : undefined}
               type="button"
               role="radio"
               aria-checked={value === opt}
@@ -138,6 +142,9 @@ function FieldItem({
         </div>
       ) : (
         <input
+          id={id}
+          aria-invalid={!!error}
+          aria-describedby={error ? id + "-error" : undefined}
           type={meta.type}
           step={meta.type === "number" ? "any" : undefined}
           placeholder={meta.placeholder}
@@ -147,7 +154,7 @@ function FieldItem({
         />
       )}
       {error && (
-        <p className="mt-1 text-xs text-rose-500">{error}</p>
+        <p id={id + "-error"} className="mt-1 text-xs text-rose-700 dark:text-rose-300">{error}</p>
       )}
     </div>
   );
@@ -211,6 +218,12 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
     return () => clearTimeout(timer);
   }, [status]);
 
+  useEffect(() => {
+    if (status !== "error") return;
+    const key = keys.find(k => errors[k]);
+    if (key) document.getElementById("setting-" + key)?.focus();
+  }, [status, errors, keys]);
+
   async function handleSave() {
     if (pending || !changed.length) return;
     setStatus("saving");
@@ -220,14 +233,16 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
         group, values: Object.fromEntries(changed.map(k => [k, values[k]])),
       });
       if (!result.ok) {
+        setOpen(true);
         setErrors(Object.fromEntries((result.errors ?? []).map(e => [e.field, e.message])));
-        setMessage(result.errors?.length ? "保存に失敗しました" : result.error);
+        setMessage(result.errors?.some(e => keys.some(k => k === e.field)) ? "保存に失敗しました。入力欄を確認してください。" : result.error);
         setStatus("error");
         return;
       }
       setSaved(values);
       setStatus("saved");
     } catch {
+      setOpen(true);
       setMessage("保存に失敗しました。もう一度お試しください。");
       setStatus("error");
     }
@@ -241,7 +256,7 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
         isOpen={open} onToggle={() => setOpen(!open)}>
         <fieldset disabled={pending} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
           {keys.map(key => (
-            <FieldItem key={key} meta={fields[key]!} value={values[key] ?? ""} error={errors[key]}
+            <FieldItem id={"setting-" + key} key={key} meta={fields[key]!} value={values[key] ?? ""} error={errors[key]}
               onChange={val => {
                 setValues(prev => ({ ...prev, [key]: val }));
                 setErrors(prev => ({ ...prev, [key]: "" }));
@@ -257,7 +272,7 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
             目標カロリー ({Math.round(calories)} kcal) と PFC由来kcal ({pfc} kcal) の差が {Math.round(gap)} kcal あります。どちらを正として管理するか確認してください。
           </p>
         )}
-        {status === "error" && <p role="alert" className="mt-3 text-sm text-rose-600 dark:text-rose-300"><AlertCircle className="inline" size={15} /> {message}</p>}
+        {status === "error" && <p role="alert" tabIndex={-1} className="mt-3 text-sm text-rose-600 dark:text-rose-300"><AlertCircle className="inline" size={15} /> {message}</p>}
         {status === "saved" && <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="inline" size={15} /> {name}を保存しました</p>}
         {changed.length > 0 && (
           <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
