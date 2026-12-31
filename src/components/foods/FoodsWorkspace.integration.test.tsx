@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { RECIPE_FOOD, RECIPE_INGREDIENT, TEST_RECIPE } from "@/test/recipeFixtures";
 import { saveRecipe } from "@/app/actions/recipes";
@@ -159,6 +159,35 @@ it("使用先不明の栄養値更新を保留し、カテゴリだけなら確�
   click("保存");
   await screen.findByText("✓ 保存しました");
   expect(updateFood).toHaveBeenCalledWith("鶏むね肉", expect.objectContaining({ category: null }));
+});
+
+it.each([
+  ["料理", "追加する材料", "使用量 (g)"],
+  ["セット", "セットに追加する食品", "セットに追加する分量 (g)"],
+])("%sで検索中・候補選択後に取り消すと材料検索に戻る", async (kind, label, amount) => {
+  render(view());
+  fireEvent.click(tab(kind));
+  click(kind + "を登録");
+  const input = screen.getByLabelText(label);
+  fireEvent.change(input, { target: { value: "未登録" } });
+  click("選択を取り消す");
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("");
+  expect(input).toHaveAttribute("aria-expanded", "false");
+
+  fireEvent.change(input, { target: { value: "鶏" } });
+  fireEvent.click(screen.getByRole("option", { name: /鶏むね肉 .*kcal/ }));
+  fireEvent.change(screen.getByLabelText(amount), { target: { value: "55" } });
+  const cancel = screen.getByRole("button", { name: "選択を取り消す" });
+  act(() => cancel.focus());
+  fireEvent.click(cancel);
+  // 選択時に予約した分量欄への移動が、取り消し後に実行されないことも確認する。
+  await act(async () => { await new Promise(requestAnimationFrame); });
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("");
+  expect(input).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByLabelText(amount)).toHaveValue(100);
+  expect(screen.getByRole("dialog")).toHaveTextContent("0品");
 });
 
 it("IME確定や単品の中断・失敗で料理を送信せず、登録後は未追加の55gで再開する", async () => {
