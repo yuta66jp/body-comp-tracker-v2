@@ -8,17 +8,19 @@ import type { QueryResult } from "@/lib/queries/queryResult";
 import type { WeekHistory } from "@/lib/queries/weeklyForecasts";
 import { horizonNames, type Horizon } from "@/lib/utils/weeklyForecast";
 import { comparisonFor } from "@/lib/utils/weekComparison";
-import { evaluate, historyFor, performanceFor, type Evaluated } from "@/lib/utils/weekMetrics";
+import { evaluate, historyFor, performanceFor, type Evaluated, type Stage } from "@/lib/utils/weekMetrics";
+import { ModelComparison } from "./ModelComparison";
 import { History } from "./History";
 import { WeeklyChart } from "./WeeklyChart";
 import { Summary } from "./Summary";
-import { muted, panel, optionClass, range } from "./presentation";
+import { muted, optionClass, range } from "./presentation";
 import { PastResults } from "./PastResults";
 
 const labels = ["予測の実績", "モデル比較", "過去データでの検証"];
 
 
 export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; past: PastData }) {
+  const [stage, setStage] = useState<Stage>("all");
   const [chosen, choose] = useState<string | null>(null);
   const [tab, setTab] = useState(0);
   const [h, setH] = useState<Horizon>(7);
@@ -36,7 +38,7 @@ export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; p
   const individual = selected && !selected.representative && evaluate(selected);
   const points = individual ? history.filter(w => new Date(w.origin).getUTCDay() === new Date(selected.origin).getUTCDay())
     .map(w => evaluate(w)).filter((v): v is Evaluated => !!v) : perf.weeks;
-  const report = comparisonFor(rows, h, season, "all");
+  const report = comparisonFor(rows, h, season, stage);
   const last = tab === 2 ? pastDate : tab === 0 ? perf.latest?.week_end : report.common[0]?.week_end;
   const problem = weekly.kind === "error" || weekly.data.scoreError;
   const tabDate = tab === 2 ? "検証済み" : tab === 1 ? "比較済み" : "評価済み";
@@ -91,7 +93,7 @@ export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; p
       <History key={h + "/" + season} weeks={history} choose={choose} />
     </section>
     <section role="tabpanel" aria-labelledby="forecast-tab-1" id="forecast-panel-1" hidden={tab !== 1}>
-      {!problem && <p className={panel}>{report.common.length ? "共通の評価週 " + report.common.length + "週" : "比較できる週はまだありません"}</p>}
+      {!problem && <ModelComparison rows={rows} h={h} season={season} stage={stage} setStage={setStage} report={report} />}
     </section>
     <section role="tabpanel" aria-labelledby="forecast-tab-2" id="forecast-panel-2" hidden={tab !== 2}>
       <PastResults data={past} onDate={setPastDate} />
