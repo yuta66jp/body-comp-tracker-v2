@@ -1,0 +1,115 @@
+import { createClient } from "@/lib/supabase/server";
+import type { Tables } from "@/lib/supabase/types";
+import type { ForecastRole, ForecastStatus, Horizon } from "@/lib/utils/weeklyForecast";
+import { isHorizon, targetWeek, weeklyDefinition } from "@/lib/utils/weeklyForecast";
+import type { QueryResult } from "./queryResult";
+import { fetchAllPages } from "./fetchAllPages";
+
+export type WeekModel = {
+  role: ForecastRole;
+  status: ForecastStatus;
+  version: string;
+  value?: number;
+  reason?: string;
+  config: { weights?: Record<string, number>; branch?: string; daily_version?: string };
+};
+type Season = Pick<Tables<"seasons">, "id" | "name" | "phase" | "start_date" | "end_date" | "start_weight" |
+  "target_date" | "target_weight" | "monthly_plan_start_date" | "monthly_plan_start_month" |
+  "monthly_plan_start_weight" | "monthly_plan_overrides">;
+type Score = Omit<Tables<"forecast_week_scores">, "user_id" | "phase"> & {
+  phase: { season_id?: number | null; name?: string; phase?: string; crosses?: boolean; transition?: boolean; unknown?: boolean };
+};
+type Row = Tables<"forecast_weeks"> & { forecast_week_scores?: Tables<"forecast_week_scores">[] };
+export type Week = Omit<Row, "user_id" | "forecast_week_scores" | "horizon" | "models" | "context"> & {
+  horizon: Horizon;
+  models: Record<string, WeekModel>;
+  primary: WeekModel;
+  primaryId: string;
+  context: { season?: Season; stage?: string; plan_version?: string; gap?: number; recent_days?: number };
+  score: Score | null;
+};
+export type WeekHistory = { weeks: Week[]; scoreError: boolean };
+
+function decode(row: Row): Week {
+  const { user_id: owner, horizon, models, context, forecast_week_scores: scores, ...base } = row;
+  const week = targetWeek(row.origin, horizon);
+  if (!isHorizon(horizon) || !owner || !week || week.start !== row.week_start || week.end !== row.week_end ||
+      week.representative !== row.representative || !context || typeof context !== "object" || !models ||
+      !["served", "attempt"].includes(row.mode)) throw Error("invalid weekly target");
+
+  const entries = Object.entries(models as Record<string, WeekModel>);
+  const primary = entries.filter(([, m]) => m.role === "primary");
+  for (const [, m] of entries) {
+    if (!m.version || !m.config || (m.status === "ready" ? !(Number.isFinite(m.value) && m.value! > 0)
+      : !["failed", "held", "ineligible"].includes(m.status) || !m.reason)) throw Error("invalid model");
+  }
+  if (primary.length !== 1 || (row.mode === "served" && primary[0]![1].status !== "ready")) throw Error("invalid primary");
+  const score = scores?.reduce((a, b) => !a || b.revision > a.revision ? b : a, null as NonNullable<typeof scores>[number] | null);
+  if (score && (score.user_id !== owner || score.forecast_id !== row.id || score.week_start !== week.start ||
+      score.week_end !== week.end || !score.phase || !["scored", "pending", "insufficient"].includes(score.status) ||
+      (score.status === "scored" ? score.valid_days !== 7 || !Number.isFinite(score.actual) || score.actual! <= 0
+        : score.actual !== null))) throw Error("invalid score");
+  const [primaryId, main] = primary[0]!;
+  const { user_id: scoreOwner, ...details } = score ?? {};
+  return { ...base, horizon, models: Object.fromEntries(entries), primary: main, primaryId,
+    context: context as Week["context"], score: scoreOwner ? details as Score : null };
+}
+
+// Each origin has at most one served set. Until then expose its most recent attempt.
+export function selectWeeks(rows: Row[]): Week[] {
+  const selected = new Map<string, Week>();
+  const owner = rows[0]?.user_id;
+  for (const row of rows) {
+    if (row.user_id !== owner) throw Error("mixed weekly owners");
+    if (row.mode === "preview") continue;
+    const item = decode(row);
+    const key = item.origin + "/" + item.horizon;
+    const prior = selected.get(key);
+    if (!prior || (prior.mode !== "served" && (item.mode === "served" || item.cutoff > prior.cutoff))) {
+      selected.set(key, item);
+    }
+  }
+  return [...selected.values()].sort((a, b) => b.origin.localeCompare(a.origin) || a.horizon - b.horizon);
+}
+
+const failure = { kind: "error", message: "週平均予測を取得できませんでした" } as const;
+const missing = (code: string) => code === "PGRST205" || code === "42P01";
+
+export async function fetchWeekHistory(): Promise<QueryResult<WeekHistory>> {
+  try {
+    const db = await createClient();
+    const read = (withScores: boolean) => fetchAllPages<Row>((from, to) => {
+      const table = db.from("forecast_weeks");
+      const source = withScores ? table.select("*,forecast_week_scores(*)", { count: "exact" })
+        : table.select("*", { count: "exact" });
+      const query = source.neq("mode", "preview").order("origin", { ascending: false }).order("horizon")
+        .order("cutoff", { ascending: false }).order("id").range(from, to);
+      return withScores ? query.order("revision", { referencedTable: "forecast_week_scores", ascending: false })
+        .limit(1, { referencedTable: "forecast_week_scores" }) : query;
+    });
+    const first = await read(true);
+    const result = first.error ? await read(false) : first;
+    if (result.error && !missing(result.error.code)) return failure;
+    const weeks = selectWeeks(result.data ?? []);
+    return { kind: "ok", data: { weeks, scoreError: !!first.error && !result.error } };
+  } catch {
+    return failure;
+  }
+}
+
+export async function fetchHomeWeeks(): Promise<QueryResult<Week[]>> {
+  try {
+    const db = await createClient();
+    const rows = await Promise.all(weeklyDefinition.horizons.map(async (h) => {
+      const { data, error } = await db.from("forecast_weeks").select("*")
+        .eq("horizon", h).neq("mode", "preview").order("origin", { ascending: false })
+        .order("mode", { ascending: false }).order("cutoff", { ascending: false }).order("id").limit(1);
+      if (error && !missing(error.code)) throw Error("weekly read");
+      return data ?? [];
+    }));
+    const weeks = selectWeeks(rows.flat());
+    return { kind: "ok", data: weeks.map(w => ({ ...w, models: { [w.primaryId]: w.primary } })) };
+  } catch {
+    return failure;
+  }
+}
