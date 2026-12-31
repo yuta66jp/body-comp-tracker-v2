@@ -1,0 +1,89 @@
+"use client";
+
+import { useState } from "react";
+import { ChartNoAxesColumn } from "lucide-react";
+import { ForecastAccuracyRefreshButton } from "@/components/charts/ForecastAccuracyRefreshButton";
+import type { PastData } from "@/lib/queries/backtest";
+import type { QueryResult } from "@/lib/queries/queryResult";
+import type { WeekHistory } from "@/lib/queries/weeklyForecasts";
+import { horizonNames, type Horizon } from "@/lib/utils/weeklyForecast";
+import { comparisonFor } from "@/lib/utils/weekComparison";
+import { historyFor, performanceFor } from "@/lib/utils/weekMetrics";
+import { PastResults } from "./PastResults";
+
+const labels = ["予測の実績", "モデル比較", "過去データでの検証"];
+export const panel = "rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 md:p-6";
+export const muted = "text-sm text-slate-600 dark:text-slate-400";
+export const optionClass = "min-h-11 rounded-lg px-2 text-sm font-semibold text-slate-600 aria-pressed:bg-blue-600 aria-pressed:text-white dark:text-slate-300 md:px-5";
+
+export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; past: PastData }) {
+  const [tab, setTab] = useState(0);
+  const [h, setH] = useState<Horizon>(7);
+  const [season, setSeason] = useState<number | null>(null);
+  const [pastDate, setPastDate] = useState<string | null>(null);
+  const rows = weekly.kind === "ok" ? weekly.data.weeks : [];
+  const seasons = new Map<number, string>();
+  for (const w of rows) {
+    const phase = w.score?.phase;
+    if (phase?.season_id) seasons.set(phase.season_id, phase.name ?? "名称未設定");
+  }
+  const history = historyFor(rows, h, season);
+  const perf = performanceFor(rows, h, season);
+  const report = comparisonFor(rows, h, season, "all");
+  const last = tab === 2 ? pastDate : tab === 0 ? perf.latest?.week_end : report.common[0]?.week_end;
+  const problem = weekly.kind === "error" || weekly.data.scoreError;
+  const tabDate = tab === 2 ? "検証済み" : tab === 1 ? "比較済み" : "評価済み";
+  function switchTab(next: number) {
+    setTab(next);
+    document.getElementById("forecast-tab-" + next)?.focus({ preventScroll: true });
+  }
+  return <div className="mx-auto max-w-5xl space-y-4 text-slate-900 dark:text-slate-100 md:space-y-5">
+    <header className="flex items-center gap-2">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+        <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight md:text-2xl">
+          <ChartNoAxesColumn className="text-blue-600" aria-hidden />予測精度
+        </h1>
+        <span className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+          <span className={last ? "size-2 rounded-full bg-teal-500" : "size-2 rounded-full bg-slate-400"} />
+          {last ? last.replaceAll("-", "/") + "まで" + tabDate : problem && tab !== 2 ? "一部取得失敗" : tab === 2 ? "検証対象日未確認" : "評価週を収集中"}
+        </span>
+      </div>
+      <ForecastAccuracyRefreshButton />
+    </header>
+    <div role="tablist" aria-label="予測精度" className="grid grid-cols-3 border-b border-slate-200 dark:border-slate-700 sm:flex sm:gap-6">
+      {labels.map((label, i) => <button type="button" key={label} role="tab" id={"forecast-tab-" + i}
+        aria-controls={"forecast-panel-" + i} tabIndex={tab === i ? 0 : -1} aria-selected={tab === i}
+        className="-mb-px min-h-11 border-b-[3px] border-transparent text-[13px] font-semibold text-slate-500 aria-selected:border-blue-600 aria-selected:text-blue-600 dark:text-slate-400 dark:aria-selected:text-blue-400 sm:px-2 sm:text-base"
+        onClick={() => setTab(i)} onKeyDown={e => {
+          const next = ({ ArrowLeft: (i + 2) % 3, ArrowRight: (i + 1) % 3, Home: 0, End: 2 } as Record<string, number>)[e.key];
+          if (next != null) { e.preventDefault(); switchTab(next); }
+        }}>
+        {i === 2 ? <><span className="sm:hidden">過去の検証</span><span className="hidden sm:inline">{label}</span></> : label}
+      </button>)}
+    </div>
+    {tab !== 2 && <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="予測期間" className="grid w-full grid-cols-3 rounded-xl bg-slate-100 p-1 dark:bg-slate-800 sm:w-auto">
+          {([7, 14, 30] as const).map(x => <button type="button" key={x} aria-pressed={x === h}
+            className={optionClass} onClick={() => setH(x)}>{horizonNames[x]}</button>)}
+        </div>
+        <select value={season ?? ""} aria-label="シーズン" onChange={e => setSeason(Number(e.target.value) || null)}
+          className="min-h-11 w-full max-w-full rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900 sm:w-56">
+          <option value="">すべてのシーズン</option>
+          {[...seasons].map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+        </select>
+      </div>
+      <p className={muted}>{h - 6}〜{h}日後の平均体重{h === 30 && "（参考）"}</p>
+      {problem && <p role="alert">保存結果の一部を取得できません。再読み込みしてください。</p>}
+    </>}
+    <section role="tabpanel" aria-labelledby="forecast-tab-0" id="forecast-panel-0" hidden={tab !== 0}>
+      {!problem && <p className={panel}>{history.length ? "評価済み " + perf.count + "週" : "予測の記録を収集中です"}</p>}
+    </section>
+    <section role="tabpanel" aria-labelledby="forecast-tab-1" id="forecast-panel-1" hidden={tab !== 1}>
+      {!problem && <p className={panel}>{report.common.length ? "共通の評価週 " + report.common.length + "週" : "比較できる週はまだありません"}</p>}
+    </section>
+    <section role="tabpanel" aria-labelledby="forecast-tab-2" id="forecast-panel-2" hidden={tab !== 2}>
+      <PastResults data={past} onDate={setPastDate} />
+    </section>
+  </div>;
+}
