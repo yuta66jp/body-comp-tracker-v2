@@ -8,7 +8,8 @@ import type { QueryResult } from "@/lib/queries/queryResult";
 import type { WeekHistory } from "@/lib/queries/weeklyForecasts";
 import { horizonNames, type Horizon } from "@/lib/utils/weeklyForecast";
 import { comparisonFor } from "@/lib/utils/weekComparison";
-import { historyFor, performanceFor } from "@/lib/utils/weekMetrics";
+import { evaluate, historyFor, performanceFor, type Evaluated } from "@/lib/utils/weekMetrics";
+import { History } from "./History";
 import { WeeklyChart } from "./WeeklyChart";
 import { Summary } from "./Summary";
 import { muted, panel, optionClass, range } from "./presentation";
@@ -31,6 +32,10 @@ export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; p
   }
   const history = historyFor(rows, h, season);
   const perf = performanceFor(rows, h, season);
+  const selected = history.find(w => w.id === chosen);
+  const individual = selected && !selected.representative && evaluate(selected);
+  const points = individual ? history.filter(w => new Date(w.origin).getUTCDay() === new Date(selected.origin).getUTCDay())
+    .map(w => evaluate(w)).filter((v): v is Evaluated => !!v) : perf.weeks;
   const report = comparisonFor(rows, h, season, "all");
   const last = tab === 2 ? pastDate : tab === 0 ? perf.latest?.week_end : report.common[0]?.week_end;
   const problem = weekly.kind === "error" || weekly.data.scoreError;
@@ -81,7 +86,9 @@ export function Accuracy({ weekly, past }: { weekly: QueryResult<WeekHistory>; p
     </>}
     <section className="space-y-4" role="tabpanel" aria-labelledby="forecast-tab-0" id="forecast-panel-0" hidden={tab !== 0}>
       {!problem && <Summary perf={perf} latest={history[0]} openPast={() => switchTab(2)} />}
-      {!problem && <WeeklyChart points={perf.weeks} chosen={chosen} onChoose={choose} />}
+      {individual && <button className={muted + " min-h-11"} onClick={() => choose(null)}>個別予測と同じ曜日を表示中・代表週に戻す</button>}
+      {!problem && <WeeklyChart points={points} chosen={chosen} onChoose={choose} />}
+      <History key={h + "/" + season} weeks={history} choose={choose} />
     </section>
     <section role="tabpanel" aria-labelledby="forecast-tab-1" id="forecast-panel-1" hidden={tab !== 1}>
       {!problem && <p className={panel}>{report.common.length ? "共通の評価週 " + report.common.length + "週" : "比較できる週はまだありません"}</p>}
