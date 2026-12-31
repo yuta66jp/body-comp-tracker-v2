@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useId, useRef, useState, type RefObject } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { FoodMaster } from "@/lib/supabase/types";
 import { matchesName } from "./useCatalog";
 import { displayNutrient } from "./foodConversion";
@@ -29,11 +29,16 @@ export function IngredientPicker({ label, foods, category, selected, query, onQu
   const active = Math.min(index, rows.length - 1);
   const open = expanded && !selected;
 
+  useLayoutEffect(() => {
+    if (!selected) return;
+    const frame = requestAnimationFrame(() => { amount.current?.focus(); amount.current?.select(); });
+    return () => cancelAnimationFrame(frame);
+  }, [selected, amount]);
+
   function select(name: string) {
     onQuery("");
     onSelect(name);
     setExpanded(false);
-    requestAnimationFrame(() => { amount.current?.focus(); amount.current?.select(); });
   }
 
   return (

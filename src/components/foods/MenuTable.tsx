@@ -316,7 +316,10 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
           {(addFood || search || replaceName !== null) && (
             <div role="status" className="flex flex-wrap items-center justify-between text-xs text-amber-800 dark:text-amber-200">
               {replaceName === null ? "未追加・合計に含まれません" : `${replaceName}の置き換えは未確定です`}
-              <button type="button" className="min-h-11 underline" onClick={clearSelection}>選択を取り消す</button>
+              <button type="button" className="min-h-11 underline" onClick={() => {
+                clearSelection();
+                picker.current?.focus();
+              }}>選択を取り消す</button>
             </div>
           )}
 

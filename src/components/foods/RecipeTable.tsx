@@ -138,7 +138,13 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
           {(foodName || search) && (
             <div role="status" className="flex flex-wrap items-center justify-between text-xs text-amber-800 dark:text-amber-200">
               未追加・合計に含まれません
-              <button type="button" className="min-h-11 underline" onClick={() => { setFoodName(""); setSearch(""); setAmount("100"); setErrors({}); }}>選択を取り消す</button>
+              <button type="button" className="min-h-11 underline" onClick={() => {
+                setFoodName("");
+                setSearch("");
+                setAmount("100");
+                setErrors({});
+                picker.current?.focus();
+              }}>選択を取り消す</button>
             </div>
           )}
           <p className="text-sm">材料 {items.length}品</p>
