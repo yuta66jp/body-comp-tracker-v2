@@ -52,7 +52,7 @@ describe("GoogleHealthSyncButton", () => {
     render(<GoogleHealthSyncButton initialStatus={makeStatus()} />);
 
     const link = screen.getByRole("link", { name: "Google Health 設定" });
-    expect(link).toHaveAttribute("href", "/settings");
+    expect(link).toHaveAttribute("href", "/settings#settings-health");
     expect(screen.queryByRole("button", { name: "Google Health 同期" })).not.toBeInTheDocument();
   });
 
@@ -210,7 +210,7 @@ describe("GoogleHealthSyncButton", () => {
     expect(await screen.findByText("Google Health の再認可が必要です。")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Google Health 再認可" })).toHaveAttribute(
       "href",
-      "/settings",
+      "/settings#settings-health",
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(mockRefresh).not.toHaveBeenCalled();

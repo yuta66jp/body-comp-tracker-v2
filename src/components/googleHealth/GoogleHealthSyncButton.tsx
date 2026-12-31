@@ -45,7 +45,7 @@ type GoogleHealthSyncErrorResponse = {
   missingScopes?: string[];
 };
 
-const SETTINGS_URL = "/settings";
+const SETTINGS_URL = "/settings#settings-health";
 const GOOGLE_HEALTH_VISIBLE_STATUSES = new Set<GoogleHealthStatusSnapshot["status"]>([
   "not_connected",
   "connected",

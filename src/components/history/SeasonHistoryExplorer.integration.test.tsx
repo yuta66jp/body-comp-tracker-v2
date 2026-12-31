@@ -412,7 +412,7 @@ describe("終了済みシーズンの編集保護", () => {
 it("登録0件の場合だけ設定へ案内し、取得エラーでは登録へ誘導しない", () => {
   const empty = { records: [], legacyRecords: [], unassignedLogCount: 0, today: "2024-02-21", dailyLogs: [] };
   const { rerender } = render(<SeasonHistoryExplorer {...empty} />);
-  expect(screen.getByRole("link", { name: /シーズンを開始/ })).toHaveAttribute("href", "/settings");
+  expect(screen.getByRole("link", { name: /シーズンを開始/ })).toHaveAttribute("href", "/settings#settings-season");
   rerender(<SeasonHistoryExplorer {...empty} seasonsUnavailable />);
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
   expect(screen.getByText(/履歴を読み込めません/)).toBeInTheDocument();

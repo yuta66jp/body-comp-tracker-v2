@@ -27,7 +27,7 @@ const macros = [
 ] as const;
 
 function SeasonLink() {
-  return <Link className="block py-3 text-sm font-medium text-blue-700 dark:text-blue-300" href="/settings">シーズンと目標を設定</Link>;
+  return <Link className="block py-3 text-sm font-medium text-blue-700 dark:text-blue-300" href="/settings#settings-season">シーズンと目標を設定</Link>;
 }
 
 export function TodayMealCard({ today, goals, onOpen }: Props) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Activity, ChevronLeft, ChevronRight, Database, Flag, HeartPulse, Monitor, Utensils } from "lucide-react";
 import { RowContext, type SettingPage } from "./settingsRow";
 
@@ -23,6 +23,13 @@ interface MenuProps {
   summaries: Record<SettingPage, string>;
 }
 
+export function resolveSettingPage(url: URL): SettingPage | null {
+  if (url.searchParams.has("google_health")) return "health";
+  if (url.hash === "#settings-heading-macro") return "macro";
+  const name = url.hash.replace(/^#settings-/, "");
+  return Object.hasOwn(rows, name) ? name as SettingPage : null;
+}
+
 export function SettingsMenu({ panels, summaries }: MenuProps) {
   const [selected, setSelected] = useState<SettingPage | null>(null);
   const [overrides, setOverrides] = useState<Partial<Record<SettingPage, string>>>({});
@@ -30,24 +37,55 @@ export function SettingsMenu({ panels, summaries }: MenuProps) {
     setOverrides(prev => prev[id] === text ? prev : { ...prev, [id]: text });
   }, []);
 
-  function open(id: SettingPage | null) {
-    if (selected === id && id) return;
+  const current = useRef<SettingPage | null>(null);
+  const show = useCallback((id: SettingPage | null) => {
+    const previous = current.current;
+    if (previous === id) return;
+    current.current = id;
     setSelected(id);
-    const target = id ? "detail-" + id : "menu-" + selected;
     requestAnimationFrame(() => {
-      const el = document.getElementById(target);
+      if (current.current !== id) return;
+      const el = document.getElementById(id ? "detail-" + id : "menu-" + previous);
       el?.focus({ preventScroll: true });
       el?.scrollIntoView?.({ block: id ? "start" : "nearest" });
     });
+  }, []);
+
+  function open(id: SettingPage | null) {
+    if (selected === id) return;
+    if (!id && history.state?.fromSettingsList) {
+      history.back();
+      return;
+    }
+    const url = new URL(location.href);
+    url.searchParams.delete("google_health");
+    url.hash = id ? "settings-" + id : "";
+    if (id) history.pushState({ fromSettingsList: !selected }, "", url);
+    else history.replaceState(null, "", url);
+    show(id);
   }
 
   useEffect(() => {
-    const id = new URLSearchParams(location.search).has("google_health") ? "health" :
-      location.hash === "#settings-heading-macro" ? "macro" : null;
-    if (!id) return;
-    const frame = requestAnimationFrame(() => setSelected(id));
-    return () => cancelAnimationFrame(frame);
-  }, []);
+    function restore() {
+      const url = new URL(location.href);
+      const page = resolveSettingPage(url);
+      // 認可結果は連携詳細の初回通知で消費し、再読込では状態だけを表示する。
+      if (url.searchParams.has("google_health")) {
+        url.searchParams.delete("google_health");
+        url.hash = "settings-health";
+        history.replaceState(null, "", url);
+      }
+      show(page);
+    }
+    const frame = requestAnimationFrame(restore);
+    window.addEventListener("popstate", restore);
+    window.addEventListener("hashchange", restore);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("popstate", restore);
+      window.removeEventListener("hashchange", restore);
+    };
+  }, [show]);
 
   return (
     <RowContext.Provider value={update}>
