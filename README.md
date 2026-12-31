@@ -223,7 +223,7 @@ Next.js をビルド・起動する。E2E 用の GitHub Secrets や常設のク�
 |---|---|---|
 | `npm run e2e:smoke` | 通常のローカル開発で未認証のログイン画面を確認する | 1件成功、認証済み10件はスキップ |
 | `node e2e/run-smoke.mjs` | CI と同じ隔離環境でログインから食品の表示まで確認する | `11 passed, 0 skipped`、終了コード0 |
-| `E2E_WRITE_TESTS=true E2E_RECIPE_TESTS=true node e2e/run-smoke.mjs` | PR と同じ SQL・画面・保存・料理・TDEEテストを実行する | SQL 全件と E2E 20件が成功し、`Isolated DB cleanup verified.` が表示される |
+| `E2E_WRITE_TESTS=true E2E_RECIPE_TESTS=true node e2e/run-smoke.mjs` | PR と同じ SQL・画面・保存・料理・TDEE・食品DBテストを実行する | SQL 全件と E2E 26件が成功し、`Isolated DB cleanup verified.` が表示される |
 
 全件実行には Node.js 24、Docker、Supabase CLI 2.75.0、Google Chrome が必要。
 通常の環境設定を持ち込まない新規チェックアウトで `npm ci` を実行し、依存関係の導入が成功してから開始する。
@@ -235,7 +235,7 @@ Next.js をビルド・起動する。E2E 用の GitHub Secrets や常設のク�
 設定不足や接続先の不一致で失敗した場合は、通常利用の認証情報を指定せず、実行環境を確認する。
 
 PR と main 更新時に自動実行し、手動実行にも対応する。保存・SQL・TDEE は `E2E_WRITE_TESTS=true`、
-料理は `E2E_RECIPE_TESTS=true` のときだけ追加される。通常の開発環境での書き込みは行わない。
+料理と食品DBの操作テストは `E2E_RECIPE_TESTS=true` のときだけ追加される。通常の開発環境での書き込みは行わない。
 手動の確認範囲と再実行方法は [CONTRIBUTING.md](CONTRIBUTING.md#e2e-tests-playwright) を参照する。
 
 ---
