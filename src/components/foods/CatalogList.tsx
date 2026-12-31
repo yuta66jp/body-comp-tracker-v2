@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Apple, Beef, CookingPot, Fish, Layers, Milk, Wheat } from "lucide-react";
 import { columns, type useCatalog } from "./useCatalog";
+import { displayNutrient } from "./foodConversion";
 import { FoodsDialog } from "./FoodsDialog";
 import type { RecipeNutrition } from "@/lib/recipes";
 
@@ -124,7 +125,7 @@ export function CatalogList<T extends Data>({ kind, catalog, empty, values, desc
       <tr key={item.name} className="border-t border-slate-100 hover:bg-blue-50/50 dark:border-slate-800 dark:hover:bg-slate-800">
         <td className="pl-4 pr-2"><div className="flex items-center gap-2.5">{mark}<div className="flex min-w-0 flex-wrap items-center gap-1.5">{name}{tag}</div></div></td>
         <td className="px-2 text-xs text-slate-600 [overflow-wrap:anywhere] dark:text-slate-300">{description(item)}</td>
-        {numeric.map(key => <td key={key} className={"px-3 text-right [overflow-wrap:anywhere] " + colors[key]}>{totals?.[key] ?? "—"}</td>)}
+        {numeric.map(key => <td key={key} className={"px-3 text-right [overflow-wrap:anywhere] " + colors[key]}>{displayNutrient(totals?.[key])}</td>)}
         <td>{menu}</td>
       </tr>
     );
@@ -133,11 +134,11 @@ export function CatalogList<T extends Data>({ kind, catalog, empty, values, desc
         {mark}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-start justify-between gap-1">
-            {name}<span className="shrink-0 font-semibold">{totals?.calories ?? "—"} <span className="text-xs font-normal">kcal</span></span>
+            {name}<span className="shrink-0 font-semibold">{displayNutrient(totals?.calories)} <span className="text-xs font-normal">kcal</span></span>
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             {tag}{kind !== "単品" && <span>{description(item)}</span>}
-            {pfc.map(([key, label]) => <span key={key} className={colors[key]}>{label} {totals?.[key] ?? "—"}g</span>)}
+            {pfc.map(([key, label]) => <span key={key} className={colors[key]}>{label} {displayNutrient(totals?.[key])}g</span>)}
           </div>
         </div>
         {menu}
@@ -172,8 +173,8 @@ export function CatalogList<T extends Data>({ kind, catalog, empty, values, desc
         <div className="space-y-4 [overflow-wrap:anywhere]">
           <p>{description(selected)} ・ {kind === "単品" ? "100gあたり" : kind === "料理" ? "1食あたり" : "1セット合計"}</p>
           <p className="flex flex-wrap gap-3 font-semibold">
-            <span>{totals?.calories ?? "—"} kcal</span>
-            {pfc.map(([key, label]) => <span key={key} className={colors[key]}>{label} {totals?.[key] ?? "—"}g</span>)}
+            <span>{displayNutrient(totals?.calories)} kcal</span>
+            {pfc.map(([key, label]) => <span key={key} className={colors[key]}>{label} {displayNutrient(totals?.[key])}g</span>)}
           </p>
           {detail(selected, close)}
           <div className="flex gap-2 border-t border-slate-200 pt-2 dark:border-slate-600">{actions(selected, false)}</div>
