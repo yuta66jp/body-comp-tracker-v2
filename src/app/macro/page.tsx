@@ -1,13 +1,10 @@
 import { StatusNotice } from "@/components/ui/StatusNotice";
 import { MacroKpiCards } from "@/components/macro/MacroKpiCards";
-import { MacroStackedChart } from "@/components/macro/MacroStackedChart";
-import { MacroDailyTable } from "@/components/macro/MacroDailyTable";
+import { MacroExplorer } from "@/components/macro/MacroExplorer";
 import { MacroPfcSummary } from "@/components/macro/MacroPfcSummary";
 import { PageShell } from "@/components/ui/PageShell";
-import { TableScroll } from "@/components/ui/TableScroll";
 import {
   calcMacroKpi,
-  pfcEnergyShare,
   calcDailyMacro,
   calcMacroDiff,
 } from "@/lib/utils/calcMacro";
@@ -38,8 +35,6 @@ export default async function MacroPage({ searchParams }: {
   const kpi = seasonResult.kind === "ok" ? calcMacroKpi(logs, end, seasonResult.data) : null;
   const dailyData = calcDailyMacro(logs, 60, end, seasonResult.kind === "ok" ? seasonResult.data : null);
 
-  const hasMeals = dailyData.some(row => row.calories !== null);
-  const hasRatio = dailyData.some(row => pfcEnergyShare(row.protein, row.fat, row.carbs));
   const week = dailyData.slice(-7);
   const reason = week.some(row => row.draft)
     ? "集計0日。入力中の記録は週平均に含みません。"
@@ -77,23 +72,12 @@ export default async function MacroPage({ searchParams }: {
             </StatusNotice>
           )}
 
-          {/* 既存: PFC 構成比推移（直近60日） */}
-          {kpi && kpi.weekly.days > 0 && dailyData.some(row => row.draft) && (
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              日次グラフと表には入力中の食事も表示します。確定するまで週平均・前週比には含みません。
-            </p>
-          )}
-          <div className={hasRatio && kpi?.weekly.days ? "grid gap-4 md:grid-cols-[minmax(0,1.6fr)_minmax(288px,1fr)]" : ""}>
-            {hasRatio && <MacroStackedChart data={dailyData} />}
-            {kpi && kpi.weekly.days > 0 && <MacroPfcSummary ratio={kpi.weekly.pfcRatio} days={kpi.weekly.pfcDays} />}
-          </div>
-
-          {/* 既存: 日次栄養内訳テーブル（モバイルでエッジブリード） */}
-          {hasMeals && (
-            <TableScroll>
-              <MacroDailyTable data={dailyData} calTarget={targets.calories} />
-            </TableScroll>
-          )}
+          <MacroExplorer
+            data={dailyData}
+            targets={targets}
+            balance={kpi && kpi.weekly.days > 0
+              ? <MacroPfcSummary ratio={kpi.weekly.pfcRatio} days={kpi.weekly.pfcDays} /> : null}
+          />
         </div>
       )}
 

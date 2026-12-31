@@ -36,11 +36,11 @@ function pct(value?: number) {
 }
 
 export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps) {
-  const recent = [...data].sort((a, b) => b.fullDate.localeCompare(a.fullDate)).slice(0, 14)
+  const recent = data
     .map(row => ({ ...row, ratio: row.calories && row.calories > 0
       ? pfcEnergyShare(row.protein, row.fat, row.carbs) : null }));
 
-  // diverging bar 正規化用: 表示14行の diff 絶対値最大値
+  // diverging bar 正規化用: 表示行の diff 絶対値最大値
   const maxAbs = (() => {
     if (calTarget == null) return 0;
     const absDiffs = recent
@@ -52,7 +52,7 @@ export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps
   if (recent.length === 0) {
     return (
       <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
-        <h2 className="mb-2 text-sm font-semibold text-gray-700 dark:text-slate-200">日次栄養内訳（直近 14 日）</h2>
+        <h2 className="mb-2 text-sm font-semibold text-gray-700 dark:text-slate-200">日次栄養内訳</h2>
         <p className="py-8 text-center text-sm text-slate-400">データがありません</p>
       </div>
     );
@@ -61,7 +61,7 @@ export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps
   return (
     <div className="rounded-2xl border border-gray-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
       <div className="px-5 pt-5 pb-1">
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">日次栄養内訳（直近 14 日）</h2>
+        <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">日次栄養内訳</h2>
       </div>
 
       {/* ── モバイル: カードリスト (md 未満) ── */}
