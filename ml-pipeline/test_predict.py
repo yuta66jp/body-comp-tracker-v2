@@ -502,3 +502,23 @@ def test_weekly_theta(monkeypatch):
     data = weekly_case([70 + i * .02 for i in range(56)])
     monkeypatch.setattr(ThetaModel, "fit", lambda self: 1 / 0)
     assert theta(data).reason == "theta_failed"
+
+def test_primary_mix_and_exceptions():
+    from weekly_models import Estimate, primary, switch_reason
+
+    normal = weekly_case([70] * 21)
+    k, t = Estimate(70), Estimate(70.4)
+    assert primary(normal, 7, k, t)["value"] == pytest.approx(70.2)
+    for h in (14, 30):
+        assert primary(normal, h, Estimate(h), t)["value"] == (70 + h) / 2
+    for tail, tags, expected in [([None], [], "normal"), ([None, None], [], "gap"),
+                                 ([71.5], [], "normal"), ([71.51], [], "jump"),
+                                 ([72], [18], "event"), ([72], [17], "jump")]:
+        data = weekly_case([70] * 21 + tail, tags)
+        assert switch_reason(data) == expected
+        value = primary(data, 7, k, t)["value"]
+        assert value == pytest.approx((70 + data.mean) / 2 if expected in ("gap", "jump") else 70.2)
+    assert switch_reason(weekly_case([70] * 7)) == "unknown"
+    assert primary(weekly_case([70] * 3), 7, k, t)["reason"] == "too_few"
+    assert primary(normal, 7, k, Estimate(reason="theta_failed"))["status"] == "failed"
+    assert primary(normal, 14, Estimate(float("inf")), t)["status"] == "failed"

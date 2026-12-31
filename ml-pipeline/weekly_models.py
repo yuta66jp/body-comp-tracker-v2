@@ -1,8 +1,9 @@
 """Weekly components. Optional models are imported only for a forecast."""
 from dataclasses import dataclass
 from math import isfinite
-from statistics import fmean
+from statistics import fmean, median
 
+from weekly import Role, VERSION
 from weekly_inputs import Calendar, DAY
 
 THETA = {"period": 7, "deseasonalize": True, "use_test": True, "method": "additive"}
@@ -52,3 +53,42 @@ def theta(data: Calendar) -> Estimate:
         return full_week(fitted.forecast(7))
     except Exception:
         return Estimate(reason="theta_failed")
+
+def switch_reason(data: Calendar) -> str:
+    if data.gap is not None and data.gap >= 2:
+        return "gap"
+    if len(data.weights) < 8:
+        return "unknown"
+    if any(data.last - days * DAY in data.events for days in (1, 2, 3)):
+        return "event"
+    past = list(data.weights.values())[-8:-1]
+    center = median(past)
+    mad = median(abs(y - center) for y in past)
+    if abs(data.weights[data.last] - center) > max(1.5, 3 * 1.4826 * mad):
+        return "jump"
+    return "normal"
+
+
+def blend(role: Role, parts: dict[str, tuple[float, Estimate]], *, branch="normal",
+          hold: str | None = None, eligible=True) -> dict:
+    config = {"weights": {k: w for k, (w, _) in parts.items()}, "branch": branch}
+    row = dict(role=role, version=VERSION, config=config)
+    if not eligible:
+        return dict(row, status="ineligible", reason=branch)
+    if hold:
+        return dict(row, status="held", reason=hold)
+    for name, (_, part) in parts.items():
+        if part.reason or part.value is None:
+            reason = part.reason or "unavailable"
+            status = "held" if reason == "short_history" else "failed"
+            return dict(row, status=status, reason=f"{name}:{reason}")
+        if not isfinite(part.value) or not 0 < part.value <= 10000:
+            return dict(row, status="failed", reason=f"{name}:invalid")
+    return dict(row, status="ready", value=sum(w * part.value for w, part in parts.values()))
+
+
+def primary(data: Calendar, h: int, k: Estimate, t: Estimate) -> dict:
+    branch = switch_reason(data) if h == 7 else "normal"
+    other = ("theta", t) if h == 7 and branch not in ("gap", "jump") else ("mean", Estimate(data.mean))
+    return blend("primary", {"kalman": (.5, k), other[0]: (.5, other[1])},
+                 branch=branch, hold=data.hold)
