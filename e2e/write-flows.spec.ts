@@ -62,6 +62,8 @@ test("年齢の変更がDBと再読込後の設定に反映される", async ({ 
   expect(error).toBeNull();
   expect(data).toEqual({ value_num: 31 });
   await page.reload();
+  // 通常の入口では再読込後にシーズンが選択される。保存先をもう一度開いて照合する。
+  await page.getByRole("button", { name: /身体情報・活動量/ }).click();
   await expect(age).toHaveValue("31");
 });
 test("同時の追記は同じ操作なら1回、別操作なら競合する", async ({ page, baseURL }) => {
