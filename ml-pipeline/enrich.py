@@ -31,7 +31,8 @@ front は analytics_cache["enriched_logs"] の tdee_estimated を表示・fallba
 
 import logging
 import math
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -53,7 +54,16 @@ SMA_WINDOW = 7  # 7日窓: 体重の週間周期変動（週1トレーニング�
 # ── 純粋ロジック層 ─────────────────────────────────────────────────────────────
 
 
-def enrich_data(df: pd.DataFrame) -> pd.DataFrame:
+def eligible_calories(frame: pd.DataFrame) -> pd.Series:
+    """確定と状態のない旧記録だけを集計する。体重の観測日は減らさない。"""
+    calories = pd.to_numeric(frame["calories"], errors="coerce")
+    if "nutrition_status" in frame:
+        status = frame["nutrition_status"]
+        calories = calories.where(status.isna() | status.eq("confirmed"))
+    return calories.where(np.isfinite(calories) & (calories > 0))
+
+
+def enrich_data(df: pd.DataFrame, *, as_of: date | None = None) -> pd.DataFrame:
     """TDEE逆算・SMA等を追加して返す。冪等性のため既存列を先に削除する。"""
     for col in ["weight_sma7", "tdee_estimated"]:
         if col in df.columns:
@@ -61,6 +71,8 @@ def enrich_data(df: pd.DataFrame) -> pd.DataFrame:
 
     df = df.copy()
     df["log_date"] = pd.to_datetime(df["log_date"])
+    cutoff = as_of or datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    df = df.loc[df["log_date"] <= pd.Timestamp(cutoff)]
     df = df.sort_values("log_date").reset_index(drop=True)
 
     # 時間窓は (当日 - 7日, 当日]。欠測行を追加せず、値のない日も観測に数えない。
@@ -74,8 +86,7 @@ def enrich_data(df: pd.DataFrame) -> pd.DataFrame:
     observed = df.loc[weights.notna(), "weight_sma7"]
     elapsed = observed.index.to_series().diff().dt.days
     per_day = observed.diff() / elapsed.where((elapsed > 0) & (elapsed < SMA_WINDOW))
-    calories = pd.to_numeric(df["calories"], errors="coerce")
-    recorded = calories.where(np.isfinite(calories) & (calories > 0))
+    recorded = eligible_calories(df)
     candidates = recorded - per_day.reindex(df.index) * KCAL_PER_KG_FAT
 
     # 外れ値対策の中央値は有効な候補が7暦日に3日以上ある場合のみ。
@@ -110,8 +121,7 @@ def build_enriched_payload(df: pd.DataFrame) -> list[dict]:
     work["avg_tdee_14d"] = estimates.rolling("14D", min_periods=7).mean()
 
     if "calories" in work.columns:
-        calories = pd.to_numeric(work["calories"], errors="coerce")
-        recorded = calories.where(np.isfinite(calories) & (calories > 0))
+        recorded = eligible_calories(work)
         work["avg_calories_7d"] = recorded.rolling(window, min_periods=1).mean()
     else:
         work["avg_calories_7d"] = np.nan
@@ -145,7 +155,7 @@ def build_enriched_payload(df: pd.DataFrame) -> list[dict]:
 
 def fetch_daily_logs(client, owner_id: str) -> pd.DataFrame:
     """所有者の日次集計に必要な列だけを取得する。"""
-    rows = fetch_owner_daily_logs(client, owner_id, "log_date,weight,calories")
+    rows = fetch_owner_daily_logs(client, owner_id, "log_date,weight,calories,nutrition_status")
     return pd.DataFrame(rows)
 
 

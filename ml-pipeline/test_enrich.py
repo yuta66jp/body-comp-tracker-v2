@@ -304,7 +304,7 @@ def test_enrich_only_saves_owner_rows(batch_client):
     import enrich
 
     enrich.main()
-    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,calories", count="exact")
+    batch_client.table("daily_logs").select.assert_called_once_with("log_date,weight,calories,nutrition_status", count="exact")
     saved = batch_client.table("analytics_cache").upsert.call_args.args[0]
     assert set(saved) == {"metric_type", "payload", "updated_at"}
     assert saved["metric_type"] == "enriched_logs"
@@ -471,3 +471,42 @@ def test_average_windows_exclude_older_valid_values():
     sparse = data.drop(index=[1, 8])
     last = build_enriched_payload(sparse)[-1]
     assert last["avg_tdee_7d"] is last["avg_tdee_14d"] is None
+
+
+def test_meal_status_does_not_filter_weight_or_use_plans():
+    from datetime import date
+
+    raw = pd.DataFrame({
+        "log_date": pd.date_range("2026-12-24", periods=8),
+        "weight": [70] * 6 + [71, 90],
+        "calories": [1892, 2080, 2046, None, 2080, 2043, 620, 3850],
+        "nutrition_status": [None] + ["confirmed"] * 5 + ["draft", "confirmed"],
+    })
+
+    def records(frame):
+        return build_enriched_payload(enrich_data(frame, as_of=date(2026, 12, 30)))
+
+    saved = records(raw)
+    assert len(saved) == 7
+    assert saved[-1]["avg_calories_7d"] == pytest.approx(2028.2)
+    assert saved[-1]["tdee_estimated"] is None
+    assert saved[-1]["weight_sma7"] == pytest.approx(70 + 1 / 7)
+    raw.loc[6, "calories"] = 4000
+    assert records(raw.iloc[:-1]) == saved
+    raw.loc[6, ["calories", "nutrition_status"]] = [620, "confirmed"]
+    assert records(raw)[-1]["avg_calories_7d"] == 1793.5
+    raw.loc[6, "nutrition_status"] = "draft"
+    assert records(raw) == saved
+    assert records(raw.tail(1)) == []
+
+
+def test_owner_cache_excludes_future_and_draft(batch_client):
+    import enrich
+
+    for row in batch_client.rows:
+        row["nutrition_status"] = "draft"
+    batch_client.rows.append(dict(batch_client.rows[0], log_date="2099-01-01"))
+    enrich.main()
+    saved = batch_client.table("analytics_cache").upsert.call_args.args[0]["payload"]
+    assert saved and all(row["log_date"] < "2099-01-01" for row in saved)
+    assert all(row["avg_calories_7d"] is row["tdee_estimated"] is None for row in saved)
