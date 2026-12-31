@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { CalendarDays, SlidersHorizontal } from "lucide-react";
 import { loadTdeeHistory } from "@/app/tdee/actions";
 import { addDaysStr } from "@/lib/utils/date";
@@ -10,7 +10,7 @@ import { TdeeDetailChart, type ChartMode } from "./TdeeDetailChart";
 import { TdeeDayDetail } from "./TdeeDayDetail";
 import { TdeeDailyTable } from "./TdeeDailyTable";
 
-export function TdeeExplorer({ source }: { source: TimelineSource }) {
+export function TdeeExplorer({ source, children }: { source: TimelineSource; children?: ReactNode }) {
   const [period, setPeriod] = useState<TdeePeriod>(30);
   const [history, setHistory] = useState<TimelineSource["logs"] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -133,6 +133,7 @@ export function TdeeExplorer({ source }: { source: TimelineSource }) {
         {chosen && <TdeeDayDetail day={chosen} mode={mode} profile={profile}
           first={index === 0} last={index === days.length - 1} move={step} onClose={close} />}
       </section>
+      {children}
       {!failure && !loading && days.length > 0 && <>
           <TdeeDailyTable data={days.slice(Math.max(0, newest - 7), newest).map(d => ({
             date: d.date, calories: d.calories, tdee: d.dailyBalance === null ? null : d.tdee,

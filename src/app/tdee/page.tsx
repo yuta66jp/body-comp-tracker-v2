@@ -12,12 +12,10 @@ import { TdeeKpiCard } from "@/components/tdee/TdeeKpiCard";
 import { TdeeExplorer } from "@/components/tdee/TdeeExplorer";
 import { tdeePageState } from "@/lib/utils/tdeeStatus";
 import { TdeeRefreshButton } from "@/components/tdee/TdeeRefreshButton";
-import {
-  tdeeAsOf,
-  calcTheoreticalTdee,
-  calcTheoreticalWeightChangePerWeek,
-  buildTdeeInterpretation,
-} from "@/lib/utils/calcTdee";
+import { tdeeAsOf, calcTheoreticalTdee } from "@/lib/utils/calcTdee";
+import { tdeeComparison } from "@/lib/utils/tdeeComparison";
+import type { TimelineSource } from "@/lib/utils/tdeeTimeline";
+import { TdeeComparison } from "@/components/tdee/TdeeComparison";
 import { fetchTdeeDailyLogs, fetchLatestUpdatedAt } from "@/lib/queries/dailyLogs";
 import { fetchSeasons, selectActiveSeason } from "@/lib/queries/seasons";
 import { summaryAmounts, tdeeEvidence } from "@/lib/utils/tdeeSummary";
@@ -26,7 +24,7 @@ import { fetchEnrichedLogs } from "@/lib/queries/analytics";
 import { mapToAppSettings } from "@/lib/domain/settings";
 import type { CurrentPhase } from "@/lib/utils/energyBalance";
 import { PageShell } from "@/components/ui/PageShell";
-import { toJstDateStr, addDaysStr, dateRangeStr } from "@/lib/utils/date";
+import { toJstDateStr } from "@/lib/utils/date";
 
 export const revalidate = 3600;
 
@@ -50,13 +48,6 @@ export default async function TdeePage() {
 
   // fetchTdeeDailyLogs は昇順ソート済みで返すため、ここで再ソートは不要。
   const sortedRaw = rawLogs;
-
-  // 暦日ウィンドウ定数（「直近7日」= 今日を含む7暦日）
-  const d7Start   = addDaysStr(today, -6) ?? today;   // 今日 - 6日 〜 今日 (7暦日)
-  const d14Start  = addDaysStr(today, -13) ?? today;  // 今日 - 13日 〜 今日 - 7日 (前7暦日)
-  const d7End     = addDaysStr(today, -7) ?? today;   // prev7 の末尾（今日 -7日）
-  const d7Dates   = new Set(dateRangeStr(d7Start, today));
-  const prev7Dates = new Set(dateRangeStr(d14Start, d7End));
 
   const enrichedResult = await fetchEnrichedLogs(latestUpdatedAt);
   const estimate = tdeeAsOf(enrichedResult.rows, today);
@@ -95,29 +86,15 @@ export default async function TdeePage() {
   const avgTdee = estimate.avg7;
   const avgTdee14d = estimate.avg14;
 
-  // ── frontend-computed metrics ─────────────────────────────────────────────
-  // 以下は enrich.py の出力に含まれない。信頼度・ノイズ評価・実測変化量は rawLogs から算出する。
-
-  // 実測変化: 直近7暦日 vs 前7暦日 の平均体重差
-  // batch canonical には存在しないため、フロント側で rawLogs から算出する。
-  const last7 = sortedRaw.filter((d) => d7Dates.has(d.log_date));
-  const prev7 = sortedRaw.filter((d) => prev7Dates.has(d.log_date));
-  const weights7 = last7.filter((d) => d.weight !== null).map((d) => d.weight!);
-  const weightsPrev7 = prev7.filter((d) => d.weight !== null).map((d) => d.weight!);
-  const avgW7 = weights7.length > 0 ? weights7.reduce((a, b) => a + b, 0) / weights7.length : null;
-  const avgWPrev7 = weightsPrev7.length > 0 ? weightsPrev7.reduce((a, b) => a + b, 0) / weightsPrev7.length : null;
-  const measuredWeightChange = avgW7 !== null && avgWPrev7 !== null
-    ? Math.round((avgW7 - avgWPrev7) * 100) / 100
-    : null;
-
-  // 収支・理論変化・解釈
-  // 参照 TDEE は 14日平均（基準線）に揃える。7日平均は短期変化確認の補助指標であり、
-  // 判断用 KPI（収支差分・理論変化・収支の解釈）は日次ノイズに強い 14日平均を基準にする。
   const balance = amounts.balance;
-  const theoreticalWeightChange = calcTheoreticalWeightChangePerWeek(balance);
   const evidence = tdeeEvidence(amounts.week, enrichedRows, estimate.date, avgTdee14d !== null,
     enrichedAvailability.status === "fresh" && estimate.date === today && season !== undefined && rawLogsResult.kind === "ok");
-  const interpretation = buildTdeeInterpretation(balance, theoreticalWeightChange, measuredWeightChange);
+  const source: TimelineSource = {
+    today, seasons, logs: rawLogs, estimates: enrichedRows, theoretical: theoreticalTdee,
+    season: season && { id: season.id, phase: season.phase, startDate: season.startDate, monthlyPlanStartDate: season.monthlyPlanStartDate },
+    fresh: enrichedAvailability.status === "fresh", phase: currentPhase,
+  };
+  const comparison = tdeeComparison(source, amounts.previous && estimate.date ? estimate.date : today);
 
   const status = tdeePageState({
     today, date: estimate.date, status: enrichedAvailability.status, previous: amounts.previous,
@@ -150,19 +127,14 @@ export default async function TdeePage() {
           theoreticalTdee={theoreticalTdee}
           avgCalories={avgCalories7}
           balance={balance}
-          theoreticalWeightChange={theoreticalWeightChange}
-          measuredWeightChange={measuredWeightChange}
           today={today}
           evidence={evidence}
           errors={{ raw: rawLogsResult.kind === "error", estimate: !hasEnrichedData,
             season: season === undefined, settings: settingsResult.kind === "error" }}
-          interpretation={interpretation}
         />
-        <TdeeExplorer key={[today, latestUpdatedAt, estimate.date, enrichedAvailability.status, JSON.stringify(seasons)].join(":")} source={{
-          today, seasons, logs: rawLogs, estimates: enrichedRows, theoretical: theoreticalTdee,
-          season: season && { id: season.id, phase: season.phase, startDate: season.startDate, monthlyPlanStartDate: season.monthlyPlanStartDate },
-          fresh: enrichedAvailability.status === "fresh", phase: currentPhase,
-        }} />
+        <TdeeExplorer key={[today, latestUpdatedAt, estimate.date, enrichedAvailability.status, JSON.stringify(seasons)].join(":")} source={source}>
+          <TdeeComparison comparison={comparison} />
+        </TdeeExplorer>
       </div>}
     </PageShell>
   );

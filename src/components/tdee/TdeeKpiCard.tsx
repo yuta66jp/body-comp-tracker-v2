@@ -11,9 +11,6 @@ interface Props extends EvidenceProps {
   avgTdee14d: number | null;
   avgCalories: number | null;
   balance: number | null;
-  theoreticalWeightChange: number | null;
-  measuredWeightChange: number | null;
-  interpretation: string;
 }
 
 const grades = { high: "信頼度 高", medium: "信頼度 中", low: "信頼度 低", pending: "判定保留", previous: "前回の推定" };
@@ -62,11 +59,7 @@ export function TdeeKpiCard(props: Props) {
         </div>
       </div>
       <div hidden={!open} id={id} className="pb-4 text-sm">
-        {open && <>
-          <TdeeEvidence {...props} />
-          <p>予測変化　{props.theoreticalWeightChange ?? "—"} kg　平均体重の変化　{props.measuredWeightChange ?? "—"} kg</p>
-          <p>{props.interpretation}</p>
-        </>}
+        {open && <TdeeEvidence {...props} />}
       </div>
     </section>
   );
