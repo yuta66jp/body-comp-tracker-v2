@@ -13,6 +13,7 @@
  */
 
 import { ShieldCheck, ShieldAlert, Shield } from "lucide-react";
+import { describeBalance, getBalanceStatus, getBalanceTextColor, type CurrentPhase } from "@/lib/utils/energyBalance";
 import type { TdeeConfidence } from "@/lib/utils/calcTdee";
 import { AnalyticsStatusNote } from "@/components/analytics/AnalyticsStatusNote";
 import type { AnalyticsAvailability } from "@/lib/analytics/status";
@@ -23,6 +24,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 
 interface TdeeKpiCardProps {
+  phase?: CurrentPhase | null;
   /** 直近7日平均 TDEE — 短期変化確認用 (収支計算・解釈の基礎にも使用) */
   avgTdee:                 number | null;
   /** 直近14日平均 TDEE — 傾向判断用の基準線。KPI カードの主表示 */
@@ -40,10 +42,10 @@ interface TdeeKpiCardProps {
 
 // ─── ヘルパー ────────────────────────────────────────────────────────────────
 
-function SignedKcal({ value, label }: { value: number | null; label?: string }) {
+function SignedKcal({ value, label, phase }: { phase: CurrentPhase | null; value: number | null; label?: string }) {
   if (value === null) return <span className="text-gray-300 dark:text-slate-600">—</span>;
   const sign = value > 0 ? "+" : "";
-  const color = value < -50 ? "text-emerald-600" : value > 50 ? "text-rose-500" : "text-gray-800 dark:text-slate-300";
+  const color = getBalanceTextColor(value, phase);
   return (
     <span className={color}>
       {sign}{value.toLocaleString()}
@@ -91,20 +93,8 @@ function ConfidenceBadge({ confidence }: { confidence: TdeeConfidence }) {
   );
 }
 
-/**
- * balance / confidence から InsightItem を導出する。
- *
- * status の決め方:
- *   - confidence.level が "low" → caution (信頼度が低い = 参考程度)
- *   - balance が null → neutral
- *   - |balance| < 100 (均衡) → neutral
- *   - deficit (balance < -100) → ok (TDEE ページは phase 非依存; 赤字は一般に減量方向)
- *   - surplus (balance > 100) → caution
- *
- * TDEE は推定値のため、surplus でも "alert" にはしない。
- * confidence が低い場合は balance の良否に関わらず caution を使用する。
- */
 function buildInterpretationInsightItem(
+  phase: CurrentPhase | null,
   balance: number | null,
   interpretation: string,
   confidence: TdeeConfidence,
@@ -117,27 +107,10 @@ function buildInterpretationInsightItem(
     };
   }
 
-  let status: InsightStatus;
-  let title: string;
-
-  if (confidence.level === "low") {
-    // 信頼度が低い場合は方向に関わらず caution
-    status = "caution";
-  } else if (Math.abs(balance) < 100) {
-    status = "neutral";
-  } else if (balance < 0) {
-    status = "ok";     // 赤字 = 減量方向
-  } else {
-    status = "caution"; // 余剰 = 増量方向 (phase 不明のため断定しない)
-  }
-
-  if (Math.abs(balance) < 100) {
-    title = "収支は概ね均衡";
-  } else if (balance < 0) {
-    title = "減量方向の収支";
-  } else {
-    title = "増量方向の収支";
-  }
+  const evaluation = getBalanceStatus(balance, phase);
+  const status: InsightStatus = evaluation === "neutral" ? "neutral"
+    : evaluation === "good" && confidence.level !== "low" ? "ok" : "caution";
+  const title = describeBalance(balance);
 
   // interpretation から direction 文を除いた比較部分を detail に使う
   // (title と direction が重複しないように)
@@ -152,6 +125,7 @@ function buildInterpretationInsightItem(
 // ─── メインコンポーネント ────────────────────────────────────────────────────
 
 export function TdeeKpiCard({
+  phase = null,
   avgTdee,
   avgTdee14d,
   theoreticalTdee,
@@ -164,6 +138,7 @@ export function TdeeKpiCard({
   enrichedAvailability,
 }: TdeeKpiCardProps) {
   const interpretationItem = buildInterpretationInsightItem(
+    phase,
     balance,
     interpretation,
     confidence,
@@ -221,13 +196,10 @@ export function TdeeKpiCard({
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
           <p className="text-sm font-medium text-gray-500 dark:text-slate-400">収支差分（摂取 − 消費）</p>
           <p className="mt-2 text-3xl font-bold">
-            <SignedKcal value={balance} label="kcal/日" />
+            <SignedKcal phase={phase} value={balance} label="kcal/日" />
           </p>
           <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
-            {balance === null ? "データ不足" :
-             balance < -50 ? "マイナス = 減量方向" :
-             balance >  50 ? "プラス = 増量方向" :
-                             "概ね均衡"}
+            {describeBalance(balance)}
             <span className="ml-1 text-gray-400 dark:text-slate-500">— 消費は 14日平均 TDEE 基準</span>
           </p>
         </div>

@@ -4,6 +4,7 @@ import { DivergingBar } from "@/components/ui/DivergingBar";
 import { getNormalizedDiffWidth } from "@/lib/utils/calorieDiff";
 import {
   getBalanceBarColors,
+  isBalanced,
   getBalanceTextColor,
   type CurrentPhase,
 } from "@/lib/utils/energyBalance";
@@ -33,7 +34,7 @@ export function TdeeDailyTable({ data, phase = null }: TdeeDailyTableProps) {
     return absDiffs.length > 0 ? Math.max(...absDiffs) : 0;
   })();
 
-  const { leftColor, rightColor } = getBalanceBarColors(phase);
+
 
   if (recent.length === 0) {
     return (
@@ -58,6 +59,7 @@ export function TdeeDailyTable({ data, phase = null }: TdeeDailyTableProps) {
             row.calories !== null && row.tdee !== null
               ? Math.round(row.calories - row.tdee)
               : null;
+          const { leftColor, rightColor } = getBalanceBarColors(balance !== null && !isBalanced(balance) ? phase : null);
           const ratio =
             balance !== null ? getNormalizedDiffWidth(balance, maxAbs) : 0;
           const textColor =
@@ -124,6 +126,7 @@ export function TdeeDailyTable({ data, phase = null }: TdeeDailyTableProps) {
                 row.calories !== null && row.tdee !== null
                   ? Math.round(row.calories - row.tdee)
                   : null;
+              const { leftColor, rightColor } = getBalanceBarColors(balance !== null && !isBalanced(balance) ? phase : null);
               const ratio =
                 balance !== null ? getNormalizedDiffWidth(balance, maxAbs) : 0;
               const textColor =

@@ -197,7 +197,7 @@ export function calcEnergyBalance(
   avgTdee: number | null
 ): number | null {
   if (avgIntake === null || avgTdee === null) return null;
-  return Math.round(avgIntake - avgTdee);
+  return Math.round(avgIntake - avgTdee) || 0;
 }
 
 /**

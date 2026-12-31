@@ -10,6 +10,7 @@
  * #360 で追加。condition 系所見にも流用可能。
  */
 
+import { isBalanced } from "./energyBalance";
 import type { WeeklyReviewData } from "./calcWeeklyReview";
 import { DAY_TAG_LABELS } from "./dayTags";
 import {
@@ -217,7 +218,7 @@ export function deriveWeeklyInsightItems(
       let status: InsightStatus;
       let title: string;
 
-      if (Math.abs(bal) < 100) {
+      if (isBalanced(bal)) {
         status = "neutral";
         title = `収支 ${balStr}（概ね均衡）`;
       } else if (bal < 0) {
@@ -238,7 +239,7 @@ export function deriveWeeklyInsightItems(
         tdee.avgEstimated !== null
           ? `摂取 ${fmt0(nutrition.avgCalories)} kcal / 推定TDEE ${fmt0(tdee.avgEstimated)} kcal（14日平均）`
           : undefined;
-      if (!isCut && bal >= 100 && bulkPlanPace?.state === "over_pace") {
+      if (!isCut && bal > 100 && bulkPlanPace?.state === "over_pace") {
         detail = detail
           ? `${detail} / 計画超過が続く場合は余剰量を確認`
           : "計画超過が続く場合は余剰量を確認";

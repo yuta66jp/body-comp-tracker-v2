@@ -411,6 +411,7 @@ export default async function DashboardPage() {
             <WeeklyReviewCard
               data={weeklyReview}
               phase={phase}
+              balancePhase={activeSeason?.phase ?? null}
               enrichedAvailability={enrichedAvailability}
               qualityMode={separateSeasonQuality ? "season" : "shared"}
             />

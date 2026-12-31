@@ -30,6 +30,7 @@ import {
   Moon,
   HeartPulse,
 } from "lucide-react";
+import { getBalanceTextColor, type CurrentPhase } from "@/lib/utils/energyBalance";
 import type { WeeklyReviewData } from "@/lib/utils/calcWeeklyReview";
 import { formatBulkChange, getBulkPacePresentation } from "./bulkPacePresentation";
 import { DAY_TAG_LABELS, DAY_TAG_BADGE_COLORS } from "@/lib/utils/dayTags";
@@ -47,6 +48,7 @@ import {
 interface Props {
   data: WeeklyReviewData;
   phase: string;
+  balancePhase?: CurrentPhase | null;
   /** enriched_logs の新鮮さ（エネルギーバランス欄に補助注記を表示） */
   enrichedAvailability?: AnalyticsAvailability;
   qualityMode?: "all" | "season" | "shared";
@@ -188,7 +190,7 @@ function StatRow({
 
 // ─── メインコンポーネント ────────────────────────────────────────────────────
 
-export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMode = "all" }: Props) {
+export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailability, qualityMode = "all" }: Props) {
   const isCut = phase !== "Bulk";
   const bulkPlanPace = isCut ? null : data.bulkPlanPace ?? null;
   const stCfg = getBulkPacePresentation(bulkPlanPace);
@@ -215,20 +217,8 @@ export function WeeklyReviewCard({ data, phase, enrichedAvailability, qualityMod
       : TrendingUp;
 
   // バランス色
-  const balanceColor =
-    tdee.balancePerDay === null
-      ? "text-slate-400"
-      : Math.abs(tdee.balancePerDay) < 100
-      ? "text-slate-500"
-      : tdee.balancePerDay < 0
-      ? isCut
-        ? "text-emerald-600"
-        : "text-amber-600"
-      : isCut
-      ? "text-rose-600"
-      : bulkPlanPace?.state === "over_pace"
-      ? "text-amber-600"
-      : "text-emerald-600";
+  const balanceColor = tdee.balancePerDay === null ? "text-slate-400"
+    : getBalanceTextColor(tdee.balancePerDay, balancePhase === undefined ? (isCut ? "Cut" : "Bulk") : balancePhase);
 
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
