@@ -133,9 +133,15 @@ describe("SeasonMonthlyGoalPlanSection", () => {
     render(<SeasonMonthlyGoalPlanSection initialSeason={activeSeason} today="2026-04-01" />);
 
     fireEvent.click(screen.getByRole("button", { name: "月別目標を編集" }));
-    fireEvent.click(screen.getByRole("button", { name: "すべて自動に戻す" }));
+    fireEvent.click(screen.getByRole("button", { name: "手動設定をすべて解除" }));
     expect(screen.getByText(/手動設定 1 件をすべて解除/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "リセットを確定" }));
+    fireEvent.click(screen.getByRole("button", { name: "自動に戻す" }));
+    expect(mockSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "未保存の変更を元に戻す" }));
+    expect(screen.getByText("手動")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "手動設定をすべて解除" }));
+    fireEvent.click(screen.getByRole("button", { name: "自動に戻す" }));
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を保存" }));
 
     await waitFor(() => expect(mockSave).toHaveBeenCalledWith({
       expectedActiveSeasonId: 20,
@@ -143,6 +149,20 @@ describe("SeasonMonthlyGoalPlanSection", () => {
       overrides: [],
       resetAll: true,
     }));
+  });
+
+  it("全解除後に再指定した月は通常の変更として送信する", async () => {
+    render(<SeasonMonthlyGoalPlanSection initialSeason={activeSeason} today="2026-04-01" />);
+    fireEvent.click(screen.getByRole("button", { name: "月別目標を編集" }));
+    fireEvent.click(screen.getByText("手動設定をすべて解除"));
+    fireEvent.click(screen.getByRole("button", { name: "自動に戻す" }));
+    fireEvent.click(screen.getByRole("button", { name: "2026年4月 この値で固定" }));
+    expect(mockSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("月別目標を保存"));
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({
+      overrides: [expect.objectContaining({ month: "2026-04" })], resetAll: false,
+    })));
+    expect(mockSave).toHaveBeenCalledTimes(1);
   });
 
   it("進行中シーズンがなければ開始を案内する", () => {
@@ -167,7 +187,7 @@ describe("SeasonMonthlyGoalPlanSection", () => {
     fireEvent.blur(input);
 
     expect(screen.getByRole("button", { name: "月別目標を保存" })).toBeDisabled();
-    expect(screen.getByText(/上限を超えるため、変更を保存できません/)).toBeInTheDocument();
+    expect(screen.getAllByText(/上限 .*kgを超えています/).length).toBeGreaterThan(0);
     expect(mockSave).not.toHaveBeenCalled();
   });
 
