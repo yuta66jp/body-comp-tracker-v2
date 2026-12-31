@@ -139,16 +139,22 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/settings#settings-season");
   await expect(page.locator("#detail-season")).toBeFocused();
-  await button(page, "月別目標を編集").click();
-  const first = goal(page).getByRole("spinbutton").first();
-  await expect(first).toBeEditable();
+  const edit = button(page, "月別目標を編集");
+  await edit.press("Enter");
+  await expect(edit).toBeHidden();
+  await expect(button(page, "手動設定をすべて解除")).toBeVisible();
+  const [year, month] = toJstDateStr().split("-").map(Number);
+  const currentMonth = goal(page).getByLabel(`${year}年${month}月 目標体重`, { exact: true });
+  await expect(currentMonth).toBeVisible();
+  await expect(currentMonth).toBeEditable();
   const release = goal(page).getByRole("button", { name: /手動設定を解除$/ });
-  await first.focus();
+  await currentMonth.focus();
+  await expect(currentMonth).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(release).toHaveCount(0);
   await expect(button(page, "月別目標を保存")).toBeHidden();
-  await first.fill("71.1");
-  await first.press("Tab");
+  await currentMonth.fill("71.1");
+  await currentMonth.press("Tab");
   await expect(release).toHaveCount(1);
   const draftAge = page.locator("#setting-age");
   const leaveDraft = async () => {
@@ -159,7 +165,7 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
     await expect(page.locator("#detail-season")).toBeFocused();
   };
   await leaveDraft();
-  await expect(first).toHaveValue("71.1");
+  await expect(currentMonth).toHaveValue("71.1");
   await release.click();
   await expect(release).toHaveCount(0);
   const pin = goal(page).getByRole("button", { name: /この値で固定$/ }).last();
@@ -196,7 +202,6 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
   await button(page, "目標を変更").click();
   await expect(page.getByLabel("変更後の目標日")).toBeEditable();
   // 翌月を最終月にすると、翌月以降の手動設定は解除対象になる。
-  const [year, month] = toJstDateStr().split("-").map(Number);
   const date = new Date(Date.UTC(year!, month!, 25)).toISOString().slice(0, 10);
   await page.getByLabel("変更後の目標日").fill(date);
   await page.getByLabel("変更後の目標体重").fill("69.5");
