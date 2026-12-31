@@ -131,9 +131,9 @@ try {
   if (write) specs.push("e2e/write-flows.spec.ts");
   if (recipes) specs.push("e2e/recipes.spec.ts");
   const expected = 11 + (write ? 5 : 0) + (recipes ? 2 : 0);
-  function checkGroup(specs, expected) {
+  function checkGroup(specs, expected, extraEnv = {}) {
     const result = spawnSync("npm", ["run", "--silent", "e2e", "--", ...specs, "--reporter=json"], {
-      env: testEnv, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
+      env: { ...testEnv, ...extraEnv }, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
     });
     const report = parseReport(result.stdout, "Playwright");
     const { stats } = report;
@@ -173,6 +173,11 @@ try {
   if (write) {
     checkGroup(["e2e/settings.spec.ts"], 4);
     console.log("Settings tests: 4 passed, 0 skipped");
+    run("docker", ["exec", "-i", `supabase_db_${projectId}`, "psql", "-X", "-U", "postgres",
+      "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-v", `smoke_id=${userId}`],
+      { input: readFileSync("e2e/forecast-fixture.sql") });
+    checkGroup(["e2e/forecast-accuracy.spec.ts"], 6, { E2E_FORECAST_SCORE_FAILURE: "once" });
+    console.log("Forecast tests: 6 passed, 0 skipped");
   }
 } finally {
   // 毎回生成した専用 project_id の一時環境に限定する。
