@@ -131,8 +131,13 @@ test("TDEEの表示例Bで3指標、3モード、期間と日別の連動を確�
     await period.selectOption("current");
     await expect(graph).toContainText("減量期");
     await mode("both");
+    await button("日別の内訳").click();
+    await expect(rows).toHaveCount(7);
     await period.selectOption("all");
     await expect(graph).toContainText(addDaysStr(today, -239)!);
+    await expect(button("日別の内訳")).toHaveAttribute("aria-expanded", "true");
+    await expect(rows).toHaveCount(7);
+    await button("日別の内訳").click();
     for (const days of [180, 90, 60, 14, 30]) {
       await period.selectOption(String(days));
       await expect(seek).toHaveAttribute("aria-valuemax", String(days - 1));
