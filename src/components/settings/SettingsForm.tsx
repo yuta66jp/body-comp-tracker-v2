@@ -1,13 +1,15 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Save, CheckCircle2, AlertCircle, Loader2, ChevronDown } from "lucide-react";
+import { Save, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import { useSettingsRow } from "./settingsRow";
 import { saveSettings } from "@/app/settings/actions";
 import { SETTING_GROUPS, type SettingGroup } from "@/lib/schemas/settingsSchema";
 import type { Setting } from "@/lib/supabase/types";
 
 interface SettingsFormProps {
   initialSettings: Setting[];
+  group?: SettingGroup;
 }
 
 type FieldType = "number" | "text" | "date" | "select";
@@ -46,54 +48,6 @@ function calcPfcDerivedKcal(values: Record<string, string>): number | null {
 
 const inputCls =
   "w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none transition-colors focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100 placeholder:text-slate-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-700 dark:focus:ring-blue-900/40 dark:placeholder:text-slate-500";
-
-// ─── アコーディオン セクション ────────────────────────────────────────────────
-
-interface FormSectionProps {
-  id: string;
-  title: string;
-  subtitle?: string;
-  isOpen: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-  border?: boolean;
-}
-
-function FormSection({ id, title, subtitle, isOpen, onToggle, children, border = true }: FormSectionProps) {
-  const panelId = `settings-panel-${id}`;
-  const headingId = `settings-heading-${id}`;
-  return (
-    <div className={border ? "mt-5 border-t border-slate-100 pt-5 dark:border-slate-700" : ""}>
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 id={headingId} className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h2>
-          {subtitle && <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{subtitle}</p>}
-        </div>
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={isOpen}
-          aria-controls={panelId}
-          aria-label={`${title}を${isOpen ? "閉じる" : "開く"}`}
-          className="sm:hidden ml-3 flex-shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-50 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-700 dark:hover:text-slate-300"
-        >
-          <ChevronDown
-            size={16}
-            className={`transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
-          />
-        </button>
-      </div>
-      <div
-        id={panelId}
-        role="region"
-        aria-labelledby={headingId}
-        className={`mt-4 ${!isOpen ? "hidden sm:block" : ""}`}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
 
 // ─── フィールド描画ヘルパー ────────────────────────────────────────────────────
 
@@ -162,7 +116,8 @@ function FieldItem({
 
 // ─── メインコンポーネント ────────────────────────────────────────────────────
 
-export function SettingsForm({ initialSettings }: SettingsFormProps) {
+export function SettingsForm({ initialSettings, group }: SettingsFormProps) {
+  if (group) return <SettingFields initialSettings={initialSettings} group={group} />;
   return (
     <div className="space-y-5">
       <SettingFields group="profile" initialSettings={initialSettings} />
@@ -193,7 +148,6 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
     setSaved(incoming);
     setSource(signature);
   }
-  const [open, setOpen] = useState(profile);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -203,14 +157,9 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
   const calories = parseFloat(values.target_calories_kcal ?? "");
   const gap = pfc === null ? 0 : Math.abs(calories - pfc);
 
-  useEffect(() => {
-    if (profile || window.location.hash !== "#settings-heading-macro") return;
-    const frame = requestAnimationFrame(() => {
-      setOpen(true);
-      document.getElementById("settings-heading-macro")?.scrollIntoView({ block: "center" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [profile]);
+  const summary = profile ? undefined : saved.target_calories_kcal
+    ? Number(saved.target_calories_kcal).toLocaleString("ja-JP") + " kcal / 日" : "カロリー未設定";
+  useSettingsRow(group, changed.length ? "未保存の変更あり" : summary);
 
   useEffect(() => {
     if (status !== "saved") return;
@@ -233,7 +182,6 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
         group, values: Object.fromEntries(changed.map(k => [k, values[k]])),
       });
       if (!result.ok) {
-        setOpen(true);
         setErrors(Object.fromEntries((result.errors ?? []).map(e => [e.field, e.message])));
         setMessage(result.errors?.some(e => keys.some(k => k === e.field)) ? "保存に失敗しました。入力欄を確認してください。" : result.error);
         setStatus("error");
@@ -242,7 +190,6 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
       setSaved(values);
       setStatus("saved");
     } catch {
-      setOpen(true);
       setMessage("保存に失敗しました。もう一度お試しください。");
       setStatus("error");
     }
@@ -250,10 +197,13 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
 
   return (
     <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-900">
-      <FormSection id={profile ? "body" : "macro"} border={false}
-        title={profile ? "目標・身体情報" : "目標マクロ"}
-        subtitle={profile ? "性別・身長・年齢・活動係数" : "Macro 画面の差分表示に使用します"}
-        isOpen={open} onToggle={() => setOpen(!open)}>
+      <div role="region" aria-labelledby={"settings-heading-" + group}>
+        <h3 id={"settings-heading-" + group} className="text-sm font-semibold">
+          {profile ? "目標・身体情報" : "目標マクロ"}
+        </h3>
+        <p className="mb-4 mt-1 text-sm text-slate-500 dark:text-slate-400">
+          {profile ? "性別・身長・年齢・活動係数" : "Macro 画面の差分表示に使用します"}
+        </p>
         <fieldset disabled={pending} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
           {keys.map(key => (
             <FieldItem id={"setting-" + key} key={key} meta={fields[key]!} value={values[key] ?? ""} error={errors[key]}
@@ -286,7 +236,7 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
             </button>
           </div>
         )}
-      </FormSection>
+      </div>
     </section>
   );
 }

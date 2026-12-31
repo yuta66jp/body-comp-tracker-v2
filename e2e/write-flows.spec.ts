@@ -51,6 +51,7 @@ test("記録ダイアログで保存した体重がDBと再読込後の画面で
 test("年齢の変更がDBと再読込後の設定に反映される", async ({ page, baseURL }) => {
   const { client, userId } = await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");
   await page.goto("/settings");
+  await page.getByRole("button", { name: /身体情報・活動量/ }).click();
   const age = page.getByRole("region", { name: "目標・身体情報" }).getByPlaceholder("30", { exact: true });
   await expect(age).toHaveValue("30");
   await age.fill("31");
@@ -105,7 +106,7 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
   const start = page.getByRole("region", { name: "今日の記録" });
   await expect(start.getByRole("button", { name: "今日の体重を記録" })).toBeVisible();
   await start.getByRole("link", { name: "設定で目標マクロを入力" }).click();
-  await expect(page.getByRole("button", { name: "目標マクロを閉じる" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "目標マクロ" })).toBeVisible();
   await capture("settings");
   const goals = { target_calories_kcal: 2200, target_protein_g: 152, target_fat_g: 60, target_carbs_g: 263 };
   expect((await client.from("settings").upsert(Object.entries(goals).map(([key, value_num]) => ({

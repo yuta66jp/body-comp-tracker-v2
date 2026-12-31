@@ -1,4 +1,5 @@
 import { SettingsReadError } from "@/components/settings/SettingsReadError";
+import { SettingsMenu } from "@/components/settings/SettingsMenu";
 import { SettingsForm } from "@/components/settings/SettingsForm";
 import { ExportSection } from "@/components/settings/ExportSection";
 import { ImportSection } from "@/components/settings/ImportSection";
@@ -51,59 +52,43 @@ export default async function SettingsPage() {
   const logsError = logsResult.kind !== "ok";
   const qualityReport = !logsError && logs.length ? calcDataQuality(logs, today, { pendingSince: startDate }) : null;
 
+  const form = (group: "profile" | "macro") => settingsRowsResult.kind === "ok" ? (
+    <SettingsForm group={group} initialSettings={settingsRowsResult.data} />
+  ) : (
+    <SettingsReadError>設定データの取得中にエラーが発生しました。再読み込みしてください。</SettingsReadError>
+  );
+  const formError = settingsRowsResult.kind !== "ok";
+  const seasonLabel = activeSeason?.phase === "Bulk" ? "増量中" : "減量中";
   return (
-    <PageShell title="設定">
-      {/* 読み込み失敗の影響は該当するセクションに限定する。 */}
-      {settingsRowsResult.kind === "error" && (
-        <div role="alert" className="mb-5 rounded-2xl border border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-700 dark:border-rose-700/50 dark:bg-rose-900/30 dark:text-rose-400">
-          設定データの取得中にエラーが発生しました。目標・身体情報と目標マクロを編集するには、ページを再読み込みしてください。
-        </div>
-      )}
-      {activeSeasonResult.kind === "error" && (
-        <div className="mb-5 rounded-2xl border border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-700 dark:border-rose-700/50 dark:bg-rose-900/30 dark:text-rose-400">
-          シーズン情報の取得中にエラーが発生しました。再読み込みしてから操作してください。
-        </div>
-      )}
-
-      <div key={user?.id ?? "anonymous"} className="space-y-6">
-        <ThemeSection />
-        <GoogleHealthSection initialStatus={googleHealthStatus} />
-        <SeasonSettingsSections
-          initialSeason={activeSeason}
-          weightLogs={logs}
-          logsError={logsError}
-          today={today}
-          readError={activeSeasonResult.kind === "error"}
-        />
-        {/* 取得失敗時に空の初期値で編集させない。 */}
-        {settingsRowsResult.kind === "ok" && (
-          <SettingsForm
-            initialSettings={settingsRowsResult.data}
-          />
-        )}
-        {logsError ? (
-          <SettingsReadError>記録を取得できませんでした。記録の状況は確認できません。</SettingsReadError>
-        ) : qualityReport ? <DataQualityPanel report={qualityReport} /> : (
-          <p className="rounded-2xl border p-5 text-sm">まだ記録がありません。記録を始めると、ここで入力状況を確認できます。</p>
-        )}
-
-        {/* データ操作セクション: エクスポート / インポート */}
-        <div>
-          <div className="mb-3 flex items-center gap-3">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-              データ操作
-            </span>
-            <div className="flex-1 border-t border-slate-100 dark:border-slate-700" />
-            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-600 dark:bg-amber-900/30 dark:text-amber-400">
-              既存データに影響します
-            </span>
-          </div>
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <PageShell>
+      <SettingsMenu key={user?.id ?? "anonymous"}
+        summaries={{
+          season: activeSeasonResult.kind === "error" ? "取得できませんでした" : activeSeason
+            ? seasonLabel + "・" + activeSeason.targetDate + "まで" : "シーズン未開始",
+          macro: formError ? "再読み込みが必要です" : "カロリー・PFC",
+          profile: formError ? "再読み込みが必要です" : "理論TDEEの計算に使用",
+          health: googleHealthStatus.status === "connected" ? "連携中" : "連携状態を確認",
+          theme: "このブラウザの配色",
+          data: logsError ? "記録を再読み込み" : "書き出し・取り込み",
+        }}
+        panels={{
+          season: <SeasonSettingsSections initialSeason={activeSeason} weightLogs={logs}
+            logsError={logsError} today={today} readError={activeSeasonResult.kind === "error"} />,
+          macro: form("macro"),
+          profile: form("profile"),
+          health: <GoogleHealthSection initialStatus={googleHealthStatus} />,
+          theme: <ThemeSection />,
+          data: <>
+            {logsError ? (
+              <SettingsReadError>記録を取得できませんでした。記録の状況は確認できません。</SettingsReadError>
+            ) : qualityReport ? <DataQualityPanel report={qualityReport} /> : (
+              <p className="rounded-2xl border p-5 text-sm">まだ記録がありません。記録を始めると、ここで入力状況を確認できます。</p>
+            )}
             <ExportSection />
             <ImportSection />
-          </div>
-        </div>
-      </div>
+          </>,
+        }}
+      />
     </PageShell>
   );
 }
