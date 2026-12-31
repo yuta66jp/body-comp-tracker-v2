@@ -1,12 +1,14 @@
 "use client";
 
+import { nutritionStateLabels, type NutritionState } from "@/lib/utils/nutritionRecord";
 import { pfcEnergyShare } from "@/lib/utils/calcMacro";
 import { DivergingBar } from "@/components/ui/DivergingBar";
 import { getNormalizedDiffWidth } from "@/lib/utils/calorieDiff";
 
 interface DailyRow {
   fullDate: string;
-  draft?: boolean;
+  state?: NutritionState;
+  excluded?: string | null;
   calories: number | null;
   protein: number | null;
   fat: number | null;
@@ -17,6 +19,16 @@ interface MacroDailyTableProps {
   data: DailyRow[];
   /** 週と共通のカロリー目標 — 未設定・取得失敗時は null（差分表示・バーなし） */
   calTarget?: number | null;
+}
+
+function DayState({ row }: { row: DailyRow }) {
+  if (!row.state || row.state === "missing") return null;
+  return (
+    <span className="ml-1 text-xs text-slate-600 dark:text-slate-300">
+      <span>{nutritionStateLabels[row.state]}</span>
+      {row.state === "draft" ? "（週平均の対象外）" : row.excluded ? `（${row.excluded}）` : ""}
+    </span>
+  );
 }
 
 function pct(value?: number) {
@@ -62,7 +74,7 @@ export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps
             <div key={row.fullDate} className="py-3">
               {/* 行 1: 日付 + カロリー + 差分 */}
               <div className="flex items-baseline justify-between">
-                <span className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300">{row.fullDate}{row.draft && <span className="ml-1 text-xs text-blue-600 dark:text-blue-300">入力中</span>}</span>
+                <span className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300">{row.fullDate}<DayState row={row} /></span>
                 <div className="flex items-baseline gap-1">
                   <span className="tabular-nums text-sm font-semibold text-slate-700 dark:text-slate-200">
                     {row.calories !== null ? row.calories.toLocaleString() : "未記録"}
@@ -144,7 +156,7 @@ export function MacroDailyTable({ data, calTarget = null }: MacroDailyTableProps
               const calRatio = calDiff !== null ? getNormalizedDiffWidth(calDiff, maxAbs) : 0;
               return (
                 <tr key={row.fullDate} className="border-b border-gray-50 dark:border-slate-700/60 hover:bg-gray-50 dark:hover:bg-slate-800">
-                  <td className="py-2 pr-4 font-medium text-gray-700 dark:text-slate-300">{row.fullDate}{row.draft && <span className="ml-1 text-xs text-blue-600 dark:text-blue-300">入力中</span>}</td>
+                  <td className="py-2 pr-4 font-medium text-gray-700 dark:text-slate-300">{row.fullDate}<DayState row={row} /></td>
                   <td className="py-2 pr-4">
                     <div className="flex items-baseline gap-1">
                       <span className="text-xs text-gray-600 dark:text-slate-400">

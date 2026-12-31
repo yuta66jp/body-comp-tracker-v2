@@ -142,7 +142,7 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
 
     // この環境の保存日はすべて未来。保存済みでも栄養分析の実績には含めない。
     await page.goto("/macro");
-    await expect(page.getByText(/今日までの実績はまだありません/)).toBeVisible();
+    await expect(page.getByText(/この7日間に栄養の記録はありません/)).toBeVisible();
     await expect(page.getByText("週平均カロリー")).toHaveCount(0);
   });
 }
