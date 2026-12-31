@@ -78,14 +78,14 @@ describe("FoodTable — 追加フォーム", () => {
   it("追加ボタンをクリックするとフォームが表示される", () => {
     render(<FoodTable initialFoods={[]} />);
     fireEvent.click(screen.getByText("単品を登録"));
-    expect(screen.getByText("新規食品を追加 (100g あたり)")).toBeInTheDocument();
+    expect(screen.getByText("単品を新規登録")).toBeInTheDocument();
   });
 
   it("キャンセルボタンでフォームが閉じる", () => {
     render(<FoodTable initialFoods={[]} />);
     fireEvent.click(screen.getByText("単品を登録"));
     fireEvent.click(screen.getByText("キャンセル"));
-    expect(screen.queryByText("新規食品を追加 (100g あたり)")).not.toBeInTheDocument();
+    expect(screen.queryByText("単品を新規登録")).not.toBeInTheDocument();
   });
 });
 
@@ -250,7 +250,7 @@ describe("FoodTable — 削除", () => {
       fireEvent.click(screen.getByRole("button", { name: "削除" }));
     });
 
-    expect(screen.queryByText("新規食品を追加 (100g あたり)")).not.toBeInTheDocument();
+    expect(screen.queryByText("単品を新規登録")).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("ログインし直してください");
     expect(screen.getAllByText("削除対象").length).toBeGreaterThanOrEqual(1);
   });
@@ -382,4 +382,38 @@ it("削除を元に戻すとき同名なら上書きせず、成功時だけ復�
   expect(screen.queryByLabelText("豆乳の詳細")).toBeNull();
   fireEvent.click(screen.getByText("元に戻す"));
   expect(await screen.findByLabelText("豆乳の詳細")).toBeVisible();
+});
+
+it("包装換算と破棄の確認を繰り返しても、登録する値は100gのまま", async () => {
+  jest.clearAllMocks();
+  mockInsertFood.mockResolvedValue({ error: null });
+  render(<FoodTable initialFoods={INITIAL_FOODS} />);
+  fireEvent.click(screen.getByLabelText("単品を登録"));
+  const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fill("食品名", "包装A");
+  fill("カテゴリ", "主食");
+  fireEvent.click(screen.getByText("1包装あたり"));
+  fill("1包装の内容量 (g)", "0");
+  fireEvent.click(screen.getByText("保存"));
+  expect(mockInsertFood).not.toHaveBeenCalled();
+  fill("1包装の内容量 (g)", "150");
+  fill("kcal", "180");
+  fill("P (g)", "15");
+  fill("F (g)", "6");
+  fill("C (g)", "16.5");
+  expect(screen.getByText("120 kcal ・ P 10g F 4g C 11g")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "100gあたり" }));
+  fireEvent.click(screen.getByRole("dialog", { name: "栄養表示の基準を変更" }).querySelector("button")!);
+  expect(screen.getByLabelText("kcal")).toHaveValue(180);
+  fireEvent.click(screen.getByText("保存"));
+  await screen.findByText("✓ 保存しました");
+  expect(mockInsertFood).toHaveBeenCalledWith({ name: "包装A", category: "主食", calories: 120, protein: 10, fat: 4, carbs: 11 });
+  fireEvent.click(screen.getByLabelText("包装Aの操作"));
+  fireEvent.click(screen.getByLabelText("包装Aを編集"));
+  expect(screen.getByLabelText("kcal")).toHaveValue(120);
+  fireEvent.click(screen.getByText("1包装あたり"));
+  fireEvent.click(screen.getByText("切り替える"));
+  expect(screen.getByLabelText("kcal")).toHaveValue(null);
+  expect(screen.getByLabelText("食品名")).toHaveValue("包装A");
+  expect(screen.getByLabelText("カテゴリ")).toHaveValue("主食");
 });

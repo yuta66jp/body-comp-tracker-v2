@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { FoodMaster } from "@/lib/supabase/types";
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
 import { NUTRIENT_KEYS } from "@/lib/recipes";
-import { parseStrictNumber } from "@/lib/utils/parseNumber";
+import { convertFood, displayNutrient } from "./foodConversion";
 import { insertFood, updateFood } from "@/app/actions/foods";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FoodsDialog, cancelClass, saveClass } from "./FoodsDialog";
@@ -57,13 +57,26 @@ export function FoodEditor({ draft, foods, menus, onClose, onSaved }: EditorProp
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [packaged, setPackaged] = useState(false);
+  const [weight, setWeight] = useState("");
+  const [switching, setSwitching] = useState(false);
+  const conversion = convertFood(form, packaged ? weight : undefined);
   const [confirmUpdate, setConfirmUpdate] = useState(false);
   const [newCategoryMode, setNewCategoryMode] = useState(false);
   const categories = Array.from(new Set(foods.map(food => food.category).filter((c): c is string => !!c))).sort();
   const newCategory = categories.reduce((value, category) => value === category ? value + "_" : value, "__NEW__");
   const references = original ? usedBy(menus, original.name) : [];
-  const dirty = (Object.keys(form) as (keyof NewFood)[]).some(key => form[key] !== initial[key]);
+  const dirty = !!weight || (Object.keys(form) as (keyof NewFood)[]).some(key => form[key] !== initial[key]);
   const guard = useDraftGuard(dirty, isSaving, onClose);
+
+  function switchBasis() {
+    setForm({ ...EMPTY_FOOD, name: form.name, category: form.category });
+    setPackaged(!packaged);
+    setWeight("");
+    setSwitching(false);
+    setInvalid("");
+    setError(null);
+  }
 
   function report(field: string, message: string) {
     setInvalid(field);
@@ -79,27 +92,8 @@ export function FoodEditor({ draft, foods, menus, onClose, onSaved }: EditorProp
       return report("name", "同じ名前の単品が登録されています。別の名前で登録してください。");
     }
 
-    // calories / protein / fat / carbs は必須。空文字や NaN はエラー
-    const numFields = ["calories", "protein", "fat", "carbs"] as const;
-    const labelMap: Record<string, string> = {
-      calories: "kcal",
-      protein: "P (g)",
-      fat: "F (g)",
-      carbs: "C (g)",
-    };
-    const parsedNums: Record<string, number> = {};
-    for (const field of numFields) {
-      const v = parseStrictNumber(form[field], { min: 0 });
-      if (v === null) {
-        return report(field,
-          form[field].trim() === ""
-            ? `${labelMap[field]} は必須です`
-            : `${labelMap[field]} には 0 以上の数値を入力してください`
-        );
-      }
-      parsedNums[field] = v;
-    }
-
+    if (!conversion.values) return report(conversion.field, conversion.error);
+    const parsedNums = conversion.values;
     if (original && NUTRIENT_KEYS.some(key => original[key] !== parsedNums[key])) {
       if (!references) return setError("使用先を確認できません。セットの一覧を再取得してください。");
       if (references.length && !confirmed) return setConfirmUpdate(true);
@@ -109,10 +103,7 @@ export function FoodEditor({ draft, foods, menus, onClose, onSaved }: EditorProp
     setIsSaving(true);
     const payload = {
       name: original?.name ?? form.name.trim(),
-      calories: parsedNums.calories!,
-      protein: parsedNums.protein!,
-      fat: parsedNums.fat!,
-      carbs: parsedNums.carbs!,
+      ...parsedNums,
       category: form.category.trim() || null,
     };
     const result = await (original ? updateFood(original.name, payload) : insertFood(payload))
@@ -123,8 +114,12 @@ export function FoodEditor({ draft, foods, menus, onClose, onSaved }: EditorProp
   }
 
   return (
-    <FoodsDialog title={original ? "単品を編集" : copy ? "単品を複製" : "新規食品を追加 (100g あたり)"} busy={isSaving}
-      onClose={() => guard.request()} confirm={guard.dialog || (confirmUpdate && (
+    <FoodsDialog title={original ? "単品を編集" : copy ? "単品を複製" : "単品を新規登録"} busy={isSaving}
+      onClose={() => guard.request()} confirm={guard.dialog || (switching && (
+        <ConfirmDialog label="栄養表示の基準を変更" cancelLabel="キャンセル" confirmLabel="切り替える"
+          message={(packaged ? "内容量と栄養値" : "栄養値") + "をクリアします。食品名とカテゴリは残ります。"}
+          onCancel={() => setSwitching(false)} onConfirm={switchBasis} />
+      )) || (confirmUpdate && (
         <ConfirmDialog label="栄養値の変更を確認" cancelLabel="編集に戻る" confirmLabel="変更を保存"
           message={"使用中のセット " + references?.length + "件の栄養値に反映されます。登録済みの料理・過去の食事記録は変わりません。"}
           onCancel={() => setConfirmUpdate(false)} onConfirm={() => { setConfirmUpdate(false); void handleAdd(true); }} />
@@ -136,24 +131,14 @@ export function FoodEditor({ draft, foods, menus, onClose, onSaved }: EditorProp
       <fieldset disabled={isSaving} onKeyDown={guard.onKeyDown} className="min-w-0">
         {original && <p className="mb-3 text-xs">名前は固定です。別の商品として残す場合は「複製」を使ってください。
           {references ? "使用中のセット " + references.length + "件" : "使用先を確認できません。"}</p>}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {(["name", "calories", "protein", "fat", "carbs"] as const).map((field) => (
-            <div key={field}>
-              <label htmlFor={"food-" + field} className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
-                {{ name: "食品名", calories: "kcal", protein: "P (g)", fat: "F (g)", carbs: "C (g)" }[field]}
-              </label>
-              <input
-                readOnly={field === "name" && !!original} required id={"food-" + field} aria-invalid={invalid === field} aria-describedby={invalid === field ? "food-error" : undefined}
-                type={field === "name" ? "text" : "number"}
-                step="any"
-                min="0"
-                value={form[field]}
-                onChange={(e) => setForm((prev) => ({ ...prev, [field]: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 bg-white read-only:bg-slate-100 dark:read-only:bg-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 px-2 py-1.5 text-sm outline-none focus:border-blue-400"
-              />
-            </div>
-          ))}
-
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="food-name" className="mb-1 block text-xs">食品名</label>
+            <input id="food-name" required readOnly={!!original} value={form.name}
+              aria-invalid={invalid === "name"} aria-describedby={invalid === "name" ? "food-error" : undefined}
+              onChange={e => setForm({ ...form, name: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 px-3 read-only:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:read-only:bg-slate-900" />
+          </div>
           {/* カテゴリ（既存から選択 or 新規入力） */}
           <div>
             <label htmlFor="food-category" className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">カテゴリ（任意）</label>
@@ -198,19 +183,46 @@ export function FoodEditor({ draft, foods, menus, onClose, onSaved }: EditorProp
             )}
           </div>
         </div>
-        {/* PFC由来kcal 参考表示 */}
-        {(() => {
-          const p = parseFloat(form.protein);
-          const f = parseFloat(form.fat);
-          const c = parseFloat(form.carbs);
-          if (!Number.isFinite(p) || !Number.isFinite(f) || !Number.isFinite(c)) return null;
-          const pfcKcal = Math.round(p * 4 + f * 9 + c * 4);
-          return (
-            <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-              PFC由来kcal: <span className="font-medium text-slate-600 dark:text-slate-300">{pfcKcal} kcal</span>
-            </p>
-          );
-        })()}
+        <h3 className="mb-2 mt-5 font-semibold">栄養表示の基準</h3>
+        <div role="group" aria-label="栄養表示の基準" className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+          {["100gあたり", "1包装あたり"].map((text, i) => (
+            <button type="button" key={text} aria-pressed={packaged === (i === 1)}
+              className="min-h-11 flex-1 rounded-lg aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-blue-700 aria-pressed:shadow-sm dark:aria-pressed:bg-slate-700 dark:aria-pressed:text-blue-200"
+              onClick={() => {
+                if (packaged === (i === 1)) return;
+                if (weight || NUTRIENT_KEYS.some(key => form[key])) setSwitching(true);
+                else switchBasis();
+              }}>{text}</button>
+          ))}
+        </div>
+        {packaged && <div className="mt-3">
+          <label htmlFor="food-weight" className="mb-1 block text-xs">1包装の内容量 (g)</label>
+          <input id="food-weight" required type="number" min="0" step="any" inputMode="decimal"
+            value={weight} onChange={e => setWeight(e.target.value)}
+            aria-invalid={invalid === "weight"} aria-describedby={invalid === "weight" ? "food-error" : undefined}
+            className="w-full rounded-xl border border-slate-200 px-3 dark:border-slate-600 dark:bg-slate-800" />
+        </div>}
+        <h3 className="mb-2 mt-4 font-semibold">{packaged ? "1包装" : "100g"}あたりの栄養値</h3>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {NUTRIENT_KEYS.map(field => (
+            <div key={field}>
+              <label htmlFor={"food-" + field} className="mb-1 block text-xs">
+                {{ calories: "kcal", protein: "P (g)", fat: "F (g)", carbs: "C (g)" }[field]}
+              </label>
+              <input required id={"food-" + field} type="number" step="any" min="0" inputMode="decimal"
+                aria-invalid={invalid === field} aria-describedby={invalid === field ? "food-error" : undefined}
+                value={form[field]} onChange={e => setForm({ ...form, [field]: e.target.value })}
+                className="w-full rounded-xl border border-slate-200 px-2 dark:border-slate-600 dark:bg-slate-800" />
+            </div>
+          ))}
+        </div>
+        {packaged ? <div aria-live="polite" className="mt-4 space-y-1 rounded-xl bg-blue-50 p-3 text-sm text-blue-950 dark:bg-blue-950 dark:text-blue-100">
+          <h3 className="font-semibold">100g換算・保存する値</h3>
+          {conversion.values ? <p>{displayNutrient(conversion.values.calories)} kcal ・ P {displayNutrient(conversion.values.protein)}g F {displayNutrient(conversion.values.fat)}g C {displayNutrient(conversion.values.carbs)}g</p>
+            : <p>内容量（g）とすべての栄養値を入力してください。mLのみの表示は換算できません。</p>}
+        </div> : <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
+          {conversion.values ? "PFCからの参考値　" + Math.round(conversion.values.protein * 4 + conversion.values.fat * 9 + conversion.values.carbs * 4) + " kcal" : "栄養表示が0の項目は「0」を入力してください。"}
+        </p>}
         {error && <p id="food-error" role="alert" className="mt-2 text-sm text-rose-600">{error}</p>}
       </fieldset>
     </FoodsDialog>
