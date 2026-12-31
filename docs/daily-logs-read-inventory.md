@@ -126,7 +126,7 @@ Dashboard は 18列中 16列を使用しており全列に近い。ただし:
 |---|---|---|---|
 | Client SWR hook | `src/lib/hooks/useDailyLogs.ts` | MealLogger フォーム hydration | Browser → `/api/client-data` → Server Route Handler（httpOnly Auth cookie + RLS） |
 | CSV export route | `src/app/api/export/route.ts` | CSV ダウンロード（全列必要） | Server Route Handler（httpOnly Auth cookie + RLS） |
-| ML batch enrich | `ml-pipeline/enrich.py` | TDEE 推定バッチ（全列必要） | Python supabase-py (service_role key) |
+| ML batch enrich | `ml-pipeline/enrich.py` | TDEE 推定バッチ（log_date, weight, calories, nutrition_status） | Python supabase-py (service_role key) |
 | ML batch predict | `ml-pipeline/predict.py` | 体重予測バッチ（log_date, weight のみ） | Python supabase-py (service_role key) |
 
 ### 各 full read が許容される理由
@@ -233,7 +233,7 @@ anon key ではなく service_role key を使用し、JS の query layer と完�
 | `calories` | rawCaloriesMap (enriched fallback), last7 平均 (KPI 計算), tableData | null 許容 |
 | `updated_at` | stale 判定 (`MAX(updated_at)` → fetchEnrichedLogs に渡す) | **全ログ分が必要** |
 
-raw fallback と記録日数は `calories > 0` の行だけを対象にする。MLバッチも `0 kcal` を欠損へ正規化してから TDEE 候補・7日平均を計算する。
+raw fallback と記録日数は `calories > 0` の行だけを対象にする。MLバッチは次回の通常計算から日本時間の当日までを対象とし、正の有限な確定・旧記録だけを TDEE 候補と摂取7日平均に使う。入力中でも体重の観測は残す（#1045）。
 
 **必要期間（表示 window）:**
 - **グラフ: enriched_logs を主軸とする「約 6 か月以上の全履歴」** — rawLogs はグラフ fallback 専用

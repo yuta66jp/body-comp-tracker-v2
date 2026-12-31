@@ -20,7 +20,7 @@ def batch_client(monkeypatch, caplog):
     other = "79800000-0000-0000-0000-000000000002"
     rows = [
         dict(user_id=owner, log_date=str(date(2026, 1, 1) + timedelta(days=i)),
-             weight=70.0, calories=2300, is_cheat_day=False, is_travel_day=False)
+             weight=70.0, calories=2300, nutrition_status=None, is_cheat_day=False, is_travel_day=False)
         for i in range(70)
     ]
     rows.extend([
