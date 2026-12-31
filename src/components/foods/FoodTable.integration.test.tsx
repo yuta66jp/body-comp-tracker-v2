@@ -208,7 +208,7 @@ describe("FoodTable — 削除", () => {
     fireEvent.click(deleteButton);
 
     // 確認ダイアログが表示される
-    expect(screen.getByText("食品『削除対象』を削除しますか？")).toBeInTheDocument();
+    expect(screen.getByText(/食品『削除対象』を削除しますか？/)).toBeInTheDocument();
 
     // 「削除」ボタンをクリックして確認
     await act(async () => {
@@ -227,12 +227,12 @@ describe("FoodTable — 削除", () => {
     const deleteButton = screen.getAllByLabelText("削除対象を削除")[0]!;
     fireEvent.click(deleteButton);
 
-    expect(screen.getByText("食品『削除対象』を削除しますか？")).toBeInTheDocument();
+    expect(screen.getByText(/食品『削除対象』を削除しますか？/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
 
     expect(mockDeleteFood).not.toHaveBeenCalled();
-    expect(screen.queryByText("食品『削除対象』を削除しますか？")).not.toBeInTheDocument();
+    expect(screen.queryByText(/食品『削除対象』を削除しますか？/)).not.toBeInTheDocument();
     // 食品はリストに残る
     expect(screen.getAllByText("削除対象").length).toBeGreaterThanOrEqual(1);
   });
