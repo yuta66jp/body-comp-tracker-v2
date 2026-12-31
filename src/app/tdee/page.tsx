@@ -6,7 +6,7 @@
 // 係数: KCAL_PER_KG_FAT = 7200 kcal/kg (Hall et al., 2012)
 // 14日平均 TDEE: enrichedRows の avg_tdee_14d (enrich.py で事前計算済み、傾向判断用の基準線)
 // 7日平均 TDEE:  enrichedRows の avg_tdee_7d  (enrich.py で事前計算済み、短期変化確認用)
-// 7日平均カロリー: enrichedRows の avg_calories_7d (enrich.py で事前計算済み)
+// 摂取7日平均はホーム・栄養と同じ記録状態・所属で集計する。
 import { StatusNotice } from "@/components/ui/StatusNotice";
 import { TdeeKpiCard } from "@/components/tdee/TdeeKpiCard";
 import { TdeeDetailChart } from "@/components/tdee/TdeeDetailChart";
@@ -15,12 +15,13 @@ import { TdeeRefreshButton } from "@/components/tdee/TdeeRefreshButton";
 import {
   tdeeAsOf,
   calcTheoreticalTdee,
-  calcEnergyBalance,
   calcTheoreticalWeightChangePerWeek,
   calcTdeeConfidence,
   buildTdeeInterpretation,
 } from "@/lib/utils/calcTdee";
 import { fetchTdeeDailyLogs, fetchLatestUpdatedAt } from "@/lib/queries/dailyLogs";
+import { fetchActiveSeason } from "@/lib/queries/seasons";
+import { summaryAmounts, tdeeWeek } from "@/lib/utils/tdeeSummary";
 import { fetchSettings } from "@/lib/queries/settings";
 import { fetchEnrichedLogs } from "@/lib/queries/analytics";
 import { mapToAppSettings } from "@/lib/domain/settings";
@@ -34,10 +35,11 @@ export const revalidate = 3600;
 
 export default async function TdeePage() {
   const today = toJstDateStr();
-  const [rawLogsResult, settingsResult, latestUpdatedAt] = await Promise.all([
+  const [rawLogsResult, settingsResult, latestUpdatedAt, seasonResult] = await Promise.all([
     fetchTdeeDailyLogs(180, today),
     fetchSettings(),
     fetchLatestUpdatedAt(today),
+    fetchActiveSeason(),
   ]);
 
   // QueryResult を展開。エラー時はフォールバック値で graceful degradation を維持する。
@@ -60,7 +62,8 @@ export default async function TdeePage() {
   const enrichedAvailability = enrichedResult.availability;
 
   // current_phase — "Cut" / "Bulk" のみ有効（それ以外は null に落とす）
-  const rawPhase = settings.currentPhase;
+  const season = seasonResult.kind === "ok" ? seasonResult.data : undefined;
+  const rawPhase = season?.phase ?? settings.currentPhase;
   const currentPhase: CurrentPhase | null =
     rawPhase === "Cut" || rawPhase === "Bulk" ? rawPhase : null;
 
@@ -84,21 +87,8 @@ export default async function TdeePage() {
         })
       : null;
 
-  // ── canonical batch 参照値 ────────────────────────────────────────────────
-  // enrich.py が analytics_cache に書き込む canonical 値。フロントで再計算しない。
-  // avg_tdee_7d / avg_tdee_14d / avg_calories_7d は新規フィールド。古いバッチ結果では undefined になる。
-  // per-row 値は chartData / tableData で直接参照する。
-  const lastEnrichedRow = enrichedRows.at(-1);
-  const batchAvgCalories7d: number | null =
-    enrichedResult.availability.status === "fresh"
-      ? recordedCaloriesOrNull(lastEnrichedRow?.avg_calories_7d)
-      : null;
-
-  // グラフ用データ: per-row canonical 値を直接参照する。
-  // enriched がある場合はその日付軸を使う。ない場合は rawLogs を軸に tdee=null で描画。
-  const rawCaloriesMap = new Map<string, number | null>(
-    sortedRaw.map((r) => [r.log_date, recordedCaloriesOrNull(r.calories)])
-  );
+  const amounts = summaryAmounts(sortedRaw, today, season, estimate, enrichedAvailability.status === "fresh");
+  const avgCalories7 = amounts.intake;
   const hasEnrichedData = enrichedAvailability.status === "fresh" || enrichedAvailability.status === "stale" || enrichedAvailability.status === "unknown";
   const chartData = hasEnrichedData
     ? enrichedRows.map((row) => ({
@@ -106,10 +96,7 @@ export default async function TdeePage() {
         tdee: row.tdee_estimated,              // per-row canonical (常に存在)
         tdee7d: row.avg_tdee_7d ?? null,       // per-row canonical (旧バッチは null)
         tdee14d: row.avg_tdee_14d ?? null,     // per-row canonical (旧バッチは null)
-        intake: recordedCaloriesOrNull(
-          row.avg_calories_7d                  // per-row canonical (旧バッチは null)
-            ?? rawCaloriesMap.get(row.log_date) // 旧バッチ互換 fallback: raw calories
-        ),
+        intake: tdeeWeek(sortedRaw, row.log_date, season).intake,
         theoretical: theoreticalTdee,          // frontend-computed (設定値から算出)
       }))
     : sortedRaw.map((row) => ({
@@ -117,19 +104,12 @@ export default async function TdeePage() {
         tdee: null,
         tdee7d: null,
         tdee14d: null,
-        intake: recordedCaloriesOrNull(row.calories),
+        intake: tdeeWeek(sortedRaw, row.log_date, season).intake,
         theoretical: theoreticalTdee,
       }));
 
   const avgTdee = estimate.avg7;
   const avgTdee14d = estimate.avg14;
-
-  // KPI: 直近7日平均カロリー — canonical は batchAvgCalories7d (enrich.py の avg_calories_7d 最終値)。
-  // 旧バッチ互換 fallback: 直近7暦日の rawLogs calories 平均。
-  const avgCalories7: number | null = batchAvgCalories7d ?? (() => {
-    const last7Cal = sortedRaw.filter((d) => d7Dates.has(d.log_date) && isRecordedCalories(d.calories));
-    return last7Cal.length > 0 ? last7Cal.reduce((s, d) => s + d.calories!, 0) / last7Cal.length : null;
-  })();
 
   // ── frontend-computed metrics ─────────────────────────────────────────────
   // 以下は enrich.py の出力に含まれない。信頼度・ノイズ評価・実測変化量は rawLogs から算出する。
@@ -177,7 +157,7 @@ export default async function TdeePage() {
   // 収支・理論変化・解釈
   // 参照 TDEE は 14日平均（基準線）に揃える。7日平均は短期変化確認の補助指標であり、
   // 判断用 KPI（収支差分・理論変化・収支の解釈）は日次ノイズに強い 14日平均を基準にする。
-  const balance = calcEnergyBalance(avgCalories7, avgTdee14d);
+  const balance = amounts.balance;
   const theoreticalWeightChange = calcTheoreticalWeightChangePerWeek(balance);
   const confidence = calcTdeeConfidence({
     calDays,
@@ -222,7 +202,9 @@ export default async function TdeePage() {
         </StatusNotice>
       )}
 
-      {estimate.date && estimate.date < today && (
+      {season === undefined && <StatusNotice status="error">シーズンを確認できないため、平均摂取を表示できません。</StatusNotice>}
+      {amounts.previous && <p>前回の収支を表示中です（{estimate.date} 時点）。</p>}
+      {!amounts.previous && estimate.date && estimate.date < today && (
         <p className="mb-3 text-sm">推定の対象日は {estimate.date} です。</p>
       )}
       {/* enriched_logs の状態バナー（コンテンツはブロックしない） */}

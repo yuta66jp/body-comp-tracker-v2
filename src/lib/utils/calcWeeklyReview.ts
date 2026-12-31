@@ -26,6 +26,7 @@ import {
   WEEKLY_REVIEW_FAT_CALORIES_RATIO_RANGE,
   WEEKLY_REVIEW_PROTEIN_G_PER_KG_BW_RANGE,
 } from "./weeklyNutritionRanges";
+import { calcEnergyBalance } from "./calcTdee";
 import { weeklyNutrition, type MealDays } from "./nutritionRecord";
 
 // ─── 公開型 ─────────────────────────────────────────────────────────────────
@@ -761,8 +762,7 @@ export function calcWeeklyReview(
   // canonical は enrich.py の avg_tdee_14d 最終値。日次ノイズに強く、判断用 KPI に適する。
   // フロントで 7日平均を再集計すると短期ノイズに引きずられるため、ここでは再計算しない。
   const avgTdeeRef: number | null = avgTdee14d ?? null;
-  const balancePerDay =
-    avgCalories !== null && avgTdeeRef !== null ? avgCalories - avgTdeeRef : null;
+  const balancePerDay = calcEnergyBalance(avgCalories, avgTdeeRef);
 
   const tdee: WeeklyTdee = {
     avgEstimated: avgTdeeRef,
