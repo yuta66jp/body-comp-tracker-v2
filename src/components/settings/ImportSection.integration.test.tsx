@@ -35,6 +35,22 @@ beforeEach(() => {
   jest.mocked(revalidateAfterImport).mockResolvedValue({ ok: true });
 });
 
+it("上書き対象日と合計は同日重複を除き、確認から戻ってキャンセルしても書き込まない", async () => {
+  jest.mocked(fetchClientData).mockResolvedValueOnce([{ log_date: "2026-04-02" }]);
+  const select = renderImport();
+  select(["2026-04-01,70", "2026-04-02,71", "2026-04-03,72", "2026-04-02,73"]);
+  fireEvent.click(await screen.findByRole("button", { name: confirmName }));
+  expect(screen.getByText(/上書き対象日/)).toHaveTextContent("2026-04-02");
+  expect(screen.getByText(/新規 2 件の追加/)).toBeVisible();
+  expect(screen.getByRole("cell", { name: "73" })).toBeVisible();
+  expect(screen.queryByRole("cell", { name: "71" })).toBeNull();
+  expect(button("3件を取り込む")).toBeEnabled();
+  fireEvent.click(button("確認に戻る"));
+  fireEvent.click(button("キャンセル"));
+  await waitFor(() => expect(screen.getByLabelText("CSV ファイルを選択")).toHaveFocus());
+  expect(importDailyLogs).not.toHaveBeenCalled();
+});
+
 it("通常列だけなら対象外の警告を出さず、派生値の扱いを区別する", async () => {
   const select = renderImport();
   expect(screen.getByText(/Google Health の9列.*出力専用/)).toBeVisible();
@@ -58,7 +74,7 @@ it("確認前から別名の対応先と出力専用・未対応列を表示し�
   expect(importDailyLogs).not.toHaveBeenCalled();
   fireEvent.click(confirm);
   expect(screen.getByText("取り込まない列（4）")).toBeVisible();
-  fireEvent.click(button("実行する"));
+  fireEvent.click(screen.getByRole("button", { name: /件を取り込む$/ }));
   await screen.findByText("1 件をインポートしました");
   expect(importDailyLogs).toHaveBeenCalledWith([{ log_date: "2026-04-01", weight: 70, note: "確認用" }]);
 });
@@ -80,7 +96,7 @@ it.each(["A→B", "B→A", "B→A失敗"])("同名CSVの再選択後はBの照�
   const { a, b } = await reselect();
   const pending = () => {
     expect(button("照合中...")).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "実行する" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /件を取り込む$/ })).toBeNull();
     expect(importDailyLogs).not.toHaveBeenCalled();
   };
   pending();
@@ -95,7 +111,7 @@ it.each(["A→B", "B→A", "B→A失敗"])("同名CSVの再選択後はBの照�
   expect(screen.queryByText(/旧ファイル失敗/)).toBeNull();
   expect(screen.getByText("1 件の既存データが上書きされます")).toBeVisible();
   expect(screen.getByText(/新規 1 件の追加/)).toBeVisible();
-  fireEvent.click(button("実行する"));
+  fireEvent.click(screen.getByRole("button", { name: /件を取り込む$/ }));
   await screen.findByText("2 件をインポートしました");
   expect(importDailyLogs).toHaveBeenCalledTimes(1);
   expect(importDailyLogs).toHaveBeenCalledWith([
@@ -127,7 +143,7 @@ async function startImport(size: number) {
   select(Array.from({ length: size }, (_, i) => new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10) + ",71"));
   fireEvent.click(await screen.findByRole("button", { name: confirmName }));
   expect(screen.getByText(/実行後は中止できません/)).toBeVisible();
-  fireEvent.click(button("実行する"));
+  fireEvent.click(screen.getByRole("button", { name: /件を取り込む$/ }));
 }
 
 it("53件の先頭50件の送信中と最終更新中は閉じる・キャンセル・二重送信ができない", async () => {
@@ -143,7 +159,7 @@ it("53件の先頭50件の送信中と最終更新中は閉じる・キャンセ
       fireEvent.click(control);
     }
     expect(screen.queryByText("CSV ファイルを選択")).toBeNull();
-    expect(screen.queryByRole("button", { name: "実行する" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /件を取り込む$/ })).toBeNull();
     expect(button("インポート中...")).toBeDisabled();
   };
   checkLocked();
@@ -190,6 +206,6 @@ it("保存後の更新が通信エラーでも完了した件数を残す", asyn
   jest.mocked(revalidateAfterImport).mockRejectedValueOnce(new Error("offline"));
   await startImport(1);
   await screen.findByText("1 件をインポートしました");
-  expect(screen.getByRole("alert")).toHaveTextContent("表示を更新できませんでした");
+  expect(screen.getByRole("alert")).toHaveTextContent("取り込み直さず、ページを再読み込み");
   expect(importDailyLogs).toHaveBeenCalledTimes(1);
 });
