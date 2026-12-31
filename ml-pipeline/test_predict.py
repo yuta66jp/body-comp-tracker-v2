@@ -430,3 +430,34 @@ def test_weekly_calendar():
         target_week(origin, 90)
     with pytest.raises(ValueError):
         forecast_day(datetime(2030, 1, 6))
+
+def weekly_case(values, tags=()):
+    from datetime import datetime, timedelta, timezone
+    from weekly_inputs import calendar
+
+    cutoff = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    rows = [dict(log_date=str(cutoff.date() - timedelta(days=len(values) - i - 1)),
+                 user_id=_OWNER_ID, weight=value, is_cheat_day=i in tags)
+            for i, value in enumerate(values)]
+    return calendar(rows[::-1], _OWNER_ID, cutoff)
+
+
+def test_weekly_cutoff_and_coverage():
+    from datetime import datetime, timezone
+    from weekly_inputs import calendar
+
+    data = weekly_case([60, 70, 72, 74, 76, None, None, None], [5])
+    assert data.mean == 73 and data.hold is None and data.gap == 3 and len(data.events) == 1
+    assert weekly_case([60, 70, 72, 74, None, None, None, None]).hold == "too_few"
+    assert weekly_case([70] + [None] * 6).hold == "too_few"
+    assert weekly_case([70] + [None] * 7).hold == "stale"
+    assert weekly_case([0, -1, float("nan"), True, "inf", None]).hold == "no_weight"
+    assert weekly_case([70] * 6 + [None]).gap == 1
+    cutoff = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    row = dict(user_id=_OWNER_ID, log_date="2026-03-02", is_travel_day=True, weight=90)
+    assert calendar([row], _OWNER_ID, cutoff) == weekly_case([])
+    row["log_date"] = "2026-03-01"
+    for rows in ([row, row], [dict(row, user_id="other")],
+                 [dict(row, updated_at="2026-03-01T00:01:00+00:00")]):
+        with pytest.raises(ValueError):
+            calendar(rows, _OWNER_ID, cutoff)
