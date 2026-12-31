@@ -114,7 +114,9 @@ export async function deleteMenu(name: string): Promise<FoodActionResult> {
   if (!auth.ok) return { error: auth.error, reason: auth.reason };
 
   const supabase = await createClient();
-  const { error } = await supabase.from("menu_master").delete().eq("user_id", auth.userId).eq("name", name);
-  if (!error) revalidateAfterFoodMutation();
-  return { error: error?.message ?? null };
+  const { data, error } = await supabase.from("menu_master").delete()
+    .eq("user_id", auth.userId).eq("name", name).select("name").maybeSingle();
+  if (error || !data) return { error: error?.message ?? "削除対象のセットが見つかりません。" };
+  revalidateAfterFoodMutation();
+  return { error: null };
 }

@@ -86,6 +86,13 @@ function RowActions({ name, children }: { name: string; children: ReactNode }) {
 }
 
 export function CatalogList<T extends Data>({ kind, catalog, empty, values, description, detail, disabled, edit, copy, remove }: ListProps<T>) {
+  const savedRow = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (catalog.highlight) {
+      savedRow.current?.focus({ preventScroll: true });
+      savedRow.current?.scrollIntoView?.({ block: "center" });
+    }
+  }, [catalog.highlight]);
   const [selected, setSelected] = useState<T | null>(null);
   const { sort, sortKey, sortDir, visible } = catalog;
   const close = () => setSelected(null);
@@ -108,8 +115,8 @@ export function CatalogList<T extends Data>({ kind, catalog, empty, values, desc
   function row(item: T) {
     const totals = values(item);
     const mark = <Mark kind={kind} category={item.category ?? ""} />;
-    const name = <button type="button" aria-label={item.name + "の詳細"} onClick={() => setSelected(item)}
-      className="min-w-0 text-left font-medium [overflow-wrap:anywhere] hover:text-blue-700 hover:underline dark:hover:text-blue-300">{item.name}</button>;
+    const name = <button ref={catalog.highlight === item.name ? savedRow : undefined} type="button" aria-label={item.name + "の詳細"} onClick={() => setSelected(item)}
+      className="min-w-0 text-left font-medium focus:bg-blue-100 dark:focus:bg-blue-950 [overflow-wrap:anywhere] hover:text-blue-700 hover:underline dark:hover:text-blue-300">{item.name}</button>;
     const tag = item.is_archived ? <span className="text-xs text-slate-500 dark:text-slate-300">非表示</span>
       : !totals && <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">要修正</span>;
     const menu = <RowActions name={item.name}>{actions(item, true)}</RowActions>;

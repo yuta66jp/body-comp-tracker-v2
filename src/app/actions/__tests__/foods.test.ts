@@ -135,3 +135,12 @@ describe("単品の削除前の照合", () => {
     expect(mockRevalidateAfterFoodMutation).not.toHaveBeenCalled();
   });
 });
+
+it("削除対象のセットがない場合に成功を返さない", async () => {
+  jest.clearAllMocks();
+  mockRequireCurrentUser.mockResolvedValue({ id: "owner" } as never);
+  const db = mockSupabaseAction();
+  db.maybeSingle.mockResolvedValueOnce({ data: null });
+  expect((await deleteMenu("朝食")).error).toContain("削除対象");
+  expect(mockRevalidateAfterFoodMutation).not.toHaveBeenCalled();
+});
