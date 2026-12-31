@@ -15,7 +15,7 @@ interface DailyRow {
 
 interface MacroDailyTableProps {
   data: DailyRow[];
-  /** settings.target_calories_kcal — 未設定時は null（差分表示・バーなし） */
+  /** 週と共通のカロリー目標 — 未設定・取得失敗時は null（差分表示・バーなし） */
   calTarget?: number | null;
 }
 

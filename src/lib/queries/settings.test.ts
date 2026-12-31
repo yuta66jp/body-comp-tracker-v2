@@ -157,6 +157,7 @@ describe("fetchMacroTargets", () => {
   it("正常系: 各マクロ目標キーを正しくマッピングする", async () => {
     const rows = [
       { key: "target_calories_kcal", value_num: 2000 },
+      { key: "goal_calories", value_num: 1800 },
       { key: "target_protein_g",     value_num: 160 },
       { key: "target_fat_g",         value_num: 60 },
       { key: "target_carbs_g",       value_num: 200 },
@@ -170,7 +171,7 @@ describe("fetchMacroTargets", () => {
     expect(result.protein).toBe(160);
     expect(result.fat).toBe(60);
     expect(result.carbs).toBe(200);
-    expect(result.calTarget).toBe(2000);
+    expect(result).toMatchObject({ kind: "ok", calorieSource: "current" });
   });
 
   it("正常系: 全キーが未設定のとき全て null を返す", async () => {
@@ -183,18 +184,28 @@ describe("fetchMacroTargets", () => {
     expect(result.protein).toBeNull();
     expect(result.fat).toBeNull();
     expect(result.carbs).toBeNull();
-    expect(result.calTarget).toBeNull();
+    expect(result).toMatchObject({ kind: "ok", calorieSource: null });
   });
 
-  it("後方互換: target_calories_kcal がなく goal_calories があるとき calTarget に goal_calories を使う", async () => {
+  it("後方互換: target_calories_kcal がなく goal_calories があるとき 週と日別に goal_calories を使う", async () => {
     const rows = [{ key: "goal_calories", value_num: 1800 }];
     const inFn = jest.fn().mockResolvedValue({ data: rows, error: null });
     const selectFn = jest.fn().mockReturnValue({ in: inFn });
     mockFrom.mockReturnValue({ select: selectFn });
 
     const result = await fetchMacroTargets();
-    expect(result.calTarget).toBe(1800);
-    expect(result.calories).toBeNull();
+    expect(result).toMatchObject({ kind: "ok", calorieSource: "legacy", calories: 1800 });
+  });
+
+  it("読み取りエラーは未設定と区別し、部分的な値も利用しない", async () => {
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    mockFrom.mockReturnValue({ select: () => ({ in: async () => ({
+      data: [{ key: "goal_calories", value_num: 1800 }], error: { message: "offline" },
+    }) }) });
+    expect(await fetchMacroTargets()).toEqual({
+      kind: "error", calorieSource: null, calories: null, protein: null, fat: null, carbs: null,
+    });
+    spy.mockRestore();
   });
 
   it("data が null のとき全て null を返す", async () => {
@@ -204,6 +215,6 @@ describe("fetchMacroTargets", () => {
 
     const result = await fetchMacroTargets();
     expect(result.calories).toBeNull();
-    expect(result.calTarget).toBeNull();
+    expect(result).toMatchObject({ kind: "ok", calorieSource: null });
   });
 });

@@ -8,8 +8,9 @@ import { MacroStackedChart } from "@/components/macro/MacroStackedChart";
 
 jest.mock("@/components/macro/MacroStackedChart", () => ({ MacroStackedChart: jest.fn(() => null) }));
 jest.mock("@/lib/queries/seasons", () => ({ fetchActiveSeason: jest.fn() }));
+let mockTargets: import("@/lib/queries/settings").MacroTargetResult;
 jest.mock("@/lib/queries/settings", () => ({
-  fetchMacroTargets: async () => ({ calories: 2100, protein: 150, fat: 60, carbs: 240, calTarget: 2100 }),
+  fetchMacroTargets: async () => mockTargets,
 }));
 
 // ページから実際の読み取り関数までを通し、DBの絞り込み・並び順・上限だけを再現する。
@@ -40,6 +41,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers().setSystemTime(new Date("2026-12-29T14:59:59Z"));
   (fetchActiveSeason as jest.Mock).mockResolvedValue({ kind: "ok", data: null });
+  mockTargets = { kind: "ok", calorieSource: "current", calories: 2100, protein: 150, fat: 60, carbs: 240 };
   mockRows = [];
   mockError = null;
 });
@@ -142,4 +144,26 @@ it("420kcalは入力中なら日次のみ、確定で週平均にも反映する
   view.rerender(await MacroPage());
   expect(screen.getByText("集計7日（確定7日）")).toBeVisible();
   expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("1,860");
+});
+it.each([["current", 2200, "-200"], ["legacy", 1800, "+200"]] as const)(
+  "%s目標で週・日別の差が一致し、一部未設定でも他の差が残る", async (calorieSource, calories, diff) => {
+    mockRows = [row("2026-12-29", 2000)];
+    mockTargets = { ...mockTargets, calorieSource, calories, fat: null };
+    render(await MacroPage());
+    expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent(diff + " kcal");
+    expect(screen.getAllByText("(" + diff + ")")).toHaveLength(2);
+    expect(Boolean(screen.queryByText(/旧設定の目標/))).toBe(calorieSource === "legacy");
+    expect(screen.getByText(/目標: 未設定/)).toBeVisible();
+  }
+);
+
+it("目標取得エラーを未設定と誤認せず実績と比較を残す", async () => {
+  mockRows = [row("2026-12-22", 1900), row("2026-12-29", 2000)];
+  mockTargets = { kind: "error", calorieSource: null, calories: null, protein: null, fat: null, carbs: null };
+  render(await MacroPage());
+  expect(screen.getByText(/目標を取得できません/)).toBeVisible();
+  expect(screen.queryByText(/未設定/)).not.toBeInTheDocument();
+  const card = screen.getByText("週平均カロリー").parentElement;
+  expect(card).toHaveTextContent("2,000");
+  expect(card).toHaveTextContent("前週比 +100 kcal");
 });

@@ -2,11 +2,12 @@
 
 import { mealDaysLabel } from "@/lib/utils/nutritionRecord";
 import { TrendingDown, TrendingUp, Minus } from "lucide-react";
+import type { MacroTargetResult } from "@/lib/queries/settings";
 import type { MacroKpiData, MacroTargets, MacroDiff } from "@/lib/utils/calcMacro";
 
 interface MacroKpiCardsProps {
   kpi:     MacroKpiData;
-  targets: MacroTargets;
+  targets: MacroTargetResult;
   diff:    MacroDiff;
   /** "Cut" | "Bulk" | null. null 時は Cut として扱う */
   phase?:  string | null;
@@ -115,21 +116,16 @@ export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps)
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <span className="text-xs text-gray-400 dark:text-slate-500">
-              目標: {targets.calories !== null ? `${targets.calories.toLocaleString()} kcal` : "未設定"}
+              目標: {targets.calories !== null ? `${targets.calories.toLocaleString()} kcal` : targets.kind === "error" ? "取得不可" : "未設定"}
             </span>
             <DiffBadge value={diff.calories} unit="kcal" />
           </div>
           <div className="mt-1">
             <WeekDelta curr={weekly.avgCalories} prev={prevWeekly.avgCalories} unit="kcal" />
           </div>
-          {/* TDEE 接続導線 */}
           {diff.calories !== null && (
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-              {diff.calories > 100
-                ? "目標を超過 — 収支は TDEE 画面で確認できます"
-                : diff.calories < -100
-                ? "目標を下回り — 収支は TDEE 画面で確認できます"
-                : "目標付近の摂取量です"}
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              目標差は実績から現在の目標を引いた値です。過去も現在の目標と比較します。
             </p>
           )}
         </div>
@@ -174,7 +170,7 @@ export function MacroKpiCards({ kpi, targets, diff, phase }: MacroKpiCardsProps)
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-3">
               <span className="text-xs text-gray-400 dark:text-slate-500">
-                目標: {targets[key] !== null ? `${targets[key]} ${unit}` : "未設定"}
+                目標: {targets[key] !== null ? `${targets[key]} ${unit}` : targets.kind === "error" ? "取得不可" : "未設定"}
               </span>
               <DiffBadge value={diff[key]} unit={unit} />
             </div>
