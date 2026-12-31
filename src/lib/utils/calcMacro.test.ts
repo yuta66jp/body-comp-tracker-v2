@@ -29,6 +29,43 @@ function makeLog(log_date: string, overrides: Partial<DailyLog> = {}): DailyLog 
 }
 
 describe("calcMacroKpi", () => {
+  it("部分記録・入力中・体重だけの日を区別し、同日のPFCだけで換算する", () => {
+    const rows = [
+      makeLog("2026-12-24", { calories: 1892, protein: 128, fat: 68, carbs: 192 }),
+      makeLog("2026-12-25", { calories: 2080, protein: null, fat: null, carbs: null, nutrition_status: "confirmed" }),
+      makeLog("2026-12-26", { calories: 2046, protein: 142, fat: 62, carbs: 230, nutrition_status: "confirmed" }),
+      makeLog("2026-12-27", { calories: null }),
+      makeLog("2026-12-28", { calories: 2080, protein: 158, fat: 52, carbs: 245, nutrition_status: "confirmed" }),
+      makeLog("2026-12-29", { calories: 2043, protein: 132, fat: 75, carbs: 210, nutrition_status: "confirmed" }),
+      makeLog("2026-12-30", { calories: 620, nutrition_status: "draft" }),
+    ].map(d => ({ ...d, weight: 72 }));
+    const { weekly } = calcMacroKpi(rows, "2026-12-30");
+    expect(weekly).toMatchObject({
+      samples: { calories: 5, protein: 4, fat: 4, carbs: 4 }, mealDays: { confirmed: 4, legacy: 1, draft: 1 },
+      pfcDays: 4, avgCalories: 2028.2, avgProtein: 140, avgFat: 64.25, avgCarbs: 219.25, avgWeight: 72, weightDays: 7,
+      pfcRatio: { totalKcal: 2015, proteinPct: 28, fatPct: 29, carbsPct: 43 },
+    });
+    rows[6]!.calories = 2000;
+    expect(calcMacroKpi(rows, "2026-12-30").weekly).toEqual(weekly);
+  });
+
+  it("別の日の部分記録を合成せず、揃った日は熱量で重み付けする", () => {
+    const rows = [
+      makeLog("2026-12-25", { protein: 0, fat: null, carbs: null }),
+      makeLog("2026-12-26", { protein: null, fat: 10, carbs: null }),
+      makeLog("2026-12-27", { protein: null, fat: null, carbs: 20 }),
+    ];
+    const { weekly } = calcMacroKpi(rows, "2026-12-30");
+    expect(weekly).toMatchObject({ pfcDays: 0, avgProtein: 0, avgFat: 10, avgCarbs: 20 });
+    expect(calcPfcKcalRatio(weekly)).toBeNull();
+    rows.push(makeLog("2026-12-28", { protein: 100, fat: 0, carbs: 0 }),
+      makeLog("2026-12-29", { protein: 0, fat: 0, carbs: 25 }),
+      makeLog("2026-12-30", { protein: 0, fat: 0, carbs: 0 }));
+    expect(calcMacroKpi(rows, "2026-12-30").weekly).toMatchObject({
+      pfcDays: 2, pfcRatio: { totalKcal: 250, proteinPct: 80, fatPct: 0, carbsPct: 20 },
+    });
+  });
+
   it("年をまたぐ7暦日に限定し、食事の欠測と個別0g、体重のみの日を区別する", () => {
     const logs = [
       makeLog("2025-12-20", { weight: 90, calories: 3000 }),
@@ -66,6 +103,9 @@ describe("calcMacroKpi", () => {
     expect(bulk.weekly).toMatchObject({ days: 1, avgCalories: 2300 });
     expect(bulk.prevWeekly.days).toBe(0);
     expect(bulk.monthly.days).toBe(5);
+    const data = calcDailyMacro(logs, 3, "2026-12-29", { ...active, phase: "Bulk" });
+    expect(data.map(d => d.excluded)).toEqual(["増量開始前", "シーズン対象外", null]);
+    expect(data.map(d => d.eligible)).toEqual([false, false, true]);
     expect(bulk.weightChangeRate).toBeNull();
     const cut = calcMacroKpi(logs, "2026-12-29", { ...active, phase: "Cut" });
     expect(cut.weekly.days).toBe(4);

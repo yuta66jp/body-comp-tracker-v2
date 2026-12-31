@@ -9,7 +9,6 @@ import {
   calcMacroKpi,
   calcDailyMacro,
   calcMacroDiff,
-  calcPfcKcalRatio,
 } from "@/lib/utils/calcMacro";
 import type { MacroTargets } from "@/lib/utils/calcMacro";
 import { toJstDateStr } from "@/lib/utils/date";
@@ -32,7 +31,7 @@ export default async function MacroPage() {
 
   const { calTarget, ...targets }: MacroTargets & { calTarget: number | null } = targetsResult;
   const kpi = seasonResult.kind === "ok" ? calcMacroKpi(logs, today, seasonResult.data) : null;
-  const dailyData = calcDailyMacro(logs, 60, today);
+  const dailyData = calcDailyMacro(logs, 60, today, seasonResult.kind === "ok" ? seasonResult.data : null);
 
   return (
     <PageShell title="栄養分析">
@@ -55,7 +54,7 @@ export default async function MacroPage() {
                 diff={calcMacroDiff(kpi.weekly, targets)}
                 phase={seasonResult.data?.phase}
               />
-              <MacroPfcSummary ratio={calcPfcKcalRatio(kpi.weekly)} />
+              <MacroPfcSummary ratio={kpi.weekly.pfcRatio} />
             </>
           ) : (
             <StatusNotice status="error">
