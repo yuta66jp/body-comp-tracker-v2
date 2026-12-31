@@ -160,7 +160,7 @@ it("420kcalは入力中なら日次のみ、確定で週平均にも反映する
   expect(screen.getByText(/集計6日（確定6日）/)).toHaveTextContent("入力中1日は集計外");
   expect(calorieSummary()).toHaveTextContent("2,100");
   expect(screen.getAllByText("入力中")[0]).toBeVisible();
-  expect(screen.getByText(/日次グラフと表/)).toBeVisible();
+  expect((MacroStackedChart as jest.Mock).mock.calls[0][0].data.at(-1).draft).toBe(true);
   mockRows[6]!.nutrition_status = "confirmed";
   view.rerender(await MacroPage());
   expect(screen.getByText("集計7日（確定7日）")).toBeVisible();
@@ -258,7 +258,7 @@ it("カロリーだけの日、個別0g、内訳の一部欠損では判明し�
   expect(screen.getAllByText("確定済み")[0]).toBeVisible();
   expect(screen.getAllByText("0g")[0]).toBeVisible();
   expect(calorieSummary()).toHaveTextContent("1,950");
-  expect(MacroStackedChart).not.toHaveBeenCalled();
+  expect(MacroStackedChart).toHaveBeenCalled();
 });
 it("初期は体重を隠し、詳細で各対象日・換算熱量と平均体重の変化を確認できる", async () => {
   mockRows = [
