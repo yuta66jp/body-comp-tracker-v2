@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { TdeeDay } from "@/lib/utils/tdeeTimeline";
-import { amount, balanceInk } from "./format";
+import { amount, balanceInk, balanceBar, barLabels } from "./format";
 import type { ChartMode } from "./TdeeDetailChart";
 
 interface Props {
@@ -22,6 +22,7 @@ export const stateLabel = { confirmed: "確定", draft: "入力中", missing: "�
 
 export function TdeeDayDetail({ day, mode, profile, first, last, move, onClose }: Props) {
   const button = "inline-flex size-11 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-35 sm:size-9 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800";
+  const tone = mode === "net" ? balanceBar(day) : null;
   const metrics = [
     { label: "推定TDEE・14日平均", value: day.tdee14d },
     ...(mode === "tdee" ? [{ label: "推定TDEE・7日平均", value: day.tdee7d }] : []),
@@ -30,7 +31,7 @@ export function TdeeDayDetail({ day, mode, profile, first, last, move, onClose }
   ];
 
   return (
-    <section aria-label="選択日の詳細" className="mt-4 scroll-mt-20 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800">
+    <section aria-label="選択日の詳細" className="mt-4 scroll-my-20 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
         <h3 className="font-semibold" aria-live="polite">{longDate(day.date)}</h3>
         <div className="flex gap-1">
@@ -47,6 +48,7 @@ export function TdeeDayDetail({ day, mode, profile, first, last, move, onClose }
           </dd>
         </div>)}
       </dl>
+      {tone && <p className="mt-1 text-xs">平均収支は{barLabels[tone]}</p>}
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-200 pt-2 text-xs leading-5 dark:border-slate-600">
         <b>当日</b><span>{stateLabel[day.state]}</span>
         <span>摂取 {amount(day.calories, false, " kcal")}</span>

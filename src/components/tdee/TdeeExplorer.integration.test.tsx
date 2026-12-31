@@ -121,3 +121,18 @@ it("日別7日送りと選択が境界を越えて同期し、閉じると日付
   expect(screen.getByText("1 / 2")).toBeVisible();
   expect(screen.getByRole("button", { name: "新しい日" })).toBeDisabled();
 });
+
+it("読み上げには日付と現在の系列の値を含め、表示設定の解除で選択日を失わない", () => {
+  render(<TdeeExplorer source={source} />);
+  const seek = screen.getByRole("slider");
+  fireEvent.keyDown(seek, { key: "End" });
+  expect(seek.getAttribute("aria-valuetext")).toMatch(/12\/30.*2,650.*2,200/);
+  const settings = screen.getByRole("button", { name: "グラフの表示設定" });
+  fireEvent.click(settings);
+  fireEvent.keyDown(screen.getByLabelText("日別の推定TDEE"), { key: "Escape" });
+  expect(settings).toHaveFocus();
+  expect(settings).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(screen.getByRole("button", { name: "エネルギー収支" }));
+  expect(seek.getAttribute("aria-valuetext")).toContain("平均収支 −450 kcal/日");
+  expect(screen.getByRole("region", { name: "選択日の詳細" })).toHaveTextContent("方向未判定");
+});

@@ -108,8 +108,10 @@ export default async function TdeePage() {
         <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 md:mb-4">
           <h1 className="text-xl font-bold text-slate-800 dark:text-slate-300">TDEE分析</h1>
           {currentPhase && <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-800 dark:bg-blue-950 dark:text-blue-200">{currentPhase === "Cut" ? "減量期" : "増量期"}</span>}
-          <span className="ml-auto text-xs text-slate-600 dark:text-slate-300">{status.label}</span>
-          <TdeeRefreshButton resultText={status.result} />
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <span className="text-xs text-slate-600 dark:text-slate-300">{status.label}</span>
+            <TdeeRefreshButton resultText={status.result} />
+          </div>
         </div>
       }
     >
