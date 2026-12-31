@@ -1,4 +1,5 @@
 import type { Week, WeekModel } from "@/lib/queries/weeklyForecasts";
+import { comparisonFor, reviewAgainst } from "./weekComparison";
 import { performanceFor, stageOf, weekStatus, kg } from "./weekMetrics";
 import { addDaysStr } from "./date";
 import { targetWeek, type Horizon } from "./weeklyForecast";
@@ -49,4 +50,35 @@ test("実際の所属を使い、切替直後と跨ぎを二重計上しない",
   expect(performanceFor([week], 7, 2).count).toBe(1);
   week.score!.phase = { unknown: true };
   expect(stageOf(week)).toBe("unknown");
+});
+
+test("同日・同じ実測版の共通集合と提供機会を分ける", () => {
+  const rows = example();
+  rows[0]!.models.np!.status = "failed";
+  const report = comparisonFor(rows, 7, null, "all");
+  expect(report.common).toHaveLength(3);
+  expect(report.items[0]?.individual.count).toBe(4);
+  expect(report.items[0]?.individual.p90).toBeCloseTo(.6);
+  expect(report.items.find(m => m.id === "np")?.coverage).toBe(.75);
+  rows.forEach(r => { r.models.np!.status = "failed"; });
+  expect(comparisonFor(rows, 7, null, "all").minimum).toBeNull();
+  rows[0]!.models.np!.status = "ineligible";
+  expect(comparisonFor(rows, 7, null, "all").common).toHaveLength(4);
+  rows[0]!.primary.version = "v2";
+  expect(comparisonFor(rows, 7, null, "all").common).toHaveLength(0);
+});
+
+test("12週の目安・10%と0.05kg・ゼロ・同率・30日間隔", () => {
+  const rows = Array.from({ length: 12 }, (_, i) => sample(i * 7, .5));
+  for (const w of rows) w.models.np!.value = 70.45;
+  const report = comparisonFor(rows, 7, 1, "normal");
+  expect(report.reviewDue).toBe(true);
+  const [used, candidate, baseline] = report.items;
+  expect(reviewAgainst(candidate!, used, baseline)?.meets).toBe(true);
+  expect(comparisonFor(rows.slice(1), 7, null, "all").reviewDue).toBe(false);
+  used!.common.mae = 0;
+  expect(reviewAgainst(candidate!, used, baseline)?.ratio).toBeNull();
+  const tie = comparisonFor([sample(0, .5), sample(7, .5)], 7, null, "all");
+  expect(tie.items[0]?.common.mae).toBe(tie.items.at(-1)?.common.mae);
+  expect(comparisonFor([0, 7, 30, 35, 60].map(d => sample(d, 1, 30)), 30, null, "all", true).common).toHaveLength(3);
 });
