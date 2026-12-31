@@ -225,7 +225,7 @@ test("当日の追記、残量、確定をホームと週集計で確認でき�
   await page.getByRole("button", { name: "カレンダーを閉じる" }).click();
   await expect(opener).toBeFocused();
   await page.goto("/macro");
-  await expect(page.getByText("週平均カロリー", { exact: true }).locator("..")).toContainText("1,910");
+  await expect(page.getByRole("group", { name: "カロリーの1日平均" }).locator("strong")).toContainText("1,910");
   await capture("macro");
 
   // このテストで開始した減量期を使い、追加の書き込みなしで履歴を確認する。

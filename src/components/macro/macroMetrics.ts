@@ -13,3 +13,7 @@ export function displayedAverage(stats: MacroPeriodStats, metric: MacroMetric) {
   const value = stats[metric.average];
   return value === null ? null : Math.round(value);
 }
+export function signedAmount(value: number) {
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  return sign + Math.abs(value).toLocaleString("ja-JP");
+}

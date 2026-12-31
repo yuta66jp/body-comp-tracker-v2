@@ -33,6 +33,14 @@ jest.mock("@/lib/supabase/server", () => ({
   } }) }) }),
 }));
 
+function previousComparison() {
+  fireEvent.click(screen.getByRole("button", { name: "前7日比" }));
+}
+
+function calorieSummary() {
+  return screen.getByRole("group", { name: "カロリーの1日平均" });
+}
+
 function toggleDetails() {
   fireEvent.click(screen.getByRole("button", { name: "集計の詳細" }));
 }
@@ -60,7 +68,7 @@ it("60件以上の予定があっても当日までの実績が週平均・グ�
   ];
   render(await MacroPage());
   expect(mockLte).toHaveBeenCalledWith("log_date", "2026-12-29");
-  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("2,100");
+  expect(calorieSummary()).toHaveTextContent("2,100");
   expect(screen.queryByText(/2,800|12-30/)).not.toBeInTheDocument();
   const data = (MacroStackedChart as jest.Mock).mock.calls[0][0].data;
   expect(data).toHaveLength(60);
@@ -75,7 +83,7 @@ it("予定だけのときは実績なしと表示し、日本時間の翌日0時
   expect(MacroStackedChart).not.toHaveBeenCalled();
   jest.setSystemTime(new Date("2026-12-29T15:00:00Z"));
   view.rerender(await MacroPage());
-  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("2,800");
+  expect(calorieSummary()).toHaveTextContent("2,800");
 });
 
 it("欠測日を補わず、ホームと同じ7暦日の平均・食事記録日数と比較期間を表示する", async () => {
@@ -86,9 +94,10 @@ it("欠測日を補わず、ホームと同じ7暦日の平均・食事記録日
   toggleDetails();
   expect(screen.getByText("12/23〜12/29").parentElement).toHaveTextContent("集計6日");
   expect(screen.getByText("12/16〜12/22").parentElement).toHaveTextContent("集計1日");
-  const card = screen.getByText("週平均カロリー").parentElement;
+  const card = calorieSummary();
   expect(card).toHaveTextContent("2,100");
-  expect(card).toHaveTextContent("前週比 -700 kcal");
+  previousComparison();
+  expect(card).toHaveTextContent("前7日比−700 kcal");
   expect(screen.queryByText(/7記録日/)).not.toBeInTheDocument();
 });
 
@@ -98,7 +107,7 @@ it("年またぎで選択週が空でも以前の栄養実績は日別に残す"
   render(await MacroPage());
   expect(screen.getByRole("navigation")).toHaveTextContent("2026/12/28 〜 2027/01/03");
   expect(screen.getByText(/この7日間に栄養の記録はありません/)).toBeVisible();
-  expect(screen.queryByText("週平均カロリー")).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "カロリーの1日平均" })).not.toBeInTheDocument();
   expect(screen.getAllByText("2,800")[0]).toBeVisible();
 });
 
@@ -113,8 +122,9 @@ it("増量開始前のログは週次評価から除き、グラフ・日次表�
   toggleDetails();
   expect(screen.getByText(/増量計画開始日（12\/28）/)).toBeVisible();
   expect(screen.getByText("12/23〜12/29").parentElement).toHaveTextContent("集計2日");
-  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("2,100");
-  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("前週データなし");
+  expect(calorieSummary()).toHaveTextContent("2,100");
+  previousComparison();
+  expect(screen.getByText(/前7日の記録なし/)).toBeVisible();
   expect((MacroStackedChart as jest.Mock).mock.calls[0][0].data).toHaveLength(60);
   expect(screen.getAllByText(/2,800/).length).toBeGreaterThan(0);
 });
@@ -124,7 +134,7 @@ it("シーズン取得失敗時は週次評価を保留し、取得できた日�
   mockRows = [row("2026-12-29")];
   render(await MacroPage());
   expect(screen.getByText(/進行中のシーズンを確認できない/)).toBeVisible();
-  expect(screen.queryByText("週平均カロリー")).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "カロリーの1日平均" })).not.toBeInTheDocument();
   expect(screen.getByText(/日次栄養内訳/)).toBeVisible();
   expect(MacroStackedChart).toHaveBeenCalled();
 });
@@ -142,23 +152,23 @@ it("420kcalは入力中なら日次のみ、確定で週平均にも反映する
   const view = render(await MacroPage());
   toggleDetails();
   expect(screen.getByText(/集計6日（確定6日）/)).toHaveTextContent("入力中1日は集計外");
-  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("2,100");
+  expect(calorieSummary()).toHaveTextContent("2,100");
   expect(screen.getAllByText("入力中")[0]).toBeVisible();
   expect(screen.getByText(/日次グラフと表/)).toBeVisible();
   mockRows[6]!.nutrition_status = "confirmed";
   view.rerender(await MacroPage());
   expect(screen.getByText("集計7日（確定7日）")).toBeVisible();
-  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("1,860");
+  expect(calorieSummary()).toHaveTextContent("1,860");
 });
 it.each([["current", 2200, "-200"], ["legacy", 1800, "+200"]] as const)(
   "%s目標で週・日別の差が一致し、一部未設定でも他の差が残る", async (calorieSource, calories, diff) => {
     mockRows = [row("2026-12-29", 2000)];
     mockTargets = { ...mockTargets, calorieSource, calories, fat: null };
     render(await MacroPage());
-    expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent(diff + " kcal");
+    expect(calorieSummary()).toHaveTextContent(diff.replace("-", "−") + " kcal");
     expect(screen.getAllByText("(" + diff + ")")).toHaveLength(2);
     expect(Boolean(screen.queryByText(/旧設定の目標/))).toBe(calorieSource === "legacy");
-    expect(screen.getByText(/目標: 未設定/)).toBeVisible();
+    expect(screen.getByText(/目標未設定/)).toBeVisible();
   }
 );
 
@@ -168,9 +178,10 @@ it("目標取得エラーを未設定と誤認せず実績と比較を残す", a
   render(await MacroPage());
   expect(screen.getByText(/目標を取得できません/)).toBeVisible();
   expect(screen.queryByText(/未設定/)).not.toBeInTheDocument();
-  const card = screen.getByText("週平均カロリー").parentElement;
+  const card = calorieSummary();
   expect(card).toHaveTextContent("2,000");
-  expect(card).toHaveTextContent("前週比 +100 kcal");
+  previousComparison();
+  expect(card).toHaveTextContent("前7日比+100 kcal");
 });
 async function week(end: string | string[]) {
   return MacroPage({ searchParams: Promise.resolve({ end }) });
@@ -189,7 +200,8 @@ it("7日ずつ移動し、前期間も再計算する。未来方向と直近へ
   expect(screen.getByRole("link", { name: "直近へ" })).toHaveAttribute("href", "/macro");
   toggleDetails();
   expect(screen.getByText("12/10〜12/16")).toBeVisible();
-  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("前週比 +100 kcal");
+  previousComparison();
+  expect(calorieSummary()).toHaveTextContent("前7日比+100 kcal");
   expect(mockLte).toHaveBeenLastCalledWith("log_date", "2026-12-23");
   expect((MacroStackedChart as jest.Mock).mock.calls.at(-1)[0].data.at(-1).fullDate).toBe("2026-12-23");
 });
@@ -198,10 +210,10 @@ it("初回取得の範囲外も読み直し、空の週も移動できる", asyn
   mockRows = [row("2025-12-31", 1700)];
   const view = render(await week("2026-01-02"));
   expect(screen.getByRole("navigation")).toHaveTextContent("2025/12/27 〜 2026/01/02");
-  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("1,700");
+  expect(calorieSummary()).toHaveTextContent("1,700");
   view.rerender(await week("2025-12-26"));
   expect(screen.getByRole("link", { name: "次の7日間" })).toHaveAttribute("href", "/macro?end=2026-01-02");
-  expect(screen.queryByText("週平均カロリー")).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "カロリーの1日平均" })).not.toBeInTheDocument();
 });
 
 it.each(["2027-01-01", "2026-02-30", "abc", ["2026-12-01", "2026-12-02"]].map(end => ({ end })))(
@@ -225,7 +237,7 @@ it("入力中だけなら対象外と分かるようにし、日別に620 kcal�
   mockRows = [{ ...row("2026-12-29", 620), nutrition_status: "draft" }];
   render(await MacroPage());
   expect(screen.getByText(/集計0日。入力中/)).toBeVisible();
-  expect(screen.queryByText("週平均カロリー")).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "カロリーの1日平均" })).not.toBeInTheDocument();
   expect(screen.getAllByText("620")[0]).toBeVisible();
   expect(screen.getAllByText(/週平均の対象外/)[0]).toBeVisible();
 });
@@ -239,7 +251,7 @@ it("カロリーだけの日、個別0g、内訳の一部欠損では判明し�
   expect(screen.getAllByText("旧記録")[0]).toBeVisible();
   expect(screen.getAllByText("確定済み")[0]).toBeVisible();
   expect(screen.getAllByText("0g")[0]).toBeVisible();
-  expect(screen.getByText("週平均カロリー").parentElement).toHaveTextContent("1,950");
+  expect(calorieSummary()).toHaveTextContent("1,950");
   expect(MacroStackedChart).not.toHaveBeenCalled();
 });
 it("初期は体重を隠し、詳細で各対象日・換算熱量と平均体重の変化を確認できる", async () => {
@@ -264,4 +276,24 @@ it("体重だけの週も測定回数を確認でき、前期間が未測定な�
   render(await MacroPage());
   toggleDetails();
   expect(screen.getByText("平均体重").parentElement).toHaveTextContent("未測定 → 70.0 kg（1日） 変化率は比較できません");
+});
+it("4項目の表示平均どうしで比較し、PCとスマホの比較軸・ゼロ・詳細を同期する", async () => {
+  mockTargets = { ...mockTargets, calories: 2200, protein: 160, fat: 60, carbs: 255 };
+  mockRows = [
+    { ...row("2026-12-22", 2000), protein: 141, fat: 62, carbs: 219 },
+    { ...row("2026-12-29", 2028.2), protein: 140, fat: 64.25, carbs: 219.25 },
+  ];
+  render(await MacroPage());
+  const summaries = screen.getAllByRole("group", { name: /の1日平均$/ });
+  expect(summaries).toHaveLength(4);
+  ["−172 kcal", "−20 g", "+4 g", "−36 g"].forEach((v, i) => expect(summaries[i]).toHaveTextContent("目標差" + v));
+  previousComparison();
+  toggleDetails();
+  toggleDetails();
+  ["+28 kcal", "−1 g", "+2 g", "0 g"].forEach((v, i) => expect(summaries[i]).toHaveTextContent("前7日比" + v));
+  const mobile = screen.getByRole("combobox", { name: "平均の比較対象" });
+  expect(mobile).toHaveValue("前7日比");
+  fireEvent.change(mobile, { target: { value: "目標差" } });
+  expect(calorieSummary()).toHaveTextContent("目標差−172 kcal");
+  expect(screen.getByRole("button", { name: "目標差" })).toHaveAttribute("aria-pressed", "true");
 });
