@@ -7,6 +7,7 @@ import type { FoodMaster, RecipeItem } from "@/lib/supabase/types";
 import { MENU_GRAMS, MENU_AMOUNT_ERROR, addMenuAmounts, parseMenuAmount, validMenuAmount, validMenuAmounts } from "@/lib/schemas/menuAmount";
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
 import { insertMenu, updateMenu, deleteMenu } from "@/app/actions/foods";
+import { useDraftGuard } from "./useDraftGuard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 interface MenuTableProps {
@@ -78,7 +79,19 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
   const invalidItems = editing && (!validMenuAmounts(editing.items) ||
     editing.items.some(item => item.amountInput !== undefined && parseMenuAmount(item.amountInput) === null));
 
+  const original = menus.find(menu => menu.name === editing?.originalName);
+  const dirty = !!editing && (
+    editing.name !== (original?.name ?? "") || !!addFood || addAmount !== "100" ||
+    editing.items.length !== (original?.recipe.length ?? 0) ||
+    editing.items.some((item, i) => {
+      const previous = original?.recipe[i];
+      return item.name !== previous?.name || (item.amountInput ?? String(item.amount)) !== String(previous.amount);
+    })
+  );
+  const guard = useDraftGuard(dirty, isSaving, () => setEditing(null));
+
   function startNew() {
+    setAddCategory("すべて");
     setAddFood("");
     setAddAmount("100");
     setEditing({ originalName: null, name: "", items: [] });
@@ -88,6 +101,7 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
   }
 
   function startEdit(menu: MenuEntry) {
+    setAddCategory("すべて");
     setAddFood("");
     setAddAmount("100");
     setEditing({ originalName: menu.name, name: menu.name, items: [...menu.recipe] });
@@ -129,7 +143,7 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
   }
 
   async function handleSave() {
-    if (!editing || invalidAddition || invalidItems) return;
+    if (isSaving || !editing || invalidAddition || invalidItems) return;
     if (addFood) {
       addButton.current?.focus();
       return;
@@ -145,9 +159,10 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
     const recipe = editing.items.map(({ name, amount }) => ({ name, amount }));
     const payload = { name: nextName, recipe };
 
-    const { error } = editing.originalName === null
-      ? await insertMenu(payload)
-      : await updateMenu(editing.originalName, payload);
+    const { error } = await (editing.originalName === null
+      ? insertMenu(payload)
+      : updateMenu(editing.originalName, payload)
+    ).catch(() => ({ error: "セットを保存できませんでした。再試行してください。" }));
 
     setIsSaving(false);
     if (error) return setSaveError(error);
@@ -160,12 +175,7 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
     });
     void mutate("menu_master"); // MenuPicker (useMenuList) の SWR キャッシュを無効化
     setSaveSuccess(true);
-    // 成功メッセージを表示してから閉じる
-    setTimeout(() => {
-      setEditing(null);
-      setSaveError(null);
-      setSaveSuccess(false);
-    }, 1200);
+    setEditing(null);
   }
 
   function handleDelete(name: string) {
@@ -203,7 +213,8 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
           <p className="text-xs text-slate-400 dark:text-slate-500">複数食品をまとめてログ登録</p>
         </div>
         <button
-          onClick={startNew}
+          disabled={isSaving || isPending || editing?.originalName === null}
+          onClick={() => guard.request(startNew)}
           className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-600"
         >
           <Plus size={15} />
@@ -217,18 +228,20 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
         </p>
       )}
 
+      {guard.dialog}
+      {saveSuccess && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">✓ セットを保存しました</p>}
       {/* 編集フォーム */}
       {editing && (
-        <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 space-y-3 dark:border-amber-700/50 dark:bg-amber-900/20">
+        <fieldset disabled={isSaving} onKeyDown={guard.onKeyDown} className="min-w-0 rounded-2xl border border-amber-100 bg-amber-50 p-4 space-y-3 dark:border-amber-700/50 dark:bg-amber-900/20">
           <div className="flex items-center gap-2">
             <input
               type="text"
               placeholder="セット名（例: 鶏飯セット）"
               value={editing.name}
               onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-              className="flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-amber-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+              className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-amber-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
-            <button onClick={() => setEditing(null)} className="text-gray-400 hover:text-gray-600 dark:text-slate-500 dark:hover:text-slate-300">
+            <button aria-label="閉じる" onClick={() => guard.request()} className="text-gray-400 hover:text-gray-600 dark:text-slate-500 dark:hover:text-slate-300">
               <X size={18} />
             </button>
           </div>
@@ -340,19 +353,16 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
           {saveError && <p className="text-xs text-rose-500">{saveError}</p>}
 
           <div className="flex items-center justify-end gap-3">
-            {saveSuccess && (
-              <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">✓ セットを保存しました</p>
-            )}
             <button
               onClick={handleSave}
-              disabled={isSaving || saveSuccess || invalidAddition || !!invalidItems}
+              disabled={isSaving || invalidAddition || !!invalidItems}
               className="flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 disabled:opacity-60 disabled:cursor-not-allowed dark:bg-blue-800 dark:hover:bg-blue-700"
             >
               <Save size={14} />
               {isSaving ? "保存中..." : "保存"}
             </button>
           </div>
-        </div>
+        </fieldset>
       )}
 
       {/* ── メニュー一覧 ── */}
@@ -388,14 +398,15 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
                     </button>
                     <div className="flex flex-shrink-0 items-center gap-1">
                       <button
-                        onClick={() => startEdit(menu)}
+                        disabled={isSaving || isPending}
+                        onClick={() => guard.request(() => startEdit(menu))}
                         className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20"
                       >
                         編集
                       </button>
                       <button
                         onClick={() => setConfirmDeleteMenu(menu.name)}
-                        disabled={isPending}
+                        disabled={isPending || !!editing}
                         className="p-2 -mr-1 text-slate-300 hover:text-rose-500 disabled:opacity-40 dark:text-slate-600 dark:hover:text-rose-400"
                         aria-label={`${menu.name}を削除`}
                       >
@@ -440,14 +451,15 @@ export function MenuTable({ initialMenus, foods }: MenuTableProps) {
                     </button>
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => startEdit(menu)}
+                        disabled={isSaving || isPending}
+                        onClick={() => guard.request(() => startEdit(menu))}
                         className="rounded px-2 py-1 text-xs text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20"
                       >
                         編集
                       </button>
                       <button
                         onClick={() => setConfirmDeleteMenu(menu.name)}
-                        disabled={isPending}
+                        disabled={isPending || !!editing}
                         className="text-gray-300 hover:text-rose-500 disabled:opacity-40 dark:text-slate-600 dark:hover:text-rose-400"
                         aria-label={`${menu.name}を削除`}
                       >

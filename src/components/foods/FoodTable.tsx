@@ -6,6 +6,7 @@ import { mutate } from "swr";
 import type { FoodMaster, TablesInsert } from "@/lib/supabase/types";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
 import { insertFood, deleteFood } from "@/app/actions/foods";
+import { useDraftGuard } from "./useDraftGuard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 interface FoodTableProps {
@@ -89,6 +90,8 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
     }
   }
 
+  const guard = useDraftGuard(Object.values(form).some(Boolean), isSaving, closeForm);
+
   function closeForm() {
     setShowForm(false);
     setForm(EMPTY_FOOD);
@@ -99,6 +102,7 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
   }
 
   async function handleAdd() {
+    if (isSaving) return;
     setListError(null);
     if (!form.name.trim()) return setError("食品名は必須です");
 
@@ -134,7 +138,7 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
       carbs: parsedNums["carbs"]!,
       category: form.category.trim() || null,
     };
-    const { error: err } = await insertFood(payload);
+    const { error: err } = await insertFood(payload).catch(() => ({ error: "食品を保存できませんでした。再試行してください。" }));
 
     setIsSaving(false);
     if (err) return setError(err);
@@ -142,15 +146,8 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
     // 成功パス: リストを更新し、成功を表示してから1.2秒後に閉じる
     setFoods((prev) => [...prev, payload as FoodMaster].sort((a, b) => a.name.localeCompare(b.name)));
     void mutate("food_master"); // FoodPicker (useFoodList) の SWR キャッシュを無効化
+    closeForm();
     setSaveSuccess(true);
-    setTimeout(() => {
-      setShowForm(false);
-      setForm(EMPTY_FOOD);
-      setError(null);
-      setIsSaving(false);
-      setSaveSuccess(false);
-      setNewCategoryMode(false);
-    }, 1200);
   }
 
   function handleDelete(name: string) {
@@ -211,9 +208,8 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
           <p className="text-xs text-slate-400 dark:text-slate-500">100g あたりの栄養値</p>
         </div>
         <button
-          onClick={() => {
-            if (showForm) { closeForm(); } else { setShowForm(true); setError(null); setListError(null); }
-          }}
+          disabled={showForm || isPending}
+          onClick={() => { setShowForm(true); setSaveSuccess(false); setListError(null); }}
           className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 dark:bg-blue-800 dark:hover:bg-blue-700"
         >
           <Plus size={15} />
@@ -247,8 +243,10 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
       )}
 
       {/* ── 追加フォーム ── */}
+      {guard.dialog}
+      {saveSuccess && <p role="status" className="order-4 text-sm text-emerald-700 dark:text-emerald-300">✓ 保存しました</p>}
       {showForm && (
-        <div className="rounded-2xl border border-blue-100 bg-blue-50 dark:border-blue-800/50 dark:bg-blue-900/20 p-4 order-4">
+        <fieldset disabled={isSaving} onKeyDown={guard.onKeyDown} className="rounded-2xl border border-blue-100 bg-blue-50 dark:border-blue-800/50 dark:bg-blue-900/20 p-4 order-4">
           <p className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">新規食品を追加 (100g あたり)</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {(["name", "calories", "protein", "fat", "carbs"] as const).map((field) => (
@@ -326,24 +324,21 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
           })()}
           {error && <p className="mt-2 text-xs text-rose-500">{error}</p>}
           <div className="mt-3 flex items-center justify-end gap-2">
-            {saveSuccess && (
-              <p className="text-xs font-medium text-emerald-600">✓ 保存しました</p>
-            )}
             <button
-              onClick={closeForm}
+              onClick={() => guard.request()}
               className="rounded-lg border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300 px-4 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-600"
             >
               キャンセル
             </button>
             <button
               onClick={handleAdd}
-              disabled={isSaving || saveSuccess}
+              disabled={isSaving}
               className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isSaving ? "保存中..." : "保存"}
             </button>
           </div>
-        </div>
+        </fieldset>
       )}
 
       {/* ── 食品リスト ── */}
@@ -382,7 +377,7 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
                 </div>
                 <button
                   onClick={() => confirmAndDelete(food.name)}
-                  disabled={isPending}
+                  disabled={isPending || showForm}
                   className="flex-shrink-0 p-2 -mr-1 text-slate-300 dark:text-slate-600 hover:text-rose-500 disabled:opacity-40"
                   aria-label={`${food.name}を削除`}
                 >
@@ -463,7 +458,7 @@ export function FoodTable({ initialFoods }: FoodTableProps) {
                     <td className="px-4 py-2.5 text-right">
                       <button
                         onClick={() => confirmAndDelete(food.name)}
-                        disabled={isPending}
+                        disabled={isPending || showForm}
                         className="text-slate-300 dark:text-slate-600 hover:text-rose-500 disabled:opacity-40"
                         aria-label={`${food.name}を削除`}
                       >
