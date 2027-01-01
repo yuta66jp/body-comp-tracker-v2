@@ -43,7 +43,7 @@ import {
 } from "@/lib/googleHealth/status";
 import { getCurrentUser } from "@/lib/supabase/server";
 
-function buildMonthStats(logs: DashboardDailyLog[], months = 3): Omit<MonthStats, "seasonSummary">[] {
+function buildMonthStats(logs: DashboardDailyLog[], today: string, months = 3): Omit<MonthStats, "seasonSummary">[] {
   const map = new Map<string, DashboardDailyLog[]>();
   for (const log of logs) {
     const month = log.log_date.slice(0, 7);
@@ -59,10 +59,11 @@ function buildMonthStats(logs: DashboardDailyLog[], months = 3): Omit<MonthStats
     .slice(0, months)
     .map(([month, entries]) => {
       const withWeight = entries.filter((d) => d.weight !== null);
-      const withNutrition = entries.filter((d) => isRecordedCalories(d.calories));
+      const { nutritionLogs: withNutrition } = weeklyNutrition(entries, today);
       return {
         month,
         avgWeight: avg(entries.map((d) => d.weight)),
+        nutritionDays: withNutrition.length,
         avgCalories: avg(withNutrition.map((d) => d.calories)),
         avgProtein: avg(withNutrition.map((d) => d.protein)),
         startWeight: withWeight[0]?.weight ?? null,
@@ -157,7 +158,7 @@ export default async function DashboardPage() {
   // シーズン関連データ
   const seasonMap = buildSeasonMap(logs, seasonsResult.kind === "ok" ? seasonsResult.data : null);
 
-  const monthStats = buildMonthStats(actualLogs, 3).map((s) => ({
+  const monthStats = buildMonthStats(actualLogs, today, 3).map((s) => ({
     ...s,
     seasonSummary: buildMonthlySeasonSummary(
       actualLogs.filter((log) => log.log_date.startsWith(s.month)),
