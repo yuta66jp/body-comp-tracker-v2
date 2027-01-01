@@ -456,6 +456,9 @@ def test_weekly_cutoff_and_coverage():
     cutoff = datetime(2026, 3, 1, tzinfo=timezone.utc)
     row = dict(user_id=_OWNER_ID, log_date="2026-03-02", is_travel_day=True, weight=90)
     assert calendar([row], _OWNER_ID, cutoff) == weekly_case([])
+    planned = dict(user_id=_OWNER_ID, log_date="2026-03-01", weight=None, calories=420, nutrition_status="draft")
+    assert calendar([planned], _OWNER_ID, cutoff).hold == "no_weight"
+    assert calendar([dict(planned, weight=70)], _OWNER_ID, cutoff).mean == 70
     row["log_date"] = "2026-03-01"
     for rows in ([row, row], [dict(row, user_id="other")],
                  [dict(row, updated_at="2026-03-01T00:01:00+00:00")]):

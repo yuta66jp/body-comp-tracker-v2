@@ -231,7 +231,7 @@ test("直近の食事を確定・解除してもホーム、栄養、TDEEの集�
   };
   await check("2,028");
   expect((await client.rpc("save_daily_log_partial", {
-    p_log_date: addDaysStr(today, 2), p_fields: { weight: 72, calories: 3850 },
+    p_log_date: addDaysStr(today, 2), p_fields: { calories: 3850 },
   })).error).toBeNull();
   await page.setViewportSize({ width: 375, height: 812 });
   await check("2,028");
