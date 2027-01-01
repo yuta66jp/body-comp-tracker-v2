@@ -1,7 +1,7 @@
 import type { TdeeDailyLog, EnrichedLogPayloadRow } from "@/lib/supabase/types";
 import { seasonAt, seasonRanges, type TdeeSeason } from "./tdeeSeasons";
 import { addDaysStr, dateRangeStr } from "./date";
-import { batchTdeeAverage, calcEnergyBalance } from "./calcTdee";
+import { batchTdeeAverage, calcEnergyBalance, invalidTdee } from "./calcTdee";
 import { getNutritionState, recordedCaloriesOrNull } from "./nutritionRecord";
 import { tdeeWeek, type IntakeSeason } from "./tdeeSummary";
 import type { CurrentPhase } from "./energyBalance";
@@ -44,7 +44,7 @@ export function timeline(source: TimelineSource, period: TdeePeriod) {
     const week = tdeeWeek(meals, date, scope);
     const tdee7d = batch ? batchTdeeAverage(samples, 7) : null;
     const tdee14d = batch ? batchTdeeAverage(samples, 14) : null;
-    const tdee = batch?.tdee_estimated ?? null;
+    const tdee = batch && !invalidTdee(batch) ? batch.tdee_estimated : null;
     const state = getNutritionState(row, today);
     const eligible = week.nutritionLogs.some(log => log.log_date === date);
     const calories = recordedCaloriesOrNull(row?.calories);
@@ -53,7 +53,7 @@ export function timeline(source: TimelineSource, period: TdeePeriod) {
       Math.abs(batch.avg_calories_7d - intake) < 0.0001);
     return {
       date, state, calories, tdee, tdee7d, tdee14d, intake, theoretical, phase, eligible,
-      balance: sameSnapshot ? calcEnergyBalance(intake, tdee14d) : null,
+      balance: sameSnapshot && !samples.some(invalidTdee) ? calcEnergyBalance(intake, tdee14d) : null,
       dailyBalance: fresh && eligible ? calcEnergyBalance(calories, tdee) : null,
     };
   });

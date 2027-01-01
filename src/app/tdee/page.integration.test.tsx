@@ -37,6 +37,22 @@ beforeEach(() => {
   mockEnriched.mockReturnValue(payload("fresh", 11));
 });
 
+it.each([true, false])("無効な日を含む期間は収支を保留する（旧形式 %s）", async legacy => {
+  const input = payload("fresh", 14);
+  mockRaw.mockReturnValue(ok(input.rows.map(row => ({
+    log_date: row.log_date, weight: 73, calories: 2300, nutrition_status: "confirmed",
+  }))));
+  mockEnriched.mockReturnValue({ ...input, rows: input.rows.map((row, i) => i < 7 ? row : {
+    ...row, tdee_estimated: legacy ? -786 : null, tdee_invalid: !legacy,
+    avg_tdee_14d: legacy ? 757 : 2650, avg_tdee_7d: legacy ? -786 : null,
+  }) });
+  render(await TdeePage());
+  expect(screen.getByRole("group", { name: "エネルギー収支" })).toHaveTextContent("—");
+  expect(screen.getByText("判定保留")).toBeVisible();
+  expect(document.body).toHaveTextContent("収支と信頼度の判定を保留");
+  expect(document.body).not.toHaveTextContent(/信頼度 高|1,543|786|757/);
+});
+
 it("正常0件は空の表示にし、計算前と区別する", async () => {
   mockRaw.mockReturnValueOnce(ok([]));
   mockEnriched.mockReturnValue(payload("unavailable", 0));

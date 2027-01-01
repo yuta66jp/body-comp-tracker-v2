@@ -3,7 +3,7 @@ import type { EnrichedLogPayloadRow, TdeeDailyLog } from "@/lib/supabase/types";
 import { addDaysStr } from "./date";
 import { weeklyNutrition } from "./nutritionRecord";
 import { exclusion as nutritionExclusion } from "./calcMacro";
-import { calcTdeeConfidence, calcEnergyBalance } from "./calcTdee";
+import { calcTdeeConfidence, calcEnergyBalance, invalidTdee, invalidTdeeNotice } from "./calcTdee";
 
 export type IntakeSeason = Pick<Season, "id" | "phase" | "startDate" | "monthlyPlanStartDate">;
 
@@ -27,10 +27,11 @@ export function currentBalance(intake: number | null, avg14: number | null, alig
 /** 保存された組の摂取も同じ対象条件で再現できる場合だけ、前回値を併記できる。 */
 export function summaryAmounts(
   logs: TdeeDailyLog[], today: string, season: IntakeSeason | null | undefined,
-  estimate: { date: string | null; avg14: number | null; rows: { avg_calories_7d?: number | null }[] },
+  estimate: { date: string | null; avg14: number | null; invalid?: boolean; rows: { avg_calories_7d?: number | null }[] },
   fresh: boolean,
 ) {
   const week = tdeeWeek(logs, today, season);
+  if (estimate.invalid) return { week, intake: week.intake, balance: null, previous: false };
   const current = fresh && estimate.date === today;
   const cached = estimate.rows.at(-1)?.avg_calories_7d;
   if (!current && estimate.date && estimate.avg14 !== null && cached != null && cached > 0) {
@@ -61,13 +62,14 @@ export function tdeeEvidence(
   const end = estimateDate ?? week.end;
   const start = addDaysStr(end, -13) ?? end;
   const estimates = new Map<string, number>();
+  let invalid = false;
   for (const row of rows) {
-    if (row.log_date >= start && row.log_date <= end && row.tdee_estimated !== null && Number.isFinite(row.tdee_estimated)) {
-      estimates.set(row.log_date, row.tdee_estimated);
-    }
+    if (row.log_date < start || row.log_date > end) continue;
+    if (invalidTdee(row)) invalid = true;
+    else if (row.tdee_estimated !== null) estimates.set(row.log_date, row.tdee_estimated);
   }
   const recent = [...estimates].filter(([date]) => date >= week.start && date <= week.end);
-  const confidence = calcTdeeConfidence({
+  const confidence = invalid ? { level: "pending" as const, reason: invalidTdeeNotice } : calcTdeeConfidence({
     pairedDays, hasTdeeEstimate: hasEstimate, current,
     weightStdDev: deviation([...weights.values()]),
     tdeeStdDev: deviation(recent.map(([, v]) => v)),

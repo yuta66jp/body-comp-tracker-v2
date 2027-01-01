@@ -12,7 +12,7 @@ import { TdeeKpiCard } from "@/components/tdee/TdeeKpiCard";
 import { TdeeExplorer } from "@/components/tdee/TdeeExplorer";
 import { tdeePageState } from "@/lib/utils/tdeeStatus";
 import { TdeeRefreshButton } from "@/components/tdee/TdeeRefreshButton";
-import { tdeeAsOf, calcTheoreticalTdee } from "@/lib/utils/calcTdee";
+import { tdeeAsOf, calcTheoreticalTdee, invalidTdeeNotice } from "@/lib/utils/calcTdee";
 import { tdeeComparison } from "@/lib/utils/tdeeComparison";
 import type { TimelineSource } from "@/lib/utils/tdeeTimeline";
 import { TdeeComparison } from "@/components/tdee/TdeeComparison";
@@ -121,6 +121,7 @@ export default async function TdeePage() {
           {status.message}
         </StatusNotice>
       )}
+      {estimate.invalid && <StatusNotice status="caution" className="mb-3">{invalidTdeeNotice}</StatusNotice>}
       {status.showData && <div className="space-y-3 md:space-y-4">
         <TdeeKpiCard
           phase={currentPhase}

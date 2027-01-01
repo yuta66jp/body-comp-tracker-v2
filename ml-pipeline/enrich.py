@@ -88,6 +88,9 @@ def enrich_data(df: pd.DataFrame, *, as_of: date | None = None) -> pd.DataFrame:
     per_day = observed.diff() / elapsed.where((elapsed > 0) & (elapsed < SMA_WINDOW))
     recorded = eligible_calories(df)
     candidates = recorded - per_day.reindex(df.index) * KCAL_PER_KG_FAT
+    # 欠測と、入力が揃っても推定が成立しない日を区別する。
+    df["tdee_invalid"] = candidates.notna() & (~np.isfinite(candidates) | (candidates <= 0))
+    candidates = candidates.mask(df["tdee_invalid"])
 
     # 外れ値対策の中央値は有効な候補が7暦日に3日以上ある場合のみ。
     # 当日に候補がない行へ以前の推定を転記すると、後方平均の標本数が水増しされる。
@@ -105,6 +108,7 @@ def build_enriched_payload(df: pd.DataFrame) -> list[dict]:
       - log_date        : YYYY-MM-DD 文字列
       - weight_sma7     : 7日単純移動平均体重 (kg)
       - tdee_estimated  : 推定 TDEE (kcal/日)。canonical source はこのバッチ。
+      - tdee_invalid    : 非正値・非有限値を除外した日。収支と信頼度を保留する。
       - avg_tdee_7d     : 後方 SMA_WINDOW (7) 日の推定 TDEE 平均 (kcal/日)
                           短期変化確認の補助指標。front 側で再平均しない。
       - avg_tdee_14d    : 後方 14 日の推定 TDEE 平均 (kcal/日)
@@ -116,7 +120,10 @@ def build_enriched_payload(df: pd.DataFrame) -> list[dict]:
     work = df.copy().sort_values("log_date").set_index("log_date")
     window = f"{SMA_WINDOW}D"
     # 有効な日次推定が7暦日に3日、14暦日に7日以上あれば平均を表示する。
-    estimates = work["tdee_estimated"].replace([np.inf, -np.inf], np.nan)
+    estimates = work["tdee_estimated"]
+    invalid = estimates.notna() & (~np.isfinite(estimates) | (estimates <= 0))
+    work["tdee_invalid"] = invalid | work.get("tdee_invalid", False)
+    estimates = work["tdee_estimated"] = estimates.mask(work["tdee_invalid"])
     work["avg_tdee_7d"] = estimates.rolling(window, min_periods=3).mean()
     work["avg_tdee_14d"] = estimates.rolling("14D", min_periods=7).mean()
 
@@ -132,6 +139,7 @@ def build_enriched_payload(df: pd.DataFrame) -> list[dict]:
         "log_date",
         "weight_sma7",
         "tdee_estimated",
+        "tdee_invalid",
         "avg_tdee_7d",
         "avg_tdee_14d",
         "avg_calories_7d",

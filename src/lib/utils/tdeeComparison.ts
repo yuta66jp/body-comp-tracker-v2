@@ -19,7 +19,7 @@ export function tdeeComparison(source: TimelineSource, end: string) {
     const { intake } = tdeeWeek(source.logs, date, season);
     const cached = match ? estimate.rows.at(-1)?.avg_calories_7d : null;
     const aligned = source.fresh || (cached != null && intake !== null && Math.abs(cached - intake) < 0.0001);
-    return { date, tdee, intake, balance: currentBalance(intake, tdee, aligned) };
+    return { date, tdee, intake, balance: currentBalance(intake, tdee, aligned && !estimate.invalid) };
   }
 
   const now = snapshot(end);

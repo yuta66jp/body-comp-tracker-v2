@@ -451,6 +451,30 @@ def test_sufficient_daily_records_preserve_the_previous_calculation():
                 assert row[key] == pytest.approx(value)
 
 
+def test_non_positive_candidates_are_excluded_before_the_median():
+    raw = _make_df(30)
+    raw["calories"] = 2300
+    raw["weight"] = [70] * 20 + [73] * 10
+    rows = build_enriched_payload(enrich_data(raw))
+    assert all(r["tdee_invalid"] and r["tdee_estimated"] is None for r in rows[20:27])
+    assert rows[-1]["avg_tdee_7d"] is None
+    assert rows[-1]["avg_tdee_14d"] is None
+    assert rows[-1]["tdee_estimated"] == pytest.approx(2300)
+
+
+@pytest.mark.parametrize("days, minimum", [(7, 3), (14, 7)])
+@pytest.mark.parametrize("invalid", [-786, 0, float("inf")])
+def test_tdee_averages_count_only_valid_days(days, minimum, invalid):
+    raw = _make_df(days)
+    raw["weight_sma7"] = 70
+    raw["tdee_estimated"] = [2300] * (minimum - 1) + [invalid] * (days - minimum + 1)
+    row = build_enriched_payload(raw)[-1]
+    assert row["tdee_estimated"] is None and row["tdee_invalid"]
+    assert row[f"avg_tdee_{days}d"] is None
+    raw.loc[minimum - 1, "tdee_estimated"] = 2300
+    assert build_enriched_payload(raw)[-1][f"avg_tdee_{days}d"] == 2300
+
+
 def test_missing_data_cannot_fill_the_minimum_sample_counts():
     raw = _make_df(21)
     raw.loc[14:, "calories"] = [0, math.nan, 2100, 0, 2300, math.nan, 2200]
