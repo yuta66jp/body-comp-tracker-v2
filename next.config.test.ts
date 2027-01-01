@@ -11,12 +11,18 @@ describe("next.config security headers", () => {
   it("applies security headers to all routes", async () => {
     const headerRules = await nextConfig.headers?.();
 
-    expect(headerRules).toEqual([
-      {
-        source: "/:path*",
-        headers: securityHeaders,
-      },
-    ]);
+    expect(headerRules?.[0]).toEqual({ source: "/:path*", headers: securityHeaders });
+  });
+
+  it("利用者別 API にだけ保存禁止を指定する", async () => {
+    const rules = await nextConfig.headers?.();
+    const cacheRules = rules?.filter(rule => rule.headers.some(header => header.key === "Cache-Control"));
+    expect(cacheRules).toEqual(
+      ["/api/auth/session", "/api/client-data", "/api/export", "/api/google-health/:path*"].map(source => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      })),
+    );
   });
 
   it("includes the baseline browser security headers", () => {

@@ -300,7 +300,9 @@ test("認可からの復帰とCSVの期間・上書き確認をスマホ幅で�
   await button(page, "書き出し内容を確認").click();
   const download = page.waitForEvent("download");
   await button(page, "CSVを書き出す").click();
-  expect(await (await download).failure()).toBeNull();
+  const file = await download;
+  expect(await file.failure()).toBeNull();
+  expect(file.suggestedFilename()).toBe(`bodymake_log_${today}_${today}.csv`);
   await page.locator("#records-back").click();
   await page.locator("#records-input").click();
   // TDEEや食事記録のシナリオで利用する期間と重ならない3日間を使う。
