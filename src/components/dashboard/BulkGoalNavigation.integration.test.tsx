@@ -192,6 +192,8 @@ describe("Cutの目標達成ナビの摂取量", () => {
     expect(homeProgress(metrics, "Cut", 79)).toContain("目標を1.0 kg下回っています");
     const { nav } = renderPanels({ logs, phase: "Cut", goal: 79 });
     expect(nav.getByText(/目標を1.0 kg下回っています/)).toBeVisible();
+    expect(metricValue("目標との差")).toHaveTextContent("-1.0 kg");
+    expect(nav.queryByText("残り")).toBeNull();
     expect(nav.queryByText(/遅れ気味|推奨調整|停滞中|調整後の試算/)).toBeNull();
   });
 

@@ -353,9 +353,11 @@ export function GoalNavigator({
               <MetricRow label="目標" value={`${fmt1(goalWeight)} kg`} />
               <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
               <MetricRow
-                label="残り"
+                label={reached ? "目標との差" : "残り"}
                 value={
-                  remainingKg !== null
+                  reached && remainingKg !== null
+                    ? `${remainingKg > 0 ? "+" : ""}${remainingKg.toFixed(1)} kg`
+                    : remainingKg !== null
                     ? `${remainingKg > 0 ? "" : "+"}${(-remainingKg).toFixed(1)} kg`
                     : "—"
                 }
