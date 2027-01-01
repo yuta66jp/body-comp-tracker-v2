@@ -19,6 +19,7 @@ jest.mock("@/lib/supabase/server", () => ({
 import { NextRequest } from "next/server";
 import { isValidDateParam } from "@/lib/utils/date";
 import { parseCSV } from "@/lib/utils/csvParser";
+import { weeklyNutrition } from "@/lib/utils/nutritionRecord";
 import { GET } from "./route";
 import { createClient } from "@/lib/supabase/server";
 
@@ -176,6 +177,7 @@ const SAMPLE_LOG = {
   training_type: null,
   work_mode: null,
   leg_flag: null,
+  nutrition_status: null,
 };
 
 const SAMPLE_GOOGLE_HEALTH_METRIC = {
@@ -203,6 +205,27 @@ function parseCsv(csv: string): Array<Record<string, string>> {
 describe("GET /api/export — daily_logs + Google Health CSV", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("入力中・確定済み・旧記録・予定を再読込しても週平均の対象日は変わらない", async () => {
+    const logs = [
+      { ...SAMPLE_LOG, calories: 430, nutrition_status: "draft" },
+      { ...SAMPLE_LOG, log_date: "2026-04-02", calories: 1800, nutrition_status: "confirmed" },
+      { ...SAMPLE_LOG, log_date: "2026-04-03", calories: 2200 },
+      { ...SAMPLE_LOG, log_date: "2099-01-01", weight: null, nutrition_status: "draft" },
+    ] as const;
+    const daily = makeChainableQuery({ data: [...logs], error: null });
+    mockCreateClient.mockReturnValue({
+      from: (name: string) => name === "daily_logs" ? daily : makeChainableQuery({ data: [], error: null }),
+    });
+    const csv = await (await GET(makeRequest({ table: "daily_logs" }))).text();
+    expect(daily.select).toHaveBeenCalledWith(expect.stringContaining("nutrition_status"), { count: "exact" });
+    const { rows, errors } = parseCSV(csv);
+    expect(errors).toEqual([]);
+    expect(rows.map(row => ({ ...row, weight: row.weight ?? null }))).toEqual(logs);
+    const restored = weeklyNutrition(rows.map(r => ({ ...r, calories: r.calories ?? null })), "2026-04-03");
+    expect(restored).toEqual(weeklyNutrition([...logs], "2026-04-03"));
+    expect(restored.nutritionLogs.map(r => r.calories)).toEqual([1800, 2200]);
   });
 
   it.each(["daily_logs", "google_health_daily_metrics"])("%s の2ページ目の失敗で途中のCSVを返さない", async (table) => {
@@ -253,7 +276,7 @@ describe("GET /api/export — daily_logs + Google Health CSV", () => {
       "log_date,weight,calories,protein,fat,carbs,note," +
       "is_cheat_day,is_refeed_day,is_eating_out,is_travel_day," +
       "is_tanning_day,is_posing_day," +
-      "had_bowel_movement,training_type,work_mode,leg_flag," +
+      "had_bowel_movement,training_type,work_mode,leg_flag,nutrition_status," +
       "google_health_step_count,google_health_sleep_minutes,google_health_deep_sleep_minutes," +
       "google_health_sleep_bed_at,google_health_sleep_wake_at,google_health_hrv_ms," +
       "google_health_rhr_bpm,google_health_steps_source,google_health_synced_at",
@@ -266,9 +289,10 @@ describe("GET /api/export — daily_logs + Google Health CSV", () => {
 
     const imported = parseCSV(csv);
     const headers = lines[0]!.split(",");
-    expect(imported.errors).toEqual([]);
-    expect(imported.columns.slice(0, 17)).toEqual(headers.slice(0, 17).map(name => ({ name, key: name })));
-    expect(imported.columns.slice(17)).toEqual(headers.slice(17).map(name => ({ name, key: null })));
+    expect(imported.errors).toEqual([expect.stringContaining("Google Health のみ")]);
+    expect(imported.rows).toHaveLength(2);
+    expect(imported.columns.slice(0, 18)).toEqual(headers.slice(0, 18).map(name => ({ name, key: name })));
+    expect(imported.columns.slice(18)).toEqual(headers.slice(18).map(name => ({ name, key: null })));
     expect(imported.rows[0]).toEqual(SAMPLE_LOG);
 
     const rows = parseCsv(csv);

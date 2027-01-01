@@ -55,6 +55,23 @@ describe("importDailyLogs", () => {
     expect(buildUpdatePayload(mockSaveDailyLog.mock.calls[0]![0])).toStrictEqual({ weight: 75.2 });
   });
 
+  it("食事状態を通常保存へ引き渡し、空欄や旧形式なら状態の指定を省く", async () => {
+    mockSaveDailyLog.mockResolvedValue({ ok: true });
+    const { rows } = parseCSV([
+      "log_date,weight,calories,nutrition_status",
+      "2026-04-01,70,430,draft", "2026-04-02,70,1800,confirmed", "2026-04-03,70,2200,",
+      "2999-01-01,,420,draft",
+    ].join("\n"));
+    await importDailyLogs([...rows, ...parseCSV("log_date,calories\n2026-04-04,420").rows]);
+    expect(mockSaveDailyLog.mock.calls.map(([input]) => buildUpdatePayload(input))).toEqual([
+      { weight: 70, calories: 430, nutrition_status: "draft" },
+      { weight: 70, calories: 1800, nutrition_status: "confirmed" },
+      { weight: 70, calories: 2200 },
+      { calories: 420, nutrition_status: "draft" },
+      { calories: 420 },
+    ]);
+  });
+
   it("saveDailyLog が呼ばれる", async () => {
     mockSaveDailyLog.mockResolvedValue({ ok: true });
     const row = makeRow();

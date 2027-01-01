@@ -15,13 +15,13 @@ export type ImportDailyLogsResult =
  * CSV パース済みの行を 1 件ずつ saveDailyLog 経由で保存する Server Action。
  *
  * 前提: rows は log_date が一意であること（呼び出し元 ImportSection.tsx で
- * deduplicateByLogDate により重複排除済み）。同日行が複数あると最後の行が
+ * reviewMealImport により重複排除済み）。同日行が複数あると最後の行が
  * DBに残るが、その場合は preflight の件数表示と不一致になるため渡さないこと。
  *
  * 通常保存 (saveDailyLog) との整合:
  * - 日付 / 数値範囲 / enum バリデーションを通常保存と同じ経路で実施
  * - leg_flag は training_type から buildUpdatePayload 内で導出（CSV の値を使わない）
- * - save_daily_log_partial RPC で atomic UPDATE → INSERT
+ * - 状態を指定した食事は save_daily_log_with_status、他は save_daily_log_partial で保存
  *
  * revalidate の扱い:
  * - この action は revalidate を一切行わない
@@ -46,6 +46,8 @@ export async function importDailyLogs(
     const input: SaveDailyLogInput = {
       log_date: row.log_date,
       weight: row.weight,
+      // 状態列なし・空欄は部分更新。既存の入力中を旧記録へ変換しない。
+      nutrition_status: row.nutrition_status ?? undefined,
       calories: row.calories,
       protein: row.protein,
       fat: row.fat,

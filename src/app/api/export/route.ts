@@ -19,7 +19,7 @@ const DAILY_LOG_EXPORT_COLUMNS = [
   "log_date", "weight", "calories", "protein", "fat", "carbs", "note",
   "is_cheat_day", "is_refeed_day", "is_eating_out", "is_travel_day",
   "is_tanning_day", "is_posing_day",
-  "had_bowel_movement", "training_type", "work_mode", "leg_flag",
+  "had_bowel_movement", "training_type", "work_mode", "leg_flag", "nutrition_status",
 ];
 
 const GOOGLE_HEALTH_EXPORT_COLUMNS = [
