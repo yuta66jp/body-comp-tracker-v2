@@ -31,6 +31,15 @@ BEGIN
 
   req := gen_random_uuid();
   meal := '{"calories":350,"protein":20,"fat":6,"carbs":54,"note":"昼"}';
+  -- 体重欄が NULL 可でも、今日の新規行を食事だけで作成することはできない。
+  BEGIN
+    PERFORM public.save_daily_nutrition_once(d,meal,'replace',gen_random_uuid(),null);
+    RAISE EXCEPTION 'accepted new meal today without weight';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'new_log_requires_weight' THEN RAISE; END IF; END;
+  BEGIN
+    PERFORM public.save_daily_log_partial(d,meal);
+    RAISE EXCEPTION 'accepted new partial log today without weight';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'new_log_requires_weight' THEN RAISE; END IF; END;
   PERFORM public.save_daily_nutrition_once(d+1,meal,'replace',req,null);
   IF public.save_daily_nutrition_once(d+1,meal,'replace',req,null) <> 'already_applied'
     THEN RAISE EXCEPTION 'plan replay not deduplicated'; END IF;
