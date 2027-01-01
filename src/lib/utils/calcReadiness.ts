@@ -328,7 +328,7 @@ export function calcGoalStatus(
  * KPI 目標到達予定の計算結果。
  *
  * - no_data   : 7日平均・目標体重または未達時の傾きが取得できない
- * - achieved  : |7日平均 − 目標体重| < 0.2 kg
+ * - achieved  : 目標帯内または減量目標を下回った場合
  * - stalled   : 到達方向へ進んでいない
  * - projected : 到達予定日が推定できた
  */
@@ -361,7 +361,8 @@ export function calcGoalReachDate(
   weight7dAvg: number | null,
   slopePerDay: number | null,
   goalWeight: number | null,
-  today: string
+  today: string,
+  phase: "Cut" | "Bulk" = "Cut"
 ): GoalReachResult {
   if (weight7dAvg === null || goalWeight === null) {
     return { status: "no_data", date: null, label: "—" };
@@ -369,7 +370,7 @@ export function calcGoalReachDate(
 
   const gap = weight7dAvg - goalWeight; // 正=まだ上 (Cut), 負=下回った (Bulk)
 
-  if (isCutGoalAchieved(gap)) {
+  if (phase === "Cut" ? isCutGoalAchieved(gap) : inGoalBand(gap)) {
     return { status: "achieved", date: null, label: "達成済み ✓" };
   }
 
@@ -429,6 +430,10 @@ export function intakeProposal(metrics: ReadinessMetrics, required: number | nul
 }
 
 /** 表示前の差で判定し、体重の減算で生じる 0.2 kg 境界の浮動小数誤差だけを除く。 */
-export function isCutGoalAchieved(gap: number | null): boolean {
+export function inGoalBand(gap: number | null): boolean {
   return gap !== null && Math.abs(gap) < 0.2 - 1e-12;
+}
+
+export function isCutGoalAchieved(gap: number | null): boolean {
+  return gap !== null && (gap <= 0 || inGoalBand(gap));
 }

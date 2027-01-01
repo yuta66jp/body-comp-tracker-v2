@@ -232,7 +232,7 @@ export function GoalNavigator({
     (!isCut && bulkMonthlyLabels[monthlyGoalProgress.state]) || MONTHLY_STATE_CONFIG[monthlyGoalProgress.state].label;
 
   // ── 基準体重: Cut は到達予定と同じ7日平均。Bulk のみ最新値で補完 ──
-  const { refWeight, remainingKg, reached, requiredRateKg2W, status } = goalPace(metrics, goalWeight, isCut);
+  const { refWeight, remainingKg, reached, below, requiredRateKg2W, status } = goalPace(metrics, goalWeight, isCut);
   const refWeightLabel = isCut || metrics.weight_7d_avg !== null ? "7日平均" : "最新値";
   const daysLeft2W = metrics.days_to_contest;
 
@@ -464,8 +464,8 @@ export function GoalNavigator({
             <p className="text-xs text-slate-500">大会日までの追加調整は表示しません。</p>
           ) : reached ? (
             <>
-              <p className="text-sm font-semibold">現状維持</p>
-              <p className="text-xs text-slate-500">7日平均が目標体重の範囲内です。追加の減量調整はありません。</p>
+              <p className="text-sm font-semibold">{below ?? "現状維持"}</p>
+              <p className="text-xs text-slate-500">{!below && "7日平均が目標体重の範囲内です。"}追加の減量調整はありません。</p>
               {avgCalories !== null && avgCalories > 0 && (
                 <MetricRow label="平均摂取" value={`${Math.round(avgCalories).toLocaleString()} kcal/日`} />
               )}
