@@ -117,7 +117,8 @@ openssl rand -hex 32
 - `google_health_daily_metrics` が remote DB に適用済みであることを確認する。
 - `SUPABASE_SERVICE_ROLE_KEY` は Vercel server env のみに置く。
 - token 保存テーブルは private schema で扱い、ブラウザや anon key から直接読ませない。
-- Google Health 連携解除では OAuth token を revoke し、接続状態を切る。保存済みの日次メトリクスは削除しない。
+- 連携解除では Google 側のアクセス権の解除を試み、アプリ側の接続情報を削除する。保存済みの体重や日次指標は残る。
+- アプリの同期停止と Google 側の解除結果を分けて確認する。Google 側の解除を確認できなければ、[利用者向けの案内](personal-data-retention.md) に従ってリンク済みアプリを確認する。
 
 ### 連携のやり直し
 
