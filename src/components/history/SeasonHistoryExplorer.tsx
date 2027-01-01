@@ -47,6 +47,12 @@ function goalStatusLabel({ season, latestWeight, goalStatus: status }: SeasonHis
   if (season.targetWeight === null) return "目標未設定";
   if (season.status === "active") {
     if (latestWeight === null) return "進行中";
+    if (season.phase === "Cut" && status === "achieved") {
+      const diff = season.targetWeight - latestWeight;
+      return diff >= 0.2 - 1e-12
+        ? `最新の測定は目標を${formatWeight(diff)}下回っています`
+        : "最新の測定は目標範囲内です";
+    }
     return status === "achieved"
       ? "目標に到達"
       : `目標まであと ${formatWeight(Math.abs(latestWeight - season.targetWeight))}`;

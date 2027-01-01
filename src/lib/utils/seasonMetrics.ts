@@ -1,3 +1,4 @@
+import { inGoalBand } from "./calcReadiness";
 import type { Season } from "@/lib/domain/season";
 
 export type SeasonMetric = "weight" | "change" | "left";
@@ -39,7 +40,7 @@ export function seasonMetrics(
     ? metricDifference(weight, season.targetWeight)
     : metricDifference(season.targetWeight, weight);
   const goalStatus = left === null ? "unknown"
-    : tenths(left) === 0 ? "reached"
+    : (season.phase === "Cut" ? inGoalBand(left) : tenths(left) === 0) ? "reached"
     : left > 0 ? "remaining" : "exceeded";
   return { weight, change, left, goalStatus };
 }
