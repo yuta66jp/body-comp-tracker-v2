@@ -21,7 +21,7 @@ import {
 } from "@/lib/schemas/seasonLifecycleSchema";
 import { buildMonthlyGoalPlan } from "@/lib/utils/monthlyGoalPlan";
 import { addDaysStr } from "@/lib/utils/date";
-import { previewSeasonGoalChange } from "@/lib/utils/seasonMonthlyPlan";
+import { earliestGoalDate, previewSeasonGoalChange } from "@/lib/utils/seasonMonthlyPlan";
 import {
   MAX_BULK_MONTHLY_GAIN_KG,
   validateBulkMonthlyPlanLimit,
@@ -125,6 +125,10 @@ export function SeasonLifecycleSection({
   }, [weightLogs, initialSeason, previewEndDate]);
   const deadlineEnded = initialSeason !== null && initialSeason.targetDate < today;
   const planStartDate = initialSeason?.monthlyPlanStartDate ?? initialSeason?.startDate;
+  const minGoalDate = initialSeason ? earliestGoalDate(initialSeason.startDate, planStartDate) : null;
+  const goalDateError = minGoalDate && goalInput.targetDate && goalInput.targetDate < minGoalDate
+    ? `目標日は${minGoalDate}以降にしてください`
+    : undefined;
   const month = today.slice(0, 7);
   const currentTarget = useMemo(() => {
     if (!initialSeason || initialSeason.targetDate.slice(0, 7) <= month ||
@@ -334,8 +338,8 @@ export function SeasonLifecycleSection({
       setFieldErrors(Object.fromEntries(parsed.errors.map((error) => [error.field, error.message])));
       return;
     }
-    if (initialSeason && goalInput.targetDate < initialSeason.startDate) {
-      setFieldErrors({ targetDate: "シーズン開始日以降にしてください" });
+    if (goalDateError) {
+      setFieldErrors({ targetDate: goalDateError });
       return;
     }
     if (goalPreview === null) {
@@ -553,7 +557,14 @@ export function SeasonLifecycleSection({
           {!confirming ? (
             <>
               <div className="mt-4 grid max-w-xl grid-cols-1 gap-4 sm:grid-cols-2">
-                <LifecycleField label="目標日" error={fieldErrors.targetDate}><input aria-label="変更後の目標日" type="date" min={initialSeason.startDate} className={inputClass} value={goalInput.targetDate} onChange={(event) => setGoalInput({ ...goalInput, targetDate: event.target.value })} /></LifecycleField>
+                <LifecycleField label="目標日" error={goalDateError ?? fieldErrors.targetDate}>
+                  <input aria-label="変更後の目標日" type="date" min={minGoalDate ?? undefined} className={inputClass}
+                    value={goalInput.targetDate} onChange={(event) => {
+                      setGoalInput({ ...goalInput, targetDate: event.target.value });
+                      setFieldErrors({});
+                    }} />
+                  <span className="text-xs text-slate-500">{minGoalDate}以降</span>
+                </LifecycleField>
                 <LifecycleField label="目標体重 (kg)" error={fieldErrors.targetWeight}><input aria-label="変更後の目標体重" type="number" min="20" max="200" step="0.1" className={inputClass} value={goalInput.targetWeight} onChange={(event) => setGoalInput({ ...goalInput, targetWeight: event.target.value })} /></LifecycleField>
               </div>
               {goalBulkViolations.length > 0 && (

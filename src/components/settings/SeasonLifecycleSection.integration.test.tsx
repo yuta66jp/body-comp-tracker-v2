@@ -279,6 +279,23 @@ describe("SeasonLifecycleSection", () => {
     expect(screen.getByText(/終了時体重:/)).toHaveTextContent("75.0 kg");
   });
 
+  it("同月の計画開始日前は入力直後に下限を伝え、計画開始日なら確認に進める", () => {
+    render(<SeasonLifecycleSection initialSeason={{ ...activeSeason, monthlyPlanStartDate: "2026-03-14" }}
+      weightLogs={[]} today="2026-03-14" />);
+    fireEvent.click(screen.getByRole("button", { name: "目標を変更" }));
+    const target = screen.getByLabelText("変更後の目標日");
+    expect(target).toHaveAttribute("min", "2026-03-14");
+    fireEvent.change(screen.getByLabelText("変更後の目標体重"), { target: { value: "75" } });
+    fireEvent.change(target, { target: { value: "2026-03-13" } });
+    expect(screen.getByText("目標日は2026-03-14以降にしてください")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "変更内容を確認" }));
+    expect(screen.queryByText("目標変更を確定")).toBeNull();
+    fireEvent.change(target, { target: { value: "2026-03-14" } });
+    expect(screen.queryByText("目標日は2026-03-14以降にしてください")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "変更内容を確認" }));
+    expect(screen.getByText("目標変更を確定")).toBeInTheDocument();
+  });
+
   it("終了時体重なしを警告しつつ終了を許可する", async () => {
     render(
       <SeasonLifecycleSection

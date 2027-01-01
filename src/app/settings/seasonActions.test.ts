@@ -216,6 +216,21 @@ describe("season lifecycle actions", () => {
     });
   });
 
+  it("目標日が計画開始日前なら具体的な下限を返し、保存しない", async () => {
+    mockSeasonMaybeSingle.mockResolvedValueOnce({ data: {
+      id: 1, phase: "Bulk", start_date: "2026-01-01", monthly_plan_start_date: "2026-01-14",
+      updated_at: updatedAt,
+    }, error: null });
+    await expect(updateSeasonGoal({
+      expectedActiveSeasonId: 1, expectedActiveSeasonUpdatedAt: updatedAt,
+      targetDate: "2026-01-10", targetWeight: "75",
+    })).resolves.toMatchObject({
+      ok: false, reason: "validation",
+      fieldErrors: [{ field: "targetDate", message: expect.stringContaining("2026-01-14") }],
+    });
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
   it("増量計画開始日は専用RPCで保存する", async () => {
     mockSeasonMaybeSingle.mockResolvedValueOnce({
       data: {
