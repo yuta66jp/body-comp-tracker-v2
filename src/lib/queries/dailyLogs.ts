@@ -27,7 +27,7 @@
  * | fetchTdeeDailyLogs(days, end) | 5列・指定期間・DESC LIMIT days | TDEE 専用 (#1046)        | QueryResult |
  * | fetchLatestUpdatedAt()      | updated_at 1行               | TDEE stale 判定用                    | 0件は null、失敗は undefined |
  * | fetchSeasonHistoryDailyLogs() | log_date, weight, season_id | History ページのシーズン所属判定     | QueryResult |
- * | fetchDailyLogsForSettings() | 7列（食事状態含む）            | Settings DataQuality 計算            | QueryResult |
+ * | fetchDailyLogsForSettings() | 8列（食事状態・所属含む）            | Settings DataQuality 計算            | QueryResult |
  *
  * 詳細: docs/daily-logs-read-inventory.md
  */
@@ -248,27 +248,29 @@ export async function fetchSeasonHistoryDailyLogs(): Promise<
   };
 }
 
+type SettingsLog = DataQualityLog & Pick<DailyLog, "season_id">;
+
 /**
- * daily_logs から DataQuality 計算に必要な列を取得する。
+ * daily_logs から設定画面に必要な列を取得する。
  *
  * 利用画面: Settings ページ専用（DataQuality 計算 + currentWeight 取得）。
  * 他画面への流用禁止（用途が混在するとクエリ責務が不明確になる）。
  *
- * 取得列: log_date, weight, calories, had_bowel_movement, work_mode, training_type, nutrition_status
- * 必須項目の未入力検知に必要な列を含む。
+ * 取得列: log_date, weight, calories, had_bowel_movement, work_mode, training_type, nutrition_status, season_id
+ * 必須項目の未入力検知とシーズン終了体重の確認に必要な列を含む。
  *
  * 戻り値:
  *   kind: "ok"    — 取得成功。data が空配列 = ログ未入力（正常な空状態）。
  *   kind: "error" — DB フェッチ失敗。呼び出し側で error banner を表示すること。
  */
-export async function fetchDailyLogsForSettings(): Promise<QueryResult<DataQualityLog[]>> {
+export async function fetchDailyLogsForSettings(): Promise<QueryResult<SettingsLog[]>> {
   const supabase = await createClient();
   const { data, error } = await withNutritionStatus((suffix) => fetchAllPages((from, to) =>
     supabase
       .from("daily_logs")
       .select(
         "log_date, weight, calories, " +
-        "had_bowel_movement, work_mode, training_type" + suffix,
+        "had_bowel_movement, work_mode, training_type, season_id" + suffix,
         { count: "exact" }
       )
       .order("log_date", { ascending: true })
@@ -279,8 +281,7 @@ export async function fetchDailyLogsForSettings(): Promise<QueryResult<DataQuali
     return { kind: "error", message: error.message };
   }
   // 複数列を明示指定すると supabase-js が戻り値型を絞り込むため unknown 経由でキャストする。
-  // DataQualityLog は取得列と 1:1 対応しており、未取得列は含まない。
-  return { kind: "ok", data: (data as unknown as DataQualityLog[]) ?? [] };
+  return { kind: "ok", data: (data as unknown as SettingsLog[]) ?? [] };
 }
 
 /**

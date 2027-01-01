@@ -277,6 +277,7 @@ describe("fetchDailyLogsForSettings", () => {
     ];
     setupChain({ data: rows, error: null });
     const result = await fetchDailyLogsForSettings();
+    expect(mockSelect).toHaveBeenCalledWith(expect.stringContaining("season_id"), { count: "exact" });
     expect(result.kind).toBe("ok");
     if (result.kind === "ok") {
       expect(result.data).toHaveLength(1);

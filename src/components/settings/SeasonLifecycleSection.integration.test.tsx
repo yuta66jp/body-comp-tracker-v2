@@ -167,7 +167,7 @@ describe("SeasonLifecycleSection", () => {
     fireEvent.change(screen.getByLabelText("新しい目標体重"), { target: { value: "68" } });
     fireEvent.click(screen.getByRole("button", { name: "内容を確認" }));
 
-    expect(screen.getByText(/現在のシーズンは 2026-03-31 で終了します/)).toBeInTheDocument();
+    expect(screen.getByText(/現在のシーズンは 2026-03-31 で終了します/)).toHaveTextContent("終了時体重 記録なし");
   });
 
   it("期限超過しても自動終了せず3つの選択肢を表示する", () => {
@@ -247,11 +247,25 @@ describe("SeasonLifecycleSection", () => {
     expect(screen.getByText(/2026-05: 77.0 kg（手動）/)).toBeInTheDocument();
   });
 
+  it("対象シーズンの開始日と終了日を含めた最後の測定を使う", () => {
+    render(<SeasonLifecycleSection initialSeason={activeSeason} today="2026-04-01" weightLogs={[
+      { log_date: "2026-03-01", weight: 75, season_id: 10 },
+      { log_date: "2026-03-25", weight: 73, season_id: 9 },
+      { log_date: "2026-03-31", weight: null, season_id: 10 },
+      { log_date: "2026-04-01", weight: 77, season_id: 10 },
+    ]} />);
+    fireEvent.click(screen.getByText("シーズン管理"));
+    fireEvent.click(screen.getByRole("button", { name: "シーズンを終了" }));
+    expect(screen.getByText(/終了時体重:/)).toHaveTextContent("77.0 kg");
+    fireEvent.change(screen.getByLabelText("終了日"), { target: { value: "2026-03-31" } });
+    expect(screen.getByText(/終了時体重:/)).toHaveTextContent("75.0 kg");
+  });
+
   it("終了時体重なしを警告しつつ終了を許可する", async () => {
     render(
       <SeasonLifecycleSection
         initialSeason={activeSeason}
-        weightLogs={[]}
+        weightLogs={[{ log_date: "2026-02-28", weight: 72, season_id: 10 }]}
         today="2026-04-01"
       />
     );

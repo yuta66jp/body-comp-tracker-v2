@@ -146,6 +146,12 @@ describe("buildSeasonHistoryData", () => {
     expect(result.records[0]).toMatchObject({ latestWeight: null, source: "none", goalStatus: "unknown", logs: [] });
   });
 
+  it("前季にしか体重がなく終了時体重を取得できなかったシーズンは判定を保留する", () => {
+    const data = buildSeasonHistoryData([{ ...completedCut, endWeight: null }],
+      [{ log_date: "2025-12-31", season_id: 9, weight: 68 }], [], "2026-04-01");
+    expect(data.records[0]).toMatchObject({ latestWeight: null, source: "none", goalStatus: "unknown" });
+  });
+
   it("終了済みの判定には最終測定値より終了体重を優先する", () => {
     const data = buildSeasonHistoryData([completedCut],
       [{ log_date: "2026-03-30", weight: 71, season_id: 1 }], [], "2026-04-01");
