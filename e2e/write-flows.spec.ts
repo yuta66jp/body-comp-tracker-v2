@@ -285,6 +285,8 @@ test("栄養の共通例をPC・スマホで閲覧しても保存値は変わら
     await expect(average).toContainText("2,028");
     await expect(average).toContainText("−172 kcal");
     await expect(main.getByRole("group", { name: "タンパク質の1日平均" })).toContainText("140 g");
+    await expect(main.getByRole("group", { name: "脂質の1日平均" })).toContainText("64.3 g");
+    await expect(main.getByRole("group", { name: "炭水化物の1日平均" })).toContainText("219.3 g");
     await expect(trend.getByText("目標 2,200 kcal")).toBeVisible();
     // 途中に欠測日があっても、入力中の棒だけが斜線になる。
     await expect(trend.locator('rect[fill^="url"]')).toHaveCount(1);
@@ -315,6 +317,8 @@ test("栄養の共通例をPC・スマホで閲覧しても保存値は変わら
     if (mobile) await button("PFCバランス").click();
     await main.getByLabel("推移と日別内訳の期間").selectOption("14");
     await main.getByLabel("推移を表示する指標").selectOption("fat");
+    await expect(trend.locator(`#macro-bar-${yesterday}`)).toHaveAccessibleDescription("脂質 75 g");
+    await expect(trend.locator(`#macro-bar-${yesterday}`)).toHaveAttribute("title", "脂質 75 g");
     await trend.locator(`#macro-bar-${yesterday}`).click();
     await expect(detail).toContainText("目標差 +15 g");
     await main.getByLabel("推移を表示する指標").selectOption("calories");

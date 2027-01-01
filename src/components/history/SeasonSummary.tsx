@@ -1,5 +1,6 @@
 "use client";
 
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import type { MonthlySeasonSummary } from "@/lib/utils/monthlySeasonSummary";
 
 interface MonthStats {
@@ -60,7 +61,7 @@ export function SeasonSummary({ stats }: SeasonSummaryProps) {
                   {delta !== null ? `${delta > 0 ? "+" : ""}${delta.toFixed(1)}` : "—"}
                 </td>
                 <td className="py-2 text-right text-xs text-slate-500 dark:text-slate-400">
-                  {s.avgCalories !== null ? Math.round(s.avgCalories).toLocaleString() : "—"}
+                  {formatNutrient(s.avgCalories, 0)}
                   <span className="block text-xs">集計{s.nutritionDays}日</span>
                 </td>
               </tr>

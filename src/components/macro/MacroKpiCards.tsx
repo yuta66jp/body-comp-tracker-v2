@@ -1,12 +1,13 @@
 "use client";
 
+import { addDecimal, formatNutrient, signedNutrient } from "@/lib/utils/nutritionPrecision";
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { MacroTargetResult } from "@/lib/queries/settings";
 import type { MacroDay, MacroDiff, MacroKpiData } from "@/lib/utils/calcMacro";
 import { MacroDetails } from "./MacroDetails";
 import { MacroLabel } from "./MacroLabel";
-import { displayedAverage, macroMetrics, signedAmount } from "./macroMetrics";
+import { macroMetrics } from "./macroMetrics";
 
 interface MacroKpiCardsProps {
   kpi: MacroKpiData;
@@ -25,10 +26,10 @@ export function MacroKpiCards({ kpi, targets, diff, days, emptyReason }: MacroKp
   const id = useId();
   const { weekly, prevWeekly } = kpi;
   const rows = macroMetrics.map(metric => {
-    const average = displayedAverage(weekly, metric);
-    const previous = displayedAverage(prevWeekly, metric);
+    const average = weekly[metric.average];
+    const previous = prevWeekly[metric.average];
     const delta = comparison === "目標差" ? diff[metric.key]
-      : average === null || previous === null ? null : average - previous;
+      : average === null || previous === null ? null : addDecimal(average, -previous);
     const reason = average === null ? "対象日の記録なし"
       : comparison === "前7日比" ? "前7日の記録なし"
       : targets.kind === "error" ? "目標の取得不可" : "目標未設定";
@@ -74,11 +75,11 @@ export function MacroKpiCards({ kpi, targets, diff, days, emptyReason }: MacroKp
                 className={`${columns} min-h-[42px] border-t border-slate-100 text-[13px] max-[360px]:text-xs md:block md:border-l md:border-t-0 md:pl-[clamp(1rem,3vw,2.75rem)] md:text-left md:first:border-l-0 md:first:pl-0 dark:border-slate-700`}>
                 <MacroLabel metric={metric} />
                 <div className="text-[17px] leading-tight [overflow-wrap:anywhere] tracking-tight max-[360px]:text-[15px] md:my-1.5 md:text-3xl">
-                  {average === null ? "—" : <><strong className="font-semibold">{average.toLocaleString("ja-JP")}</strong> <span className="text-xs text-slate-600 md:text-sm dark:text-slate-300">{metric.unit}</span></>}
+                  {average === null ? "—" : <><strong className="font-semibold">{formatNutrient(average, metric.digits)}</strong> <span className="text-xs text-slate-600 md:text-sm dark:text-slate-300">{metric.unit}</span></>}
                 </div>
                 <div className="font-medium text-slate-600 [overflow-wrap:anywhere] dark:text-slate-300">
                   <span className="sr-only md:not-sr-only md:mr-2 md:text-xs">{comparison}</span>
-                  {delta === null ? <span aria-label={reason}>—</span> : `${signedAmount(delta)} ${metric.unit}`}
+                  {delta === null ? <span aria-label={reason}>—</span> : `${signedNutrient(delta, metric.digits)} ${metric.unit}`}
                 </div>
               </div>
             ))}

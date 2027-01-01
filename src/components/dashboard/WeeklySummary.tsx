@@ -1,3 +1,4 @@
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import type { WeeklyReviewData } from "@/lib/utils/calcWeeklyReview";
@@ -25,7 +26,7 @@ export function WeeklySummary({ data, progress, warning, children }: Props) {
         <span className="col-span-2 flex flex-wrap items-baseline gap-x-2 text-xs text-slate-600 sm:col-span-1 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:flex-row sm:items-baseline lg:text-sm dark:text-slate-300">
           平均摂取量
           <strong className="text-base tabular-nums text-slate-900 dark:text-white">
-            {avgCalories === null ? "未集計" : Math.round(avgCalories).toLocaleString("ja-JP") + " kcal"}
+            {avgCalories === null ? "未集計" : formatNutrient(avgCalories, 0) + " kcal"}
           </strong>
           {days}
         </span>

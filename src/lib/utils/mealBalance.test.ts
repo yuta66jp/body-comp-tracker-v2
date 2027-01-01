@@ -24,3 +24,14 @@ it("ちょうど、超過、欠損、設定取得失敗、目標0gと実績0gを
   expect(b.fat.text).toBe("残り 0 g");
   expect(b.carbs.text).toBe("不明");
 });
+
+it("丸め後に同じ値に見える目標前後でも残り・達成・超過を正しく示す", () => {
+  const meal = { calories: 20.8, protein: 0.8, fat: 0, carbs: 0.000001 };
+  const targets = { goalCalories: 21, proteinTarget: 1, fatTarget: 0, carbsTarget: 0 };
+  const balance = mealBalance(targets, meal);
+  expect(balance.calories).toMatchObject({ total: "21 kcal", text: "残り <1 kcal", remaining: 0.2 });
+  expect(balance.protein).toMatchObject({ total: "0.8 g", text: "残り 0.2 g", remaining: 0.2 });
+  expect(balance.fat).toMatchObject({ total: "0 g", remaining: 0 });
+  expect(balance.carbs).toMatchObject({ total: "<0.1 g", text: "<0.1 g 超過", remaining: -0.000001 });
+  expect(mealBalance(targets, { ...meal, calories: 21.000001 }).calories.text).toBe("<1 kcal 超過");
+});

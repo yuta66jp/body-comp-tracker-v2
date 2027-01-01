@@ -1,5 +1,6 @@
 "use client";
 
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import { useState, useMemo, type ReactNode } from "react";
 import { Search, Plus, Check } from "lucide-react";
 import { categoryFilter, categoryLabel, categoryOptions, FoodCategoryMark } from "@/lib/foodCategories";
@@ -162,7 +163,7 @@ export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{food.name}</p>
                     <p className="text-xs text-slate-400 dark:text-slate-500">
-                      {food.calories} kcal&nbsp;·&nbsp;P {food.protein}g F {food.fat}g C {food.carbs}g / 100{foodUnit(food)}
+                      {formatNutrient(food.calories, 2)} kcal&nbsp;·&nbsp;P {formatNutrient(food.protein, 2)}g F {formatNutrient(food.fat, 2)}g C {formatNutrient(food.carbs, 2)}g / 100{foodUnit(food)}
                     </p>
                   </div>
                   <button

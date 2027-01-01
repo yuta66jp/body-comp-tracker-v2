@@ -61,6 +61,18 @@ describe("今日の食事", () => {
   beforeEach(() => { jest.useFakeTimers().setSystemTime(new Date("2026-12-29T04:00:00Z")); });
   afterEach(() => { jest.useRealTimers(); });
 
+  it("摂取済みの表示と、丸め前の量から計算した残り・超過を区別する", () => {
+    const intake = { ...log, calories: 20.8, protein: 0.8, fat: 0.000001, carbs: 0, nutrition_status: "confirmed" as const };
+    render(<DashboardLayout todayMeal={{ ...todayMeal, log: intake }}
+      goals={{ goalCalories: 21, proteinTarget: 1, fatTarget: 0, carbsTarget: 0 }}
+      googleHealthStatus={makeStatus()}><div /></DashboardLayout>);
+    expect(screen.getByText("<1")).toBeVisible();
+    expect(screen.getByText("残り 0.2 g")).toBeVisible();
+    expect(screen.getByText("<0.1 g 超過")).toBeVisible();
+    expect(screen.getByText("達成")).toBeVisible();
+    expect(screen.getByText("0.8 g / 1 g")).toBeInTheDocument();
+  });
+
   it("上部の日付とタブは同じカレンダーを使い、年越し・日別の記録と復帰先を保つ", () => {
     const logs = [log, { ...log, log_date: "2027-01-01" }].map(item => ({
       ...item, weight: 70.5, training_type: null, work_mode: null, had_bowel_movement: false,

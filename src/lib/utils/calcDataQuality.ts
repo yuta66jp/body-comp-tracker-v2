@@ -19,6 +19,7 @@
  * 任意項目 (特殊日フラグ / note) は欠損扱いしない。
  */
 
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import type { DailyLog } from "@/lib/supabase/types";
 import { toJstDateStr, addDaysStr, dateRangeStr } from "./date";
 import { getNutritionState, isRecordedCalories } from "./nutritionRecord";
@@ -93,7 +94,7 @@ export interface PendingMeal {
 export function pendingMealNotice(meals: PendingMeal[]) {
   return {
     title: "入力中の食事があります",
-    detail: meals.map(meal => `${meal.date}（${meal.calories.toLocaleString("ja-JP")} kcal）`).join("、") +
+    detail: meals.map(meal => `${meal.date}（${formatNutrient(meal.calories, 0)} kcal）`).join("、") +
       "。記録画面で日付を選び、一日分の入力が終わったら確定してください。",
   };
 }
@@ -185,14 +186,14 @@ function buildWindow(
           date: d,
           type: "calories_low",
           value: log.calories,
-          detail: `${log.calories} kcal (閾値: ${CALORIES_LOW_THRESHOLD} kcal 未満)`,
+          detail: `${formatNutrient(log.calories, 0)} kcal (閾値: ${CALORIES_LOW_THRESHOLD} kcal 未満)`,
         });
       } else if (log.calories > CALORIES_HIGH_THRESHOLD) {
         anomalies.push({
           date: d,
           type: "calories_high",
           value: log.calories,
-          detail: `${log.calories} kcal (閾値: ${CALORIES_HIGH_THRESHOLD} kcal 超)`,
+          detail: `${formatNutrient(log.calories, 0)} kcal (閾値: ${CALORIES_HIGH_THRESHOLD} kcal 超)`,
         });
       }
     }
