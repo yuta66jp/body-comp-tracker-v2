@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus, Check } from "lucide-react";
 import type { TempFoodItem } from "./Cart";
+import { VOLUME_ENABLED } from "@/lib/foodNutrition";
 
 interface TempFoodFormProps {
   form: typeof emptyTempFood;
@@ -17,6 +18,7 @@ function generateTempId(): string {
 export const emptyTempFood = {
   name: "",
   grams: "",
+  unit: "",
   calories: "",
   protein: "",
   fat: "",
@@ -67,16 +69,11 @@ export function TempFoodForm({ form, onChange, onAdd }: TempFoodFormProps) {
       return null;
     }
 
-    const rawGrams = Number(form.grams);
-    const grams =
-      form.grams.trim() === "" || !Number.isFinite(rawGrams)
-        ? 0
-        : Math.max(0, Math.round(rawGrams));
-
     return {
       tempId: generateTempId(),
       name: form.name.trim(),
-      grams,
+      grams: parseNonNegative(form.grams) ?? 0,
+      unit: form.unit === "mL" ? "mL" : "g",
       calories: calories!,
       protein: protein!,
       fat: fat!,
@@ -121,19 +118,30 @@ export function TempFoodForm({ form, onChange, onAdd }: TempFoodFormProps) {
         {errors.name && <p className="mt-1 text-xs text-rose-500">{errors.name}</p>}
       </div>
 
-      {/* グラム数（任意） */}
       <div>
-        <label htmlFor="temp-food-grams" className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">グラム数（任意）</label>
-        <input
-          id="temp-food-grams"
-          type="number"
-          inputMode="decimal"
-          min={0}
-          placeholder="200"
-          value={form.grams}
-          onChange={(e) => setField("grams", e.target.value)}
-          className={inputCls}
-        />
+        <label htmlFor="temp-food-grams" className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+          数量（任意・表示のみ）
+        </label>
+        <div className="flex items-center gap-2">
+          <input
+            id="temp-food-grams"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step="any"
+            placeholder="200"
+            value={form.grams}
+            onChange={(e) => setField("grams", e.target.value)}
+            className={inputCls + " min-w-0"}
+          />
+          {VOLUME_ENABLED ? (
+            <select aria-label="一時食品の単位" className={inputCls + " max-w-24"}
+              value={form.unit || "g"} onChange={event => setField("unit", event.target.value === "mL" ? "mL" : "")}>
+              <option value="g">g</option>
+              <option value="mL">mL</option>
+            </select>
+          ) : <span>g</span>}
+        </div>
       </div>
 
       {/* 栄養値（摂取量そのもの） */}
