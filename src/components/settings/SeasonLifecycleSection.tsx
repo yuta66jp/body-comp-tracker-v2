@@ -108,6 +108,11 @@ export function SeasonLifecycleSection({
       : latestWeightOnOrBefore(weightLogs, startInput.startDate),
     [weightLogs, startInput.phase, startInput.startDate]
   );
+  const reverseGoal = startWeight !== null && startInput.targetWeight !== "" && (
+    startInput.phase === "Cut"
+      ? Number(startInput.targetWeight) > startWeight
+      : Number(startInput.targetWeight) < startWeight
+  );
   const previousEnd = initialSeason ? initialSeason.startDate : lastEndDate;
   const earliestStart = previousEnd ? addDaysStr(previousEnd, 1) : null;
   const switchEndDate = initialSeason ? addDaysStr(startInput.startDate, -1) : null;
@@ -485,11 +490,18 @@ export function SeasonLifecycleSection({
                 <li>目標日 {startInput.targetDate}・目標体重 {startInput.targetWeight} kg</li>
                 {initialSeason && <li>現在のシーズンは {switchEndDate} で終了します（終了時体重 {formatWeight(endWeight)}）</li>}
               </ul>
-              <div className="mt-4 flex gap-2">
+              {reverseGoal && (
+                <p role="alert" className="mt-3 rounded-xl bg-amber-50 p-3 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200">
+                  {startInput.phase === "Cut" ? "減量" : "増量"}の目標体重（{startInput.targetWeight} kg）が開始体重（{startWeight} kg）より{startInput.phase === "Cut" ? "高く" : "低く"}なっています。この目標で進めますか？
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
                 <button type="button" disabled={busy} onClick={() => void completeAction(() => startOrSwitchSeason(startInput), initialSeason ? "次のシーズンを開始しました" : "シーズンを開始しました")} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                  {busy ? "保存中..." : initialSeason ? "切り替えを確定" : "開始を確定"}
+                  {busy ? "保存中..." : reverseGoal
+                    ? initialSeason ? "このまま切り替える" : "このまま開始する"
+                    : initialSeason ? "切り替えを確定" : "開始を確定"}
                 </button>
-                <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="rounded-xl px-4 py-2 text-sm text-slate-500">戻る</button>
+                <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="rounded-xl px-4 py-2 text-sm text-slate-500">{reverseGoal ? "見直す" : "戻る"}</button>
               </div>
             </div>
           )}
