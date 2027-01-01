@@ -18,6 +18,8 @@ const mockRevalidateAfterFoodMutation =
 
 function mockSupabaseAction(error: { message: string } | null = null) {
   const builder = {
+    filter: jest.fn().mockReturnThis(),
+    is: jest.fn().mockReturnThis(),
     eq: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
     contains: jest.fn().mockReturnThis(),
@@ -156,7 +158,21 @@ describe("単品の更新", () => {
     const db = mockSupabaseAction();
     expect(await updateFood("A", { ...values, user_id: "other" })).toEqual({ error: null });
     expect(db.update).toHaveBeenCalledWith({ calories: 120, protein: 10, fat: 0, carbs: 11, category: "乳製品" });
-    expect(db.eq.mock.calls).toEqual([["user_id", "owner"], ["name", "A"]]);
+    expect(db.eq.mock.calls).toEqual([["user_id", "owner"], ["name", "A"], ["unit", "g"]]);
+    expect(db.is).toHaveBeenCalledWith("nutrition_source", null);
+  });
+  it("出典の明示解除と元の値の競合検査を区別する", async () => {
+    const db = mockSupabaseAction();
+    const src = { kind: "mext" as const, foodNumber: "06264" };
+    await updateFood("A", { ...values, nutrition_source: null }, { ...values, nutrition_source: src });
+    expect(db.update).toHaveBeenCalledWith(expect.objectContaining({ nutrition_source: null }));
+    expect(db.filter).toHaveBeenCalledWith("nutrition_source", "eq", JSON.stringify(src));
+  });
+  it("ラベルとの不一致や未対応の単位は保存しない", async () => {
+    const label = { unit: "g" as const, amount: 100, calories: 15, protein: 10, fat: 0, carbs: 11 };
+    expect((await insertFood({ ...values, nutrition_source: { kind: "package", label } })).error).toBeTruthy();
+    expect((await updateFood("A", { ...values, unit: "kg" as "g" })).error).toBeTruthy();
+    expect(mockCreateClient).not.toHaveBeenCalled();
   });
   it.each([null, -1, NaN, Infinity])("未設定・負・非有限値を拒否 %s", async fat => {
     expect((await updateFood("A", { ...values, fat })).error).toBeTruthy();
