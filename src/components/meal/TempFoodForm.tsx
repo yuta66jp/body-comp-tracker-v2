@@ -5,6 +5,8 @@ import { Plus, Check } from "lucide-react";
 import type { TempFoodItem } from "./Cart";
 
 interface TempFoodFormProps {
+  form: typeof emptyTempFood;
+  onChange: (form: typeof emptyTempFood) => void;
   onAdd: (food: TempFoodItem) => void;
 }
 
@@ -12,7 +14,7 @@ function generateTempId(): string {
   return `temp-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-const emptyForm = {
+export const emptyTempFood = {
   name: "",
   grams: "",
   calories: "",
@@ -21,7 +23,7 @@ const emptyForm = {
   carbs: "",
 };
 
-type FormField = keyof typeof emptyForm;
+type FormField = keyof typeof emptyTempFood;
 
 /** 数値フィールドのバリデーション: 空文字 NG、負数 NG、非数値 NG。小数は保持する。 */
 export function parseNonNegative(value: string): number | null {
@@ -31,13 +33,12 @@ export function parseNonNegative(value: string): number | null {
   return n;
 }
 
-export function TempFoodForm({ onAdd }: TempFoodFormProps) {
-  const [form, setForm] = useState(emptyForm);
+export function TempFoodForm({ form, onChange, onAdd }: TempFoodFormProps) {
   const [errors, setErrors] = useState<Partial<Record<FormField, string>>>({});
   const [justAdded, setJustAdded] = useState(false);
 
   function setField(field: FormField, value: string) {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    onChange({ ...form, [field]: value });
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
@@ -87,7 +88,6 @@ export function TempFoodForm({ onAdd }: TempFoodFormProps) {
     const food = validate();
     if (!food) return;
     onAdd(food);
-    setForm(emptyForm);
     setErrors({});
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1200);

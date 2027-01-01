@@ -727,3 +727,108 @@ it("選択した日の保存後の見込みを追記・置換・取り消しに�
   expect(panel()).toHaveTextContent("2020-01-01");
   expect(panel()).toHaveTextContent("未入力");
 });
+
+describe("カートに未追加の一時食品", () => {
+  const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+  const draft = [
+    [/^食品名/, "試作"], ["グラム数（任意）", "100"], ["カロリー (kcal)", "185"],
+    ["たんぱく質 (g)", "10"], ["脂質 (g)", "5"], ["炭水化物 (g)", "25"],
+  ] as const;
+  const fill = () => {
+    tab("一時");
+    for (const [label, value] of draft) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  };
+  const expectDraft = (filled: boolean) => {
+    for (const [label, value] of draft) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(filled ? value : "");
+    }
+  };
+
+  beforeEach(() => {
+    mockList.data = [{ ...existing, nutrition_status: "draft", nutrition_revision: "92500000-0000-0000-0000-000000000001" }];
+    mockDay.data = null;
+  });
+
+  it("単品・セットや開閉を経ても保持し、日付変更の破棄でだけ消す", () => {
+    render(<MealLogger sidebar foodEntry />);
+    fill();
+    tab("単品");
+    tab("セット");
+    tab("一時");
+    expectDraft(true);
+    fireEvent.click(button("食品を追加"));
+    edit("日付", "2020-01-01");
+    fireEvent.click(button("編集を続ける"));
+    fireEvent.click(button("食品を追加"));
+    tab("一時");
+    expectDraft(true);
+    expect(button("保存")).toBeDisabled();
+    edit("日付", "2020-01-01");
+    fireEvent.click(button("破棄して日付を変更"));
+    expectDraft(false);
+    edit("日付", existing.log_date);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expectDraft(false);
+  });
+
+  it("未追加の内容だけでもシートを閉じる前に確認し、破棄後と空欄では確認しない", () => {
+    render(<MobileMealLoggerSheet />);
+    const open = () => {
+      fireEvent.click(button("食事・体重を記録する"));
+      fireEvent.click(button("食品を追加"));
+    };
+    open();
+    fill();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(button("編集を続ける"));
+    expectDraft(true);
+    tab("単品");
+    fireEvent.click(button("食事ログを閉じる"));
+    fireEvent.click(button("破棄して閉じる"));
+    open();
+    tab("一時");
+    expectDraft(false);
+    fireEvent.click(button("食事ログを閉じる"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("他の記録だけを保存したときも未追加の一時食品を合算せず、シートを自動で閉じない", async () => {
+    jest.useFakeTimers();
+    try {
+      const close = jest.fn();
+      render(<MealLogger sidebar foodEntry onSaveSuccess={close} />);
+      fill();
+      edit("メモ", "メモのみ");
+      await act(async () => { fireEvent.click(button("保存")); });
+      expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({
+        note: "メモのみ", calories: undefined, protein: undefined, fat: undefined, carbs: undefined,
+      }));
+      act(() => jest.advanceTimersByTime(2000));
+      expect(close).not.toHaveBeenCalled();
+      expectDraft(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("追加後は空に戻り、保存結果の確認でも1件分だけ同じ操作IDで送る", async () => {
+    (saveDailyLog as jest.Mock).mockResolvedValueOnce({ ok: false, reason: "unknown" })
+      .mockResolvedValueOnce({ ok: true, alreadyApplied: true });
+    render(<MealLogger sidebar foodEntry />);
+    fill();
+    fireEvent.click(button("一時食品として追加"));
+    tab("単品");
+    tab("一時");
+    expectDraft(false);
+    fireEvent.click(button("追記して保存"));
+    fireEvent.click(await screen.findByRole("button", { name: "同じ内容で保存結果を確認" }));
+    await waitFor(() => expect(mockList.mutate).toHaveBeenCalledTimes(1));
+    const calls = (saveDailyLog as jest.Mock).mock.calls;
+    expect(calls[0][0]).toMatchObject({
+      calories: 185, protein: 10, fat: 5, carbs: 25,
+      nutritionOperation: { mode: "append", requestId: expect.any(String) },
+    });
+    expect(calls[1][0]).toEqual(calls[0][0]);
+    expect(button("保存")).toBeDisabled();
+  });
+});
