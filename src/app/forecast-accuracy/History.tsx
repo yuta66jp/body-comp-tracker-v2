@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, History as HistoryIcon } from "lucide-react";
 import type { Week } from "@/lib/queries/weeklyForecasts";
-import { evaluate, kg, stageOf, weekStatus } from "@/lib/utils/weekMetrics";
+import { evaluate, kg, stageOf, targetPhaseOf, weekStatus } from "@/lib/utils/weekMetrics";
 import { muted, panel, range, modelName, recipe, reasonText } from "./presentation";
 
 const filters = ["すべて", "評価済み", "結果待ち", "記録不足", "提供保留", "算出失敗"];
@@ -52,6 +52,7 @@ export function History({ weeks, choose, focusId, scoreError }: {
       const why = exception.get(w.primary.config.branch ?? "");
       const score = w.score;
       const stage = stageOf(w);
+      const phase = targetPhaseOf(w);
       return <details key={w.id} id={"forecast-" + w.id} open={focusId === w.id || undefined}
         onToggle={e => { if (e.currentTarget.open && value) choose(w.id); }}
         className={"group scroll-mt-24 border-t border-slate-200 dark:border-slate-700 " + (compact && i >= 3 ? "hidden md:block" : "")}>
@@ -71,9 +72,9 @@ export function History({ weeks, choose, focusId, scoreError }: {
           <p>当時のモデル　{why ? modelName("k_mean") : modelName(w.primaryId)}（{w.primary.version}）</p>
           <p>{recipe(w.primary.config.weights)}{why && "（" + why + "のため変更）"}</p>
           <p>最終測定　{w.observed_until ?? "なし"}　学習末日　{w.trained_until ?? "なし"}</p>
-          <p>予測時　{w.context.season?.name ?? "所属不明"}　対象週　{score?.phase.name ?? "未確認"}</p>
+          <p>予測時　{w.context.season?.name ?? "所属不明"}　対象週　{phase?.name ?? "未確認"}</p>
           <p>{stage === "transition" ? "移行期" : stage === "normal" ? "通常期" : "時期未確認"}
-            {score?.phase.crosses && "・切替をまたぐ"}{score?.phase.transition && "・切替直後"}</p>
+            {phase?.crosses && "・切替をまたぐ"}{phase?.transition && "・切替直後"}</p>
           {w.mode !== "served" && <p>{reasonText(w)}</p>}
           {score && <>
             <p>実測 {score.valid_days}/7日　{score.revision > 1 ? "再採点あり" : "初回集計"}</p>

@@ -1,8 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/lib/supabase/types";
 import { selectWeeks, fetchHomeWeeks, fetchWeekHistory } from "./weeklyForecasts";
+import { fetchSeasons } from "./seasons";
 
 jest.mock("@/lib/supabase/server", () => ({ createClient: jest.fn() }));
+jest.mock("./seasons", () => ({ fetchSeasons: jest.fn(async () => ({ kind: "ok", data: [] })) }));
 
 const ready = { role: "primary", status: "ready", value: 70, config: {}, version: "v1" };
 const row = {
@@ -47,6 +49,21 @@ test("複数ページを取り切り、採点取得の失敗を空履歴と区�
   const failed = await fetchWeekHistory();
   expect(failed.kind).toBe("error");
   expect(JSON.stringify(failed)).not.toContain("private");
+});
+
+test("未採点の試行の所属だけ補い、シーズン取得失敗を識別する", async () => {
+  const pending = { ...row, mode: "attempt", origin: "2024-01-07", week_start: "2024-01-08", week_end: "2024-01-14",
+    models: { theta_k: { ...ready, status: "failed", reason: "test" } } };
+  const page = { data: [pending], count: 1 };
+  mockDb(page, page);
+  (fetchSeasons as jest.Mock).mockResolvedValueOnce({ kind: "ok", data: [
+    { id: 2, startDate: "2024-01-01", endDate: null, name: "減量", phase: "Cut" },
+  ] });
+  expect(await fetchWeekHistory()).toMatchObject({ kind: "ok", data: { weeks: [
+    { score: null, context: {}, targetPhase: { name: "減量", season_id: 2, unknown: false } },
+  ] } });
+  (fetchSeasons as jest.Mock).mockResolvedValueOnce({ kind: "error", message: "private" });
+  expect(await fetchWeekHistory()).toMatchObject({ kind: "ok", data: { seasonError: true, scoreError: false } });
 });
 
 test("最新が保留なら古い成功に置き換えない", async () => {

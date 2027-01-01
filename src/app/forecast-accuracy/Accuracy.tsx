@@ -8,7 +8,7 @@ import type { QueryResult } from "@/lib/queries/queryResult";
 import type { WeekHistory } from "@/lib/queries/weeklyForecasts";
 import { horizonNames, type Horizon } from "@/lib/utils/weeklyForecast";
 import { comparisonFor } from "@/lib/utils/weekComparison";
-import { evaluate, historyFor, performanceFor, type Evaluated, type Stage } from "@/lib/utils/weekMetrics";
+import { evaluate, historyFor, performanceFor, targetPhaseOf, type Evaluated, type Stage } from "@/lib/utils/weekMetrics";
 import { ModelComparison } from "./ModelComparison";
 import { History } from "./History";
 import { WeeklyChart } from "./WeeklyChart";
@@ -22,7 +22,7 @@ export function Accuracy({ weekly, past, target }: { weekly: QueryResult<WeekHis
   const rows = weekly.kind === "ok" ? weekly.data.weeks : [];
   const linked = rows.find(w => w.id === target);
   const source = linked?.context.season;
-  const initialSeason = linked?.score?.phase.season_id ?? source?.id ?? null;
+  const initialSeason = (linked && targetPhaseOf(linked)?.season_id) ?? source?.id ?? null;
   const [stage, setStage] = useState<Stage>("all");
   const [chosen, choose] = useState<string | null>(linked?.id ?? null);
   const [tab, setTab] = useState(0);
@@ -32,11 +32,11 @@ export function Accuracy({ weekly, past, target }: { weekly: QueryResult<WeekHis
   const seasons = new Map<number, string>();
   if (source && source.id === initialSeason) seasons.set(source.id, source.name);
   for (const w of rows) {
-    const phase = w.score?.phase;
+    const phase = targetPhaseOf(w);
     if (phase?.season_id) seasons.set(phase.season_id, phase.name ?? "名称未設定");
   }
   const focusId = linked?.horizon === h && season === initialSeason ? linked.id : undefined;
-  // An unscored target has no confirmed season. Pin it to the list only.
+  // 対象週がまだ始まっていないリンク先は履歴にだけ固定し、提供率の対象に加えない。
   const history = historyFor(rows, h, season);
   if (linked && focusId && !history.includes(linked)) history.unshift(linked);
   const perf = performanceFor(rows, h, season);
@@ -47,6 +47,7 @@ export function Accuracy({ weekly, past, target }: { weekly: QueryResult<WeekHis
   const report = comparisonFor(rows, h, season, stage);
   const last = tab === 2 ? pastDate : tab === 0 ? perf.latest?.week_end : report.common[0]?.week_end;
   const problem = weekly.kind === "error" || weekly.data.scoreError;
+  const seasonError = weekly.kind === "ok" && weekly.data.seasonError;
   const tabDate = tab === 2 ? "検証済み" : tab === 1 ? "比較済み" : "評価済み";
   function switchTab(next: number) {
     setTab(next);
@@ -91,6 +92,7 @@ export function Accuracy({ weekly, past, target }: { weekly: QueryResult<WeekHis
       <p className={"flex flex-wrap gap-x-3 " + muted} aria-live="polite" aria-atomic="true">{h - 6}〜{h}日後の平均体重{h === 30 && "（参考）"}
         {tab === 0 && perf.latest && <span>直近の評価週　{range(perf.latest)}</span>}</p>
       {problem && <p role="alert">保存結果の一部を取得できません。再読み込みしてください。</p>}
+      {seasonError && <p role="alert">対象週のシーズンを取得できないため、時期・シーズン別の比較を保留しています。</p>}
     </>}
     <section className="space-y-4" role="tabpanel" aria-labelledby="forecast-tab-0" id="forecast-panel-0" hidden={tab !== 0}>
       {target !== undefined && !linked && !problem &&
@@ -101,7 +103,7 @@ export function Accuracy({ weekly, past, target }: { weekly: QueryResult<WeekHis
       <History key={h + "/" + season} weeks={history} choose={choose} focusId={focusId} scoreError={problem} />
     </section>
     <section role="tabpanel" aria-labelledby="forecast-tab-1" id="forecast-panel-1" hidden={tab !== 1}>
-      {!problem && <ModelComparison rows={rows} h={h} season={season} stage={stage} setStage={setStage} report={report} />}
+      {!problem && <ModelComparison rows={rows} h={h} season={season} stage={stage} setStage={setStage} report={report} seasonError={seasonError} />}
     </section>
     <section role="tabpanel" aria-labelledby="forecast-tab-2" id="forecast-panel-2" hidden={tab !== 2}>
       <PastResults data={past} onDate={setPastDate} />

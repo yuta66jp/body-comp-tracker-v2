@@ -4,6 +4,9 @@ import type { ForecastRole, ForecastStatus, Horizon } from "@/lib/utils/weeklyFo
 import { isHorizon, targetWeek, weeklyDefinition } from "@/lib/utils/weeklyForecast";
 import type { QueryResult } from "./queryResult";
 import { fetchAllPages } from "./fetchAllPages";
+import { fetchSeasons } from "./seasons";
+import { toJstDateStr } from "@/lib/utils/date";
+import { unscoredPhase } from "@/lib/utils/weekMetrics";
 
 export type WeekModel = {
   role: ForecastRole;
@@ -27,8 +30,10 @@ export type Week = Omit<Row, "user_id" | "forecast_week_scores" | "horizon" | "m
   primaryId: string;
   context: { season?: Season; stage?: string; plan_version?: string; gap?: number; recent_days?: number };
   score: Score | null;
+  /** 未採点の試行にも付ける閲覧時の対象週情報。予測時点の context は保持する。 */
+  targetPhase?: Score["phase"];
 };
-export type WeekHistory = { weeks: Week[]; scoreError: boolean };
+export type WeekHistory = { weeks: Week[]; scoreError: boolean; seasonError?: boolean };
 
 function decode(row: Row): Week {
   const { user_id: owner, horizon, models, context, forecast_week_scores: scores, ...base } = row;
@@ -91,6 +96,13 @@ export async function fetchWeekHistory(): Promise<QueryResult<WeekHistory>> {
     const result = first.error ? await read(false) : first;
     if (result.error && !missing(result.error.code)) return failure;
     const weeks = selectWeeks(result.data ?? []);
+    const today = toJstDateStr();
+    const unscored = weeks.filter(w => !w.score && w.origin <= today);
+    if (!first.error && unscored.length) {
+      const seasons = await fetchSeasons();
+      if (seasons.kind === "error") return { kind: "ok", data: { weeks, scoreError: false, seasonError: true } };
+      for (const w of unscored) w.targetPhase = unscoredPhase(w, seasons.data, today);
+    }
     return { kind: "ok", data: { weeks, scoreError: !!first.error && !result.error } };
   } catch {
     return failure;
