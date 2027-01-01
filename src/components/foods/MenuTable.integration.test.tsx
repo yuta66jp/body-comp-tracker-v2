@@ -397,7 +397,7 @@ describe("セットの分量", () => {
       pick("1.5");
       expect(screen.getByLabelText("鶏むね肉の分量 (g)")).toHaveValue(1.5);
       pick("1");
-      expect(screen.getByText("計 3 kcal")).toBeInTheDocument();
+      expect(screen.getByText("計 2.83 kcal")).toBeInTheDocument();
       fireEvent.click(screen.getByText("保存"));
       await screen.findByText("✓ セットを保存しました");
       expect(mockInsertMenu).toHaveBeenCalledWith({ name: "新セット", recipe: [{ name: "鶏むね肉", amount: 2.5, unit: "g" }] });
@@ -496,8 +496,8 @@ it("未登録の食品を0扱いせず、分量を維持して代わりの単品
   fireEvent.click(screen.getByText("保存"));
   expect(mockUpdateMenu).not.toHaveBeenCalled();
   fireEvent.click(screen.getByLabelText("置き換える"));
-  expect(screen.getByText("計 274 kcal")).toBeVisible();
-  expect(screen.getByText("P 24g F 2g C 41g")).toBeVisible();
+  expect(screen.getByText("計 274.2 kcal")).toBeVisible();
+  expect(screen.getByText("P 23.94g F 2.04g C 40.98g")).toBeVisible();
   fireEvent.click(screen.getByText("保存"));
   await screen.findByText("✓ セットを保存しました");
   expect(mockUpdateMenu).toHaveBeenCalledWith("補食", {

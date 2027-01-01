@@ -1,3 +1,4 @@
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import { NUTRIENT_KEYS, type RecipeNutrition } from "@/lib/recipes";
 import type { FoodUnit } from "@/lib/foodNutrition";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
@@ -26,7 +27,5 @@ export function convertFood(input: Record<keyof RecipeNutrition, string>, weight
 }
 
 export function displayNutrient(value: number | null | undefined) {
-  if (value == null) return "—";
-  if (value > 0 && value < 0.01) return "<0.01";
-  return String(Number(value.toFixed(2)));
+  return formatNutrient(value, 2);
 }

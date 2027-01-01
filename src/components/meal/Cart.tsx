@@ -1,8 +1,8 @@
 "use client";
 
+import { addDecimal, formatNutrient, nutritionTotals, sumProducts, type NutritionPortion } from "@/lib/utils/nutritionPrecision";
 import { Trash2 } from "lucide-react";
 import { foodUnit } from "@/lib/foodNutrition";
-import { addMenuAmounts } from "@/lib/schemas/menuAmount";
 import type { FoodMaster } from "@/lib/supabase/types";
 import { calcRecipeNutrition, NUTRIENT_KEYS, positiveRecipeAmount, recipeCartKey } from "@/lib/recipes";
 import type { Recipe } from "@/lib/recipes";
@@ -28,7 +28,7 @@ export interface TempFoodItem {
  * CartItem は通常食品（food_master 由来）と一時食品の discriminated union。
  * - kind: "regular" — grams は追加時の食品の単位で扱う数量。再取得で入れ替えない。
  * - kind: "temp"    — その日だけの一時食品。栄養値はユーザーが直接入力した摂取量そのもの。
- * - kind: "recipe"  — 材料スナップショットを保持する料理。食数を掛けて1行単位で丸める。
+ * - kind: "recipe"  — 材料スナップショットを保持する料理。食数を掛けた値を丸めず合算する。
  */
 export type CartItem =
   | { kind: "regular"; food: FoodMaster; grams: number; gramsInput?: string }
@@ -51,34 +51,37 @@ export function mergeCartFoods(current: CartItem[], additions: CartItem[]) {
       return { error: `「${food.name}」の単位または栄養値が変わりました。カートから外して選び直してください。` };
     }
     if (!validGrams(previous)) return { error: `「${food.name}」の数量を修正してください。` };
-    items[index] = { ...previous, gramsInput: undefined, grams: addMenuAmounts(previous.grams, item.grams) };
+    items[index] = { ...previous, gramsInput: undefined, grams: addDecimal(previous.grams, item.grams) };
   }
   return { items };
 }
 
 export function isValidRecipeCartItem(item: Extract<CartItem, { kind: "recipe" }>): boolean {
   const servings = positiveRecipeAmount(item.servingsInput ?? String(item.servings));
-  return servings !== null && NUTRIENT_KEYS.every((key) => Number.isFinite(calcRecipeNutrition(item.recipe.ingredients, servings)[key]));
+  if (servings === null) return false;
+  const totals = calcRecipeNutrition(item.recipe.ingredients, servings);
+  return NUTRIENT_KEYS.every(key => Number.isFinite(totals[key]));
 }
 
 export function addRecipeToCart(items: CartItem[], recipe: Recipe): CartItem[] {
   const key = recipeCartKey(recipe);
   const index = items.findIndex((item) => item.kind === "recipe" && recipeCartKey(item.recipe) === key);
   if (index < 0) return [...items, { kind: "recipe", recipe, servings: 1 }];
-  return items.map((item, i) => i === index && item.kind === "recipe" ? { kind: "recipe", recipe: item.recipe, servings: item.servings + 1 } : item);
+  return items.map((item, i) => i === index && item.kind === "recipe" ? { kind: "recipe", recipe: item.recipe, servings: addDecimal(item.servings, 1) } : item);
 }
 
 interface CartProps {
   items: CartItem[];
+  totals?: ReturnType<typeof calcCartTotals>;
   onChange: (items: CartItem[]) => void;
 }
 
 function calcNutrient(food: FoodMaster, grams: number, key: keyof Pick<FoodMaster, "calories" | "protein" | "fat" | "carbs">) {
-  return Math.round(((food[key] ?? 0) * grams) / 100);
+  return sumProducts([[food[key] ?? Number.NaN, grams, 0.01]]);
 }
 
 export function calcCartItemCalories(item: CartItem): number {
-  if (item.kind === "recipe") return calcRecipeNutrition(item.recipe.ingredients, item.servings, true).calories;
+  if (item.kind === "recipe") return calcRecipeNutrition(item.recipe.ingredients, item.servings).calories;
   if (item.kind === "regular") {
     return calcNutrient(item.food, item.grams, "calories");
   }
@@ -103,36 +106,23 @@ export function sortCartItemsByCalories(items: CartItem[]): CartItem[] {
   return sortCartItemEntriesByCalories(items).map(({ item }) => item);
 }
 
-export function calcCartTotals(items: CartItem[]) {
-  return items.reduce(
-    (acc, item) => {
-      if (item.kind === "regular") {
-        return {
-          calories: acc.calories + calcNutrient(item.food, item.grams, "calories"),
-          protein:  acc.protein  + calcNutrient(item.food, item.grams, "protein"),
-          fat:      acc.fat      + calcNutrient(item.food, item.grams, "fat"),
-          carbs:    acc.carbs    + calcNutrient(item.food, item.grams, "carbs"),
-        };
-      } else if (item.kind === "recipe") {
-        const nutrition = calcRecipeNutrition(item.recipe.ingredients, item.servings, true);
-        return {
-          calories: acc.calories + nutrition.calories,
-          protein: acc.protein + nutrition.protein,
-          fat: acc.fat + nutrition.fat,
-          carbs: acc.carbs + nutrition.carbs,
-        };
-      } else {
-        // 一時食品: ユーザーが入力した摂取量をそのまま合算する
-        return {
-          calories: acc.calories + item.food.calories,
-          protein:  acc.protein  + item.food.protein,
-          fat:      acc.fat      + item.food.fat,
-          carbs:    acc.carbs    + item.food.carbs,
-        };
-      }
-    },
-    { calories: 0, protein: 0, fat: 0, carbs: 0 }
-  );
+export function calcCartTotals(items: CartItem[], digits?: number) {
+  return nutritionTotals(items.flatMap<NutritionPortion>(item => {
+    if (item.kind === "recipe") {
+      return item.recipe.ingredients.map(food => ({ food, grams: food.grams, servings: item.servings }));
+    }
+    if (item.kind === "regular") return [{ food: item.food, grams: item.grams }];
+    return [{ food: item.food }];
+  }), digits);
+}
+
+/** 既存の日別合計には適用しない。正の微量を丸めて未記録や 0g に変えない。 */
+export function prepareCartTotals(items: CartItem[]) {
+  const totals = calcCartTotals(items, 6);
+  const raw = calcCartTotals(items);
+  const tooSmall = NUTRIENT_KEYS.some(key => raw[key] > 0 && totals[key] === 0);
+  const invalid = NUTRIENT_KEYS.some(key => !Number.isFinite(raw[key]) || raw[key] < 0 || raw[key] > 99999);
+  return { totals, tooSmall, invalid };
 }
 
 /**
@@ -157,8 +147,7 @@ export function validGrams(item: Extract<CartItem, { kind: "regular" }>) {
   return Number.isFinite(grams) && grams > 0 && grams <= 9999;
 }
 
-export function Cart({ items, onChange }: CartProps) {
-  const totals = calcCartTotals(items);
+export function Cart({ items, onChange, totals = calcCartTotals(items, 6) }: CartProps) {
   const sortedItems = sortCartItemEntriesByCalories(items);
 
   // 入力中の文字列も親で保持し、開閉後の確認表と数量欄を一致させる。
@@ -184,7 +173,7 @@ export function Cart({ items, onChange }: CartProps) {
       <ul className="flex flex-col gap-2">
         {sortedItems.map(({ item, index }) => {
           if (item.kind === "recipe") {
-            const nutrition = calcRecipeNutrition(item.recipe.ingredients, item.servings, true);
+            const nutrition = calcRecipeNutrition(item.recipe.ingredients, item.servings);
             const valid = isValidRecipeCartItem(item);
             return (
               <li key={recipeCartKey(item.recipe)} className="rounded-lg border border-emerald-200 bg-white px-3 py-2 dark:border-emerald-800 dark:bg-slate-900">
@@ -195,7 +184,7 @@ export function Cart({ items, onChange }: CartProps) {
                       <ul className="my-2 space-y-1 text-xs text-slate-500">{item.recipe.ingredients.map((ingredient) => <li key={ingredient.name}>{ingredient.name}：{ingredient.grams}{foodUnit(ingredient)} / 1食</li>)}</ul>
                       {item.recipe.note && <p className="mb-2 whitespace-pre-wrap break-words text-xs text-slate-500">{item.recipe.note}</p>}
                     </details>
-                    <p className="text-xs text-slate-500">{nutrition.calories} kcal · P {nutrition.protein}g F {nutrition.fat}g C {nutrition.carbs}g</p>
+                    <p className="text-xs text-slate-500">{formatNutrient(nutrition.calories, 0)} kcal · P {formatNutrient(nutrition.protein, 1)}g F {formatNutrient(nutrition.fat, 1)}g C {formatNutrient(nutrition.carbs, 1)}g</p>
                   </div>
                   <label className="flex items-center gap-1 text-xs text-slate-500">
                     <span className="sr-only">{item.recipe.name}の食数</span>
@@ -219,10 +208,10 @@ export function Cart({ items, onChange }: CartProps) {
                 <div className="flex-1 min-w-0">
                   <p className="truncate text-sm font-medium text-gray-800 dark:text-slate-100">{item.food.name}</p>
                   <p className="text-xs text-gray-400 dark:text-slate-500">
-                    {calcNutrient(item.food, item.grams, "calories")} kcal &nbsp;|&nbsp;
-                    P {calcNutrient(item.food, item.grams, "protein")}g&nbsp;
-                    F {calcNutrient(item.food, item.grams, "fat")}g&nbsp;
-                    C {calcNutrient(item.food, item.grams, "carbs")}g
+                    {formatNutrient(calcNutrient(item.food, item.grams, "calories"), 0)} kcal &nbsp;|&nbsp;
+                    P {formatNutrient(calcNutrient(item.food, item.grams, "protein"), 1)}g&nbsp;
+                    F {formatNutrient(calcNutrient(item.food, item.grams, "fat"), 1)}g&nbsp;
+                    C {formatNutrient(calcNutrient(item.food, item.grams, "carbs"), 1)}g
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
@@ -259,10 +248,10 @@ export function Cart({ items, onChange }: CartProps) {
                     <span className="flex-shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-amber-200 text-amber-800 dark:bg-amber-800/50 dark:text-amber-300">一時</span>
                   </div>
                   <p className="text-xs text-gray-400 dark:text-slate-500">
-                    {item.food.calories} kcal &nbsp;|&nbsp;
-                    P {item.food.protein}g&nbsp;
-                    F {item.food.fat}g&nbsp;
-                    C {item.food.carbs}g
+                    {formatNutrient(item.food.calories, 0)} kcal &nbsp;|&nbsp;
+                    P {formatNutrient(item.food.protein, 1)}g&nbsp;
+                    F {formatNutrient(item.food.fat, 1)}g&nbsp;
+                    C {formatNutrient(item.food.carbs, 1)}g
                     {item.food.grams > 0 && <>&nbsp;·&nbsp;{item.food.grams}{item.food.unit ?? "g"}</>}
                   </p>
                 </div>
@@ -283,12 +272,12 @@ export function Cart({ items, onChange }: CartProps) {
       <div className="rounded-lg bg-blue-50 px-4 py-3 text-sm dark:bg-blue-900/30">
         <div className="flex items-center justify-between font-semibold text-gray-700 dark:text-slate-200">
           <span>合計</span>
-          <span className="text-base">{totals.calories.toLocaleString()} kcal</span>
+          <span className="text-base">{formatNutrient(totals.calories, 0)} kcal</span>
         </div>
         <div className="mt-1 flex gap-4 text-xs text-gray-500 dark:text-slate-400">
-          <span>P <b>{totals.protein}</b>g</span>
-          <span>F <b>{totals.fat}</b>g</span>
-          <span>C <b>{totals.carbs}</b>g</span>
+          <span>P <b>{formatNutrient(totals.protein, 1)}</b>g</span>
+          <span>F <b>{formatNutrient(totals.fat, 1)}</b>g</span>
+          <span>C <b>{formatNutrient(totals.carbs, 1)}</b>g</span>
         </div>
       </div>
     </div>

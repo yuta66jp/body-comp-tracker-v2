@@ -1,5 +1,6 @@
 "use client";
 
+import { formatNutrient, sumProducts } from "@/lib/utils/nutritionPrecision";
 import { useImperativeHandle, useState, useRef, useMemo, useTransition } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { useSWRConfig } from "swr";
@@ -32,7 +33,7 @@ interface EditingMenu {
 
 function calcRecipeItemKcal(item: RecipeItem, foodMap: Map<string, FoodMaster>): number {
   const food = foodMap.get(item.name);
-  return food && menuUnit(item) === foodUnit(food) ? Math.round(((food.calories ?? 0) * item.amount) / 100) : 0;
+  return food && menuUnit(item) === foodUnit(food) ? sumProducts([[food.calories ?? Number.NaN, item.amount, 0.01]]) : 0;
 }
 
 export function sortRecipeItemsByCalories(items: RecipeItem[], foodMap: Map<string, FoodMaster>): RecipeItem[] {
@@ -259,8 +260,8 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
             />
           ))} footer={<>
             <div aria-live="polite" className="mr-auto text-xs font-medium">
-              <p className="text-sm">{editing.items.length}品 ・ <span>計 {preview?.calories ?? "—"} kcal</span></p>
-              {preview && <span>P {preview.protein}g F {preview.fat}g C {preview.carbs}g</span>}
+              <p className="text-sm">{editing.items.length}品 ・ <span>計 {formatNutrient(preview?.calories, 2)} kcal</span></p>
+              {preview && <span>P {formatNutrient(preview.protein, 2)}g F {formatNutrient(preview.fat, 2)}g C {formatNutrient(preview.carbs, 2)}g</span>}
             </div>
             <button type="button" onClick={handleSave} disabled={isSaving || invalidAddition || !!invalidItems}
               className={saveClass}>{isSaving ? "保存中..." : "保存"}</button>
@@ -362,7 +363,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
                           className="w-20 rounded-lg border px-1 py-2 text-right text-gray-800 dark:bg-slate-800 dark:text-slate-100"
                         />{menuUnit(ri)}
                       </label>
-                      <span className="text-gray-600 font-medium dark:text-slate-300">{invalid ? "—" : kcal} kcal</span>
+                      <span className="text-gray-600 font-medium dark:text-slate-300">{invalid ? "—" : formatNutrient(kcal, 2)} kcal</span>
                       <button
                         onClick={() => setConfirmRemoveItem({ idx: originalIdx, name: ri.name })}
                         className="text-gray-300 hover:text-rose-500 dark:text-slate-600 dark:hover:text-rose-400"
@@ -393,7 +394,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
             {sortRecipeItemsByCalories(menu.recipe, foodMap).map((item, i) => {
               const food = foodMap.get(item.name);
               const value = !food ? "要修正（見つかりません）" : menuUnit(item) !== foodUnit(food)
-                ? "要修正（単位が異なります）" : calcRecipeItemKcal(item, foodMap) + " kcal";
+                ? "要修正（単位が異なります）" : formatNutrient(calcRecipeItemKcal(item, foodMap), 2) + " kcal";
               return <li key={`${item.name}-${i}`} className="flex flex-wrap justify-between gap-2">
                 <span>{item.name}</span><span>{item.amount}{menuUnit(item) ?? "（単位不明）"} ・ {value}</span>
               </li>;

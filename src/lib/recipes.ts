@@ -1,5 +1,6 @@
 import type { FoodMaster, Json, Tables } from "@/lib/supabase/types";
 import { foodUnit } from "./foodNutrition";
+import { nutritionTotals } from "./utils/nutritionPrecision";
 
 export const NUTRIENT_KEYS = ["calories", "protein", "fat", "carbs"] as const;
 export type RecipeNutrition = Record<(typeof NUTRIENT_KEYS)[number], number>;
@@ -28,10 +29,11 @@ export interface RecipeSaveInput {
 export function isRecipeIngredient(value: unknown): value is RecipeIngredient {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
+  const grams = item.grams;
   return typeof item.name === "string" && item.name.trim().length > 0
     && !("amount" in item) && (item.unit === undefined || item.unit === "g" || item.unit === "mL")
-    && typeof item.grams === "number" && Number.isFinite(item.grams) && item.grams > 0
-    && NUTRIENT_KEYS.every((key) => typeof item[key] === "number" && Number.isFinite(item[key]) && item[key] >= 0);
+    && typeof grams === "number" && Number.isFinite(grams) && grams > 0
+    && NUTRIENT_KEYS.every((key) => typeof item[key] === "number" && item[key] >= 0 && Number.isFinite(item[key] * grams));
 }
 
 /** DBの旧gramsと明示単位付きamountを混同しない。片方の数量だけを許す。 */
@@ -71,16 +73,8 @@ export function sameIngredientNutrition(a: RecipeIngredient, b: RecipeIngredient
   return a.name === b.name && foodUnit(a) === foodUnit(b) && NUTRIENT_KEYS.every((key) => a[key] === b[key]);
 }
 
-export function calcRecipeNutrition(ingredients: RecipeIngredient[], servings = 1, rounded = false): RecipeNutrition {
-  const totals: RecipeNutrition = { calories: 0, protein: 0, fat: 0, carbs: 0 };
-  for (const ingredient of ingredients) {
-    for (const key of NUTRIENT_KEYS) totals[key] += ingredient[key] * ingredient.grams / 100;
-  }
-  for (const key of NUTRIENT_KEYS) {
-    totals[key] *= servings;
-    if (rounded) totals[key] = Math.round(totals[key]);
-  }
-  return totals;
+export function calcRecipeNutrition(ingredients: RecipeIngredient[], servings = 1): RecipeNutrition {
+  return nutritionTotals(ingredients.map(food => ({ food, grams: food.grams, servings })));
 }
 
 export function positiveRecipeAmount(raw: string): number | null {

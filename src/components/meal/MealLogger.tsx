@@ -13,7 +13,7 @@ import { afterMeal, MealPreview, type MealMode } from "./MealPreview";
 import { saveDailyLog, type SaveDailyLogInput } from "@/app/actions/saveDailyLog";
 import { FoodPicker } from "./FoodPicker";
 import { emptyTempFood, TempFoodForm } from "./TempFoodForm";
-import { Cart, addRecipeToCart, calcCartTotals, isValidRecipeCartItem, mergeCartFoods, validGrams } from "./Cart";
+import { Cart, addRecipeToCart, prepareCartTotals, isValidRecipeCartItem, mergeCartFoods, validGrams } from "./Cart";
 import type { CartItem, TempFoodItem } from "./Cart";
 import type { Recipe } from "@/lib/recipes";
 import type { FoodMaster, DailyLog } from "@/lib/supabase/types";
@@ -377,7 +377,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
 
   const hasInvalidRecipeAmount = cartItems.some((item) => item.kind === "recipe" && !isValidRecipeCartItem(item));
 
-  const totals = calcCartTotals(cartItems);
+  const { totals, tooSmall, invalid: invalidNutrition } = prepareCartTotals(cartItems);
   const recordedNutrition = hydratedLog && isRecordedCalories(hydratedLog.calories) ? nutritionSummary(hydratedLog) : "";
   const changingNutrition = !!recordedNutrition && (hasCart || clearingNutrition);
   const invalidTotal = hasCart && !isRecordedCalories(totals.calories);
@@ -389,7 +389,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
   const mode = canAppend ? mealMode : "replace";
   const after = afterMeal(saved, totals, mode);
   const invalidGrams = cartItems.some(item => item.kind === "regular" && !validGrams(item));
-  const invalidCart = hasInvalidRecipeAmount || invalidGrams || invalidTotal ||
+  const invalidCart = tooSmall || invalidNutrition || hasInvalidRecipeAmount || invalidGrams || invalidTotal ||
     (hasCart && (!!dailyLogNumberError(totals) || !!dailyLogNumberError(after)));
   const mealLocked = !!retry || saving;
   const hasContent = statusChanged || computeHasContent({
@@ -693,7 +693,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
             {cartItems.length > 0 && (
               <div>
                 <p className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">今回の食事 <span className="text-xs text-slate-500">{cartItems.length}品</span></p>
-                <Cart items={cartItems} onChange={changeCart} />
+                <Cart items={cartItems} onChange={changeCart} totals={totals} />
               </div>
             )}
           </div>
@@ -703,14 +703,15 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
         {!foodPickerOpen && cartItems.length > 0 && (
           <div>
             <p className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">今回の食事 <span className="text-xs text-slate-500">{cartItems.length}品</span></p>
-            <Cart items={cartItems} onChange={changeCart} />
+            <Cart items={cartItems} onChange={changeCart} totals={totals} />
           </div>
         )}
       </fieldset>
 
       {invalidCart && !hasInvalidRecipeAmount && (
         <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
-          {invalidTotal ? "合計が0 kcalです。" : invalidGrams ? "食品の数量は表示の単位で0より多く9,999以下にしてください。" : "合計が上限を超えます。"}数量を修正するか、品目をカートから外してください。
+          {tooSmall ? "小数6桁で0になる栄養値があります。" : invalidNutrition ? "栄養値が不明か、合計が上限を超えます。" :
+            invalidTotal ? "合計が0 kcalです。" : invalidGrams ? "食品の数量は表示の単位で0より多く9,999以下にしてください。" : "合計が上限を超えます。"}数量を修正するか、品目をカートから外してください。
         </p>
       )}
 

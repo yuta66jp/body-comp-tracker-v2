@@ -1,5 +1,6 @@
 "use client";
 
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import { useState, useMemo } from "react";
 import { Search, ChevronRight } from "lucide-react";
 import { useMenuList } from "@/lib/hooks/useMenuList";
@@ -62,7 +63,7 @@ export function MenuPicker({ foods, onAddSet }: MenuPickerProps) {
                   <p className="text-sm font-medium text-gray-800 dark:text-slate-200">{menu.name}</p>
                   <p className="text-xs text-gray-400 dark:text-slate-500">
                     {canAdd
-                      ? `${items.length} 品 | 計 ${totals.calories} kcal`
+                      ? `${items.length} 品 | 計 ${formatNutrient(totals.calories, 0)} kcal`
                       : missing.length > 0 ? `追加できません。見つからない食品：${missing.join("、")}`
                       : !mismatched.length && (menu.recipe.length ? "材料の分量を確認してください" : "食品が未登録です")}
                   </p>

@@ -157,8 +157,8 @@ for (const [width, height] of [[1440, 960], [1024, 768], [390, 844], [375, 812],
       await select("セットに追加する食品", whey);
       await expect(field(page, "セットに追加する分量 (g)")).toHaveValue("30");
       await click("置き換える");
-      await expect(dialog).toContainText("計 274 kcal");
-      await expect(dialog).toContainText("P 24g F 2g C 41g");
+      await expect(dialog).toContainText("計 274.2 kcal");
+      await expect(dialog).toContainText("P 23.94g F 2.04g C 40.98g");
       await click("保存");
       await expect(dialog).toHaveCount(0);
 
@@ -216,7 +216,7 @@ for (const [width, height] of [[1440, 960], [1024, 768], [390, 844], [375, 812],
       await expect(dialog).toHaveCount(0);
       await page.reload();
       for (const [kind, name, kcal] of [
-        ["セット", set, 270], ["セット", snack, 274], ["単品", pack, 120],
+        ["セット", set, 270], ["セット", snack, 274.2], ["単品", pack, 120],
         ["料理", recipe, 170], ["料理", draft + "別版", 266],
       ] as const) {
         await open(kind, name);
@@ -235,7 +235,7 @@ for (const [width, height] of [[1440, 960], [1024, 768], [390, 844], [375, 812],
       await expect(dialog.getByText("2 品 | 計 274 kcal")).toBeVisible();
       await click("まとめて追加");
       const totals = dialog.getByText("合計", { exact: true }).locator("../..");
-      for (const value of ["274 kcal", "P 24g", "F 2g", "C 41g"]) await expect(totals).toContainText(value);
+      for (const value of ["274 kcal", "P 23.9g", "F 2g", "C 41g"]) await expect(totals).toContainText(value);
     });
   });
 }

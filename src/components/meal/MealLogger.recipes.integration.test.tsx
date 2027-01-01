@@ -38,7 +38,7 @@ it("料理1.5食と単品の合計だけで日次栄養を置換し、保存後�
   fireEvent.click(screen.getByRole("button", { name: "食事を置き換えて保存" }));
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   const input = (saveDailyLog as jest.Mock).mock.calls[0][0];
-  expect(input).toMatchObject({ calories: 367, protein: 75, fat: 6, carbs: 0 });
+  expect(input).toMatchObject({ calories: 367.25, protein: 75.725, fat: 6.175, carbs: 0 });
   expect(input).not.toHaveProperty("ingredients");
   expect(input).not.toHaveProperty("recipe");
   expect(input).not.toHaveProperty("servings");

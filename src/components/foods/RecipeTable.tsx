@@ -1,5 +1,6 @@
 "use client";
 
+import { addDecimal, formatNutrient } from "@/lib/utils/nutritionPrecision";
 import { useState, useRef, useTransition } from "react";
 import { CatalogList } from "./CatalogList";
 import { FoodsDialog, saveClass, cancelClass } from "./FoodsDialog";
@@ -18,8 +19,8 @@ const inputClass = "w-full min-w-0 rounded-lg border border-slate-200 bg-white p
 const buttonClass = "rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-700";
 
 function RecipeNutritionLabel({ ingredients }: { ingredients: RecipeIngredient[] }) {
-  const nutrition = calcRecipeNutrition(ingredients, 1, true);
-  return <span>{nutrition.calories} kcal · P {nutrition.protein}g F {nutrition.fat}g C {nutrition.carbs}g / 1食</span>;
+  const nutrition = calcRecipeNutrition(ingredients);
+  return <span>{formatNutrient(nutrition.calories, 2)} kcal · P {formatNutrient(nutrition.protein, 2)}g F {formatNutrient(nutrition.fat, 2)}g C {formatNutrient(nutrition.carbs, 2)}g / 1食</span>;
 }
 
 function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
@@ -69,7 +70,7 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
     const existingGrams = existing ? positiveRecipeAmount(existing.grams) : 0;
     if (existingGrams === null || !Number.isFinite(existingGrams + grams)) return setErrors((prev) => ({ ...prev, add: "既存材料の使用量を確認してください" }));
     setItems((prev) => existing
-      ? prev.map((item) => item.ingredient.name === foodName ? { ingredient, grams: String(existingGrams + grams) } : item)
+      ? prev.map((item) => item.ingredient.name === foodName ? { ingredient, grams: String(addDecimal(existingGrams, grams)) } : item)
       : [...prev, { ingredient, grams: String(grams) }]);
     setErrors({});
     setSaveError(null);
@@ -194,7 +195,7 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
   const [editing, setEditing] = useState<{ recipe?: Recipe; draftName?: string; copy: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const catalog = useCatalog(recipes, "料理", recipe => calcRecipeNutrition(recipe.ingredients, 1, true));
+  const catalog = useCatalog(recipes, "料理", recipe => calcRecipeNutrition(recipe.ingredients));
 
   function startNew(draftName = "") {
     setEditing({ copy: false, draftName });
@@ -231,7 +232,7 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
       {editing && <RecipeForm key={`${editing.recipe?.id ?? "new"}-${editing.copy}`} foods={foods} draftName={editing.draftName} recipe={editing.recipe} copy={editing.copy}
         onCancel={() => setEditing(null)} onSaved={(recipe) => { updateRecipe(recipe); setEditing(null); catalog.notify(recipe.name, "料理を保存しました"); }} />}
       <CatalogList kind="料理" catalog={catalog} disabled={pending || !!editing}
-        values={recipe => calcRecipeNutrition(recipe.ingredients, 1, true)}
+        values={recipe => calcRecipeNutrition(recipe.ingredients)}
         description={recipe => recipe.ingredients.length + "品"}
         empty={recipes.length === 0 ? "料理が登録されていません" : "該当する料理がありません"}
         detail={recipe => <>
