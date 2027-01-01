@@ -5,10 +5,9 @@ import { ChevronDown, History as HistoryIcon } from "lucide-react";
 import type { Week } from "@/lib/queries/weeklyForecasts";
 import { evaluate, kg, stageOf, targetPhaseOf, weekStatus } from "@/lib/utils/weekMetrics";
 import { toJstDateStr } from "@/lib/utils/date";
-import { muted, panel, range, modelName, recipe, reasonText } from "./presentation";
+import { exceptionReason, muted, panel, range, modelName, recipe, reasonText } from "./presentation";
 
 const filters = ["すべて", "評価済み", "結果待ち", "記録不足", "提供保留", "算出失敗"];
-const exception = new Map([["gap", "測定の間隔"], ["jump", "急な変化"]]);
 const columns = "grid grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-x-1 md:grid-cols-[1.5fr_1fr_1fr_1fr_1.25rem]";
 
 function ScoreProgress({ score }: { score: NonNullable<Week["score"]> }) {
@@ -66,7 +65,7 @@ export function History({ weeks, choose, focusId, scoreError }: {
       const value = evaluate(w);
       const prediction = w.mode === "served" ? kg(w.primary.value ?? null) + " kg" : "—";
       const actual = value ? kg(value.actual) + " kg" : "—";
-      const why = exception.get(w.primary.config.branch ?? "");
+      const why = exceptionReason.get(w.primary.config.branch ?? "");
       const score = w.score;
       const stage = stageOf(w);
       const phase = targetPhaseOf(w);
@@ -86,8 +85,8 @@ export function History({ weeks, choose, focusId, scoreError }: {
           <p>予測日　{w.origin}（{w.representative ? "代表週" : "個別の予測"}）</p>
           <p>対象週　{w.week_start} 〜 {w.week_end}</p>
           <p>予測平均　{prediction}</p><p>実測平均　{actual}　{state}</p>
-          <p>当時のモデル　{why ? modelName("k_mean") : modelName(w.primaryId)}（{w.primary.version}）</p>
-          <p>{recipe(w.primary.config.weights)}{why && "（" + why + "のため変更）"}</p>
+          <p>{w.mode === "served" ? "当時のモデル" : "未提供の候補"}　{why ? "例外配合" : modelName(w.primaryId)}（{w.primary.version}）</p>
+          <p>{recipe(w.primary.config.weights) || "配合未確認"}{why && "（" + why + "のため変更）"}</p>
           <p>最終測定　{w.observed_until ?? "なし"}　学習末日　{w.trained_until ?? "なし"}</p>
           <p>予測時　{w.context.season?.name ?? "所属不明"}　対象週　{phase?.name ?? "未確認"}</p>
           <p>{stage === "transition" ? "移行期" : stage === "normal" ? "通常期" : "時期未確認"}

@@ -28,6 +28,8 @@ export function reasonText(w: Week) {
 const parts = new Map([["kalman", "カルマン"], ["theta", "Theta"], ["mean", "直近7日平均"],
   ["np", "NeuralProphet"], ["holt", "減衰Holt"], ["local", "局所線形"]]);
 
+export const exceptionReason = new Map([["gap", "測定の間隔"], ["jump", "急な変化"]]);
+
 export function recipe(weights?: Record<string, number>) {
   return Object.entries(weights ?? {}).map(([key, v]) => (parts.get(key) ?? key) + " " + v * 100 + "%").join(" ＋ ");
 }

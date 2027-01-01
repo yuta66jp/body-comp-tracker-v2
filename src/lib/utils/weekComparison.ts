@@ -9,19 +9,45 @@ export function stats(values: Evaluated[]): Stats {
   return { ...accuracy(values), p90: sorted[Math.ceil(sorted.length * .9) - 1] ?? null };
 }
 
+type Weights = WeekModel["config"]["weights"];
+type Exception = { branch: "gap" | "jump"; weights: Weights; served: number; withheld: number };
+
 export type Comparison = {
-  key: string; id: string; model: WeekModel; opportunities: number;
+  key: string; id: string; model: Pick<WeekModel, "version" | "role">; opportunities: number;
+  standard: Weights; exceptions: Exception[];
   offered: number; coverage: number | null; common: Stats; individual: Stats;
 };
 const signature = (id: string, model: WeekModel, definition: string) =>
   JSON.stringify([id, definition, model.version, model.config.daily_version, model.role]);
 
+/** 同じ版・役割・期間に保存された配合のみを見る。標準を確認できない場合は推測しない。 */
+function composition(entries: Map<Week, WeekModel>) {
+  const standards = new Map<string, Weights>();
+  const exceptions = new Map<string, Exception>();
+  for (const [week, model] of entries) {
+    if (model.status === "ineligible") continue;
+    const { branch, weights } = model.config;
+    const key = JSON.stringify(Object.entries(weights ?? {}).sort(([a], [b]) => a.localeCompare(b)));
+    if (branch !== "gap" && branch !== "jump") {
+      if (weights && Object.keys(weights).length) standards.set(key, weights);
+      continue;
+    }
+    const id = branch + key;
+    const counts = exceptions.get(id) ?? { branch, weights, served: 0, withheld: 0 };
+    if (week.mode === "served" && model.status === "ready") counts.served++;
+    else counts.withheld++;
+    exceptions.set(id, counts);
+  }
+  return { standard: standards.size === 1 ? standards.values().next().value : undefined,
+    exceptions: [...exceptions.values()] };
+}
+
 function modelRows(weeks: Week[], h: Horizon) {
-  const models = new Map<string, { id: string; model: WeekModel; entries: Map<Week, WeekModel> }>();
+  const models = new Map<string, { id: string; model: Comparison["model"]; entries: Map<Week, WeekModel> }>();
   for (const w of weeks) {
     for (const [id, model] of Object.entries(w.models)) {
       const key = signature(id, model, w.definition);
-      if (!models.has(key)) models.set(key, { id, model, entries: new Map() });
+      if (!models.has(key)) models.set(key, { id, model: { role: model.role, version: model.version }, entries: new Map() });
       models.get(key)!.entries.set(w, model);
     }
   }
@@ -51,7 +77,7 @@ export function comparisonFor(rows: Week[], h: Horizon, season: number | null, s
       const result = evaluate(w, m);
       if (result) individual.set(w, result);
     }
-    return { key, id, model, opportunities, offered, individual };
+    return { key, id, model, opportunities, offered, individual, ...composition(entries) };
   });
   const eligible = groups.filter(g => g.opportunities === weeks.length);
   const common = weeks.filter(w => eligible.some(g => g.model.role === "primary") && eligible.every(g => g.individual.has(w)));

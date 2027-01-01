@@ -33,8 +33,10 @@ it("採点日時の日本時間で未到来と欠測を分け、初回確定に�
 });
 
 it("通常期・シーズンで絞っても保留を含む提供率と未確定の週数が分かる", () => {
-  const primary = { role: "primary", version: "weekly-v1", config: {}, status: "ready", value: 70 };
-  const held = { ...primary, status: "held", reason: "too_few" };
+  const primary = { role: "primary", version: "weekly-v1", status: "ready", value: 70,
+    config: { branch: "normal", weights: { theta: 0.5, kalman: 0.5 } } };
+  const held = { ...primary, status: "held", reason: "too_few",
+    config: { branch: "gap", weights: { kalman: 0.5, mean: 0.5 } } };
   const phase = { season_id: 2, name: "対象の減量期" };
   const base = { context: {}, horizon: 7, primaryId: "theta_k", representative: true };
   const weeks = [
@@ -47,12 +49,18 @@ it("通常期・シーズンで絞っても保留を含む提供率と未確定�
       score: { phase, status: "scored", actual: 70.5, valid_days: 7, events: [], missing: [] } },
   ] as unknown as Week[];
   render(<Accuracy past={past} weekly={{ kind: "ok", data: { weeks, scoreError: false } }} />);
+  const history = document.getElementById("forecast-b")!;
+  fireEvent.click(history.querySelector("summary")!);
+  expect(history).toHaveTextContent("未提供の候補 例外配合");
+  expect(history).toHaveTextContent("カルマン 50% ＋ 直近7日平均 50%（測定の間隔のため変更）");
   fireEvent.click(screen.getByRole("tab", { name: "モデル比較" }));
   expect(screen.getByText(/所属・時期が未確定の週が1週/)).toBeVisible();
   fireEvent.change(screen.getByLabelText("シーズン"), { target: { value: "2" } });
   fireEvent.click(screen.getByRole("button", { name: "通常期" }));
   expect(screen.getByText("50%")).toBeVisible();
   fireEvent.click(screen.getByText("使用中"));
+  expect(screen.getByText(/標準配合.*Theta 50% ＋ カルマン 50%/)).toBeVisible();
+  expect(screen.getByText(/例外配合（測定の間隔）.*提供0週・未提供1週/)).toBeVisible();
   expect(screen.getByText(/提供率.*50%（1\/2回）/)).toBeVisible();
   expect(screen.getByText(/個別の平均のずれ.*0.50 kg（1週）/)).toBeVisible();
 });

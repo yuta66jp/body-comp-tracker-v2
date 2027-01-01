@@ -71,6 +71,35 @@ test("対象週初日の所属、移行期、未到来、未所属を予測起�
   expect(stageOf(later)).toBe("normal");
 });
 
+test("最新保留の例外と提供済みの例外を区別し、標準の配合・成績は変えない", () => {
+  const regular = sample(0, 0.5);
+  const alternate = sample(7, -0.5);
+  const held = attempt(14, 7, "held");
+  const standard = { theta: 0.5, kalman: 0.5 };
+  const fallback = { kalman: 0.5, mean: 0.5 };
+  regular.primary.config = { branch: "normal", weights: standard };
+  alternate.primary.config = { branch: "jump", weights: fallback };
+  held.primary.config = { branch: "gap", weights: fallback };
+  for (const rows of [[held, regular, alternate], [regular, alternate, held]]) {
+    const item = comparisonFor(rows, 7, 1, "all").items[0]!;
+    expect(item.standard).toEqual(standard);
+    expect(item.exceptions).toEqual(expect.arrayContaining([
+      { branch: "jump", weights: fallback, served: 1, withheld: 0 },
+      { branch: "gap", weights: fallback, served: 0, withheld: 1 },
+    ]));
+    expect(item).toMatchObject({ coverage: 2 / 3, common: { count: 2, mae: 0.5, bias: 0 } });
+  }
+  expect(comparisonFor([held, alternate], 7, null, "all").items[0]!.standard).toBeUndefined();
+  regular.primary.version = "v2";
+  const different = comparisonFor([held, regular], 7, null, "all").items;
+  expect(different.find(item => item.id === "theta_k" && item.model.version === "v1")!.standard).toBeUndefined();
+  const later = sample(0, 0, 14);
+  later.primary.config = { branch: "normal", weights: fallback };
+  expect(comparisonFor([held, regular, later], 14, null, "all").items[0]).toMatchObject({
+    id: "k_mean", standard: fallback, exceptions: [],
+  });
+});
+
 test("例B、未確定、同日の訂正、対象外の起点・シーズン", () => {
   const rows = example();
   const older = sample(0, 2);
