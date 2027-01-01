@@ -1,4 +1,4 @@
-import { calcRecipeNutrition, ingredientFromFood, isRecipeIngredient, parseRecipe, positiveRecipeAmount, recipeCartKey } from "./recipes";
+import { calcRecipeNutrition, ingredientFromFood, isRecipeIngredient, parseRecipe, positiveRecipeAmount, recipeCartKey, sameIngredientNutrition, storedIngredient } from "./recipes";
 import { RECIPE_FOOD, RECIPE_INGREDIENT, TEST_RECIPE } from "@/test/recipeFixtures";
 import type { Tables } from "@/lib/supabase/types";
 
@@ -40,6 +40,30 @@ describe("料理の栄養計算とスナップショット", () => {
       expect(() => parseRecipe({ ...TEST_RECIPE, ingredients } as unknown as Tables<"recipe_master">)).toThrow();
     }
   });
+  it("従来のgと新しいmLを混在して読み戻し、マスタ変更後も選択時点の情報だけを使う", () => {
+    const food = { ...RECIPE_FOOD, name: "飲料A", unit: "mL" as "g" | "mL", calories: 47.5, protein: 3.6, fat: 1.45, carbs: 4.95 };
+    const ingredient = ingredientFromFood(food, 300)!;
+    food.unit = "g";
+    food.calories = 500;
+    const stored = [storedIngredient(RECIPE_INGREDIENT), storedIngredient(ingredient)];
+    expect(stored[0]).toEqual(RECIPE_INGREDIENT);
+    expect(stored[1]).toMatchObject({ amount: 300, unit: "mL", calories: 47.5 });
+    expect(stored[1]).not.toHaveProperty("grams");
+    const recipe = parseRecipe({ ...TEST_RECIPE, ingredients: stored });
+    expect(recipe.ingredients).toEqual([RECIPE_INGREDIENT, ingredient]);
+    expect(calcRecipeNutrition(recipe.ingredients, 0.5).calories).toBe(156);
+    expect(sameIngredientNutrition(ingredient, { ...ingredient, unit: "g" })).toBe(false);
+    expect(recipeCartKey(recipe)).not.toBe(recipeCartKey({ ...recipe, ingredients: [RECIPE_INGREDIENT, { ...ingredient, unit: "g" }] }));
+  });
+
+  it.each([{ amount: 5 }, { amount: 1, unit: null }, { amount: 1, unit: "ml" }, { amount: 0, unit: "mL" },
+    { amount: "5", unit: "mL" }, { amount: 1, unit: "mL", grams: 10 }, { grams: 1, unit: "mL" }])(
+    "矛盾や欠落を含むDB上の材料を取り込まない %j", fields => {
+      const row = { ...TEST_RECIPE, ingredients: [{ name: "A", calories: 1, protein: 0, fat: 0, carbs: 0, ...fields }] };
+      expect(() => parseRecipe(row as Tables<"recipe_master">)).toThrow();
+    },
+  );
+
   it("料理の同一内容と編集前後を識別する", () => {
     expect(recipeCartKey(TEST_RECIPE)).toBe(recipeCartKey({ ...TEST_RECIPE, updated_at: "later" }));
     const { grams, ...nutrition } = RECIPE_INGREDIENT;

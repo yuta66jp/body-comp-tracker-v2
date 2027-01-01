@@ -45,6 +45,23 @@ it("料理1.5食と単品の合計だけで日次栄養を置換し、保存後�
   expect(screen.queryByLabelText(`${TEST_RECIPE.name}の食数`)).not.toBeInTheDocument();
 });
 
+it("gとmLを含む料理の材料を表示し、追加後の再取得で0.5食の値を変えない", async () => {
+  const liquid = { name: "試験飲料", grams: 300, unit: "mL" as const, calories: 47.5, protein: 3.6, fat: 1.45, carbs: 4.95 };
+  mockRecipeState.data = [{ ...TEST_RECIPE, ingredients: [...TEST_RECIPE.ingredients, liquid] }];
+  const view = render(<MealLogger sidebar />);
+  openRecipes();
+  fireEvent.click(screen.getByRole("button", { name: `${TEST_RECIPE.name}を1食追加` }));
+  fireEvent.change(screen.getByLabelText(`${TEST_RECIPE.name}の食数`), { target: { value: "0.5" } });
+  mockRecipeState.data = [TEST_RECIPE];
+  view.rerender(<MealLogger sidebar />);
+  const detail = screen.getByText("試験飲料：300mL / 1食");
+  fireEvent.click(detail.closest("details")!.querySelector("summary")!);
+  expect(detail).toBeVisible();
+  expect(screen.getByText("鶏むね肉：150g / 1食")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "食事を置き換えて保存" }));
+  await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ calories: 156 })));
+});
+
 it("不正食数は保存を防ぎ、開閉や並び替えでも入力を保持する", () => {
   render(<MealLogger sidebar />);
   openRecipes();

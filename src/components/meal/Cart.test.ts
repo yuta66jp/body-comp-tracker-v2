@@ -143,6 +143,14 @@ describe("料理を含むカート", () => {
     expect(calcCartTotals(items)).toEqual({ calories: 417, protein: 76, fat: 8, carbs: 3 });
     expect(sortCartItemsByCalories(items)).toEqual(items);
   });
+  it("材料の単位だけが異なる料理は同じカートに別の行で保持する", () => {
+    const first = addRecipeToCart([], TEST_RECIPE);
+    const changed = { ...TEST_RECIPE, ingredients: [{ ...RECIPE_INGREDIENT, unit: "mL" as const }] };
+    const second = addRecipeToCart(first, changed);
+    expect(second).toHaveLength(2);
+    expect(second[0]).toEqual(first[0]);
+    expect(second[1]).toMatchObject({ servings: 1, recipe: changed });
+  });
   it("同一内容だけ食数を加算し、編集前後の内容は別行に保持する", () => {
     const first = addRecipeToCart([], TEST_RECIPE);
     const second = addRecipeToCart(first, { ...TEST_RECIPE, updated_at: "later" });

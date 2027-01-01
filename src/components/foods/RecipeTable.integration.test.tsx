@@ -96,6 +96,30 @@ it("材料が削除された料理も詳細の栄養値と分量を表示する"
   expect(screen.getByLabelText("鶏むね肉の使用量")).toHaveValue(150);
 });
 
+it("登録済みのg材料に同名のmLを加算せず、選び直してから新単位で保存する", async () => {
+  const drink = { ...RECIPE_FOOD, unit: "mL" as const };
+  (saveRecipe as jest.Mock).mockImplementation(async input => ({ ok: true, data: { ...TEST_RECIPE, ...input } }));
+  render(<SWRConfig value={{ provider: () => new Map(), revalidateOnMount: false }}>
+    <RecipeTable initialRecipes={[TEST_RECIPE]} foods={[drink]} />
+  </SWRConfig>);
+  fireEvent.click(screen.getByLabelText(TEST_RECIPE.name + "の操作"));
+  fireEvent.click(screen.getByRole("button", { name: TEST_RECIPE.name + "を編集" }));
+  fireEvent.change(screen.getByLabelText("追加する材料"), { target: { value: drink.name } });
+  fireEvent.click(screen.getByRole("option", { name: /100mL/ }));
+  fireEvent.change(screen.getByLabelText("使用量 (mL)"), { target: { value: "120.5" } });
+  fireEvent.click(screen.getByText("材料を追加"));
+  expect(screen.getByText(/単位が異なります/)).toBeVisible();
+  expect(screen.getByLabelText(drink.name + "の使用量")).toHaveValue(150);
+  fireEvent.click(screen.getByLabelText(drink.name + "を材料から外す"));
+  fireEvent.click(screen.getByText("材料を追加"));
+  expect(screen.getByLabelText(drink.name + "の使用量")).toHaveAccessibleDescription("mL");
+  fireEvent.click(screen.getByText("料理を保存"));
+  await screen.findByText("料理を保存しました");
+  expect(saveRecipe).toHaveBeenCalledWith(expect.objectContaining({
+    ingredients: [{ ...RECIPE_INGREDIENT, grams: 120.5, unit: "mL" }],
+  }));
+});
+
 it("非表示の料理を除外し、名前検索する", () => {
   mount([TEST_RECIPE, { ...TEST_RECIPE, id: "archived", name: "非表示料理", is_archived: true }]);
   expect(screen.queryByText("非表示料理")).not.toBeInTheDocument();

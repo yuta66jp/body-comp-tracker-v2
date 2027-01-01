@@ -192,7 +192,7 @@ export function Cart({ items, onChange }: CartProps) {
                   <div className="min-w-0 flex-1">
                     <details>
                       <summary className="cursor-pointer break-words text-sm font-medium text-slate-800 dark:text-slate-100">{item.recipe.name}<span className="ml-1 text-xs text-emerald-600">料理</span></summary>
-                      <ul className="my-2 space-y-1 text-xs text-slate-500">{item.recipe.ingredients.map((ingredient) => <li key={ingredient.name}>{ingredient.name}：{ingredient.grams}g / 1食</li>)}</ul>
+                      <ul className="my-2 space-y-1 text-xs text-slate-500">{item.recipe.ingredients.map((ingredient) => <li key={ingredient.name}>{ingredient.name}：{ingredient.grams}{foodUnit(ingredient)} / 1食</li>)}</ul>
                       {item.recipe.note && <p className="mb-2 whitespace-pre-wrap break-words text-xs text-slate-500">{item.recipe.note}</p>}
                     </details>
                     <p className="text-xs text-slate-500">{nutrition.calories} kcal · P {nutrition.protein}g F {nutrition.fat}g C {nutrition.carbs}g</p>

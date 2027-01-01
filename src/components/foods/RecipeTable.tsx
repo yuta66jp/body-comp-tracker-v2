@@ -9,6 +9,7 @@ import { RegisterButton } from "./FoodsControls";
 import { useDraftGuard } from "./useDraftGuard";
 import { saveRecipe, setRecipeArchived } from "@/app/actions/recipes";
 import { useRecipeList } from "@/lib/hooks/useRecipeList";
+import { foodUnit } from "@/lib/foodNutrition";
 import { calcRecipeNutrition, ingredientFromFood, NUTRIENT_KEYS, positiveRecipeAmount } from "@/lib/recipes";
 import type { Recipe, RecipeIngredient } from "@/lib/recipes";
 import type { FoodMaster } from "@/lib/supabase/types";
@@ -39,6 +40,10 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
   const amountRef = useRef<HTMLInputElement>(null);
   const [foodName, setFoodName] = useState("");
   const [amount, setAmount] = useState("100");
+  const [amountUnit, setAmountUnit] = useState<RecipeIngredient["unit"]>();
+  const selectedFood = foods.find(item => item.name === foodName);
+  const selectedUnit = selectedFood ? foodUnit(selectedFood) : amountUnit ?? "g";
+  const changedUnit = amountUnit !== undefined && selectedUnit !== amountUnit;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -52,13 +57,15 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
   const guard = useDraftGuard(dirty, pending, onCancel);
 
   function addMaterial() {
-    const grams = positiveRecipeAmount(amount);
-    const food = foods.find((item) => item.name === foodName);
-    if (!food) return setErrors((prev) => ({ ...prev, add: "材料を選択してください" }));
+    const grams = positiveRecipeAmount(changedUnit ? "" : amount);
+    if (!selectedFood) return setErrors((prev) => ({ ...prev, add: "材料を選択してください" }));
     if (grams === null) return setErrors((prev) => ({ ...prev, add: "使用量は0より大きい数値で入力してください" }));
-    const ingredient = ingredientFromFood(food, grams);
+    const ingredient = ingredientFromFood(selectedFood, grams);
     if (!ingredient) return setErrors((prev) => ({ ...prev, add: "食品のカロリー・PFCが未設定です。食品情報を確認してください" }));
     const existing = items.find((item) => item.ingredient.name === foodName);
+    if (existing && foodUnit(existing.ingredient) !== selectedUnit) {
+      return setErrors(prev => ({ ...prev, add: `「${foodName}」の単位が異なります。保存済みの材料を外して選び直してください。` }));
+    }
     const existingGrams = existing ? positiveRecipeAmount(existing.grams) : 0;
     if (existingGrams === null || !Number.isFinite(existingGrams + grams)) return setErrors((prev) => ({ ...prev, add: "既存材料の使用量を確認してください" }));
     setItems((prev) => existing
@@ -68,6 +75,7 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
     setSaveError(null);
     setFoodName("");
     setAmount("100");
+    setAmountUnit(undefined);
   }
 
   function submit(event: React.FormEvent) {
@@ -130,18 +138,20 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
             <IngredientPicker label="追加する材料" foods={foods} selected={foodName}
               input={picker} amount={amountRef} query={search} onQuery={setSearch}
               onSelect={value => { setFoodName(value); setErrors({}); }} />
-            <label className="text-xs">使用量 (g)
-              <input ref={amountRef} type="number" inputMode="decimal" step="any" aria-describedby={errors.add ? "recipe-add-error" : undefined} value={amount} onChange={(event) => setAmount(event.target.value)} className={inputClass} />
+            <label className="text-xs">使用量 ({selectedUnit})
+              <input ref={amountRef} type="number" inputMode="decimal" step="any" aria-describedby={errors.add ? "recipe-add-error" : undefined} value={changedUnit ? "" : amount}
+                onChange={(event) => { setAmount(event.target.value); setAmountUnit(selectedUnit); }} className={inputClass} />
             </label>
             <button ref={addButton} type="button" onClick={addMaterial} className={`${buttonClass} min-h-11`}>材料を追加</button>
           </div>
           {(foodName || search) && (
             <div role="status" className="flex flex-wrap items-center justify-between text-xs text-amber-800 dark:text-amber-200">
-              未追加・合計に含まれません
+              {changedUnit ? `単位が変わります。${selectedUnit}で使用量を入力し直してください。` : "未追加・合計に含まれません"}
               <button type="button" className="min-h-11 underline" onMouseDown={event => event.preventDefault()} onClick={() => {
                 setFoodName("");
                 setSearch("");
                 setAmount("100");
+                setAmountUnit(undefined);
                 setErrors({});
                 picker.current?.focusAfterCancel();
               }}>選択を取り消す</button>
@@ -157,9 +167,9 @@ function RecipeForm({ foods, recipe, draftName, copy, onSaved, onCancel }: {
                   <span className="min-w-0 flex-1 break-words text-sm max-[370px]:basis-full">{item.ingredient.name}</span>
                   <label className="flex items-center gap-1 text-xs">
                     <span className="sr-only">{item.ingredient.name}の使用量</span>
-                    <input type="number" inputMode="decimal" step="any" id={"recipe-grams-" + index} required aria-describedby={errors[`grams-${index}`] ? "grams-error-" + index : undefined} value={item.grams} aria-label={`${item.ingredient.name}の使用量`} aria-invalid={!!errors[`grams-${index}`]}
+                    <input type="number" inputMode="decimal" step="any" id={"recipe-grams-" + index} required aria-describedby={`recipe-unit-${index}` + (errors[`grams-${index}`] ? ` grams-error-${index}` : "")} value={item.grams} aria-label={`${item.ingredient.name}の使用量`} aria-invalid={!!errors[`grams-${index}`]}
                       onChange={(event) => setItems((prev) => prev.map((row, i) => i === index ? { ...row, grams: event.target.value } : row))}
-                      className={`${inputClass} !w-24`} />g
+                      className={`${inputClass} !w-24`} /><span id={"recipe-unit-" + index}>{foodUnit(item.ingredient)}</span>
                   </label>
                   <button type="button" aria-label={`${item.ingredient.name}を材料から外す`} onClick={() => { setItems((prev) => prev.filter((_, i) => i !== index)); setErrors({}); }} className={buttonClass}>外す</button>
                 </div>
@@ -225,7 +235,7 @@ export function RecipeTable({ initialRecipes, foods, unavailable = false }: { in
         description={recipe => recipe.ingredients.length + "品"}
         empty={recipes.length === 0 ? "料理が登録されていません" : "該当する料理がありません"}
         detail={recipe => <>
-          <ul className="space-y-2">{recipe.ingredients.map(item => <li key={item.name}>{item.name}：{item.grams}g</li>)}</ul>
+          <ul className="space-y-2">{recipe.ingredients.map(item => <li key={item.name}>{item.name}：{item.grams}{foodUnit(item)}</li>)}</ul>
           {recipe.note && <p className="whitespace-pre-wrap">{recipe.note}</p>}
         </>}
         edit={unavailable ? undefined : recipe => { setEditing({ recipe, copy: false }); catalog.dismiss(); }}

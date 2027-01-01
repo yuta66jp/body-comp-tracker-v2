@@ -1,6 +1,8 @@
 jest.mock("@/lib/supabase/server", () => ({ createClient: jest.fn(), requireCurrentUser: jest.fn() }));
 jest.mock("@/lib/cache/revalidate", () => ({ revalidateAfterFoodMutation: jest.fn() }));
 
+jest.mock("@/lib/foodNutrition", () => ({ ...jest.requireActual("@/lib/foodNutrition"), VOLUME_ENABLED: true }));
+
 import { createClient, requireCurrentUser } from "@/lib/supabase/server";
 import { revalidateAfterFoodMutation } from "@/lib/cache/revalidate";
 import { saveRecipe, setRecipeArchived } from "../recipes";
@@ -38,6 +40,40 @@ it("新規材料を所有者の食品で照合し、名前をtrimして料理定
   expect(builders[0]!.eq).toHaveBeenCalledWith("user_id", RECIPE_OWNER);
   expect(builders[1]!.insert).toHaveBeenCalledWith({ name: TEST_RECIPE.name, note: "メモ", ingredients: [RECIPE_INGREDIENT], user_id: RECIPE_OWNER });
   expect(revalidateAfterFoodMutation).toHaveBeenCalledTimes(1);
+});
+
+it("容量入力を有効にする前はmL材料を書き込まない", async () => {
+  const flag = jest.replaceProperty(jest.requireMock("@/lib/foodNutrition"), "VOLUME_ENABLED", false);
+  const input = { ...draft, ingredients: [{ ...RECIPE_INGREDIENT, unit: "mL" as const }] };
+  try {
+    expect(await saveRecipe(input)).toMatchObject({ ok: false, error: expect.stringContaining("mL") });
+    expect(create).not.toHaveBeenCalled();
+  } finally {
+    flag.restore();
+  }
+});
+
+it("新規のmL材料は食品の単位も照合し、旧画面がgと誤読する形式で書き込まない", async () => {
+  const ingredient = { ...RECIPE_INGREDIENT, unit: "mL" as const };
+  const { grams, ...snapshot } = ingredient;
+  const stored = { ...TEST_RECIPE, ingredients: [{ ...snapshot, amount: grams }] };
+  const blocked = db({ data: [RECIPE_FOOD] });
+  expect((await saveRecipe({ ...draft, ingredients: [ingredient] })).ok).toBe(false);
+  expect(blocked.from).toHaveBeenCalledTimes(1);
+  const { builders } = db({ data: [{ ...RECIPE_FOOD, unit: "mL" }] }, { data: stored });
+  expect(await saveRecipe({ ...draft, ingredients: [ingredient] })).toMatchObject({ ok: true, data: { ingredients: [ingredient] } });
+  expect(builders[1]!.insert).toHaveBeenCalledWith(expect.objectContaining({ ingredients: stored.ingredients }));
+});
+
+it.each(["id", "sourceId"])("変更前のmL材料と旧gを複製・再編集できる（%s）", async key => {
+  const liquid = { ...RECIPE_INGREDIENT, name: "飲料", unit: "mL" as const };
+  const { grams, ...snapshot } = liquid;
+  const stored = { ...TEST_RECIPE, ingredients: [RECIPE_INGREDIENT, { ...snapshot, amount: grams }] };
+  const { from, builders } = db({ data: stored }, { data: stored });
+  const result = await saveRecipe({ ...draft, [key]: TEST_RECIPE.id, updatedAt: TEST_RECIPE.updated_at, ingredients: [RECIPE_INGREDIENT, liquid] });
+  expect(result).toMatchObject({ ok: true, data: { ingredients: [RECIPE_INGREDIENT, liquid] } });
+  expect(from.mock.calls).toEqual([["recipe_master"], ["recipe_master"]]);
+  expect(builders[1]![key === "id" ? "update" : "insert"]).toHaveBeenCalledWith(expect.objectContaining({ ingredients: stored.ingredients }));
 });
 
 it.each(["edit", "copy"])("食品が削除されても保存済みの栄養値を保って%sできる", async (mode) => {
