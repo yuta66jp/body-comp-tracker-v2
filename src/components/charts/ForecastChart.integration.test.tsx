@@ -15,8 +15,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 // recharts をモック
 jest.mock("recharts", () => ({
-  ComposedChart: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="recharts-composed-chart">{children}</div>
+  ComposedChart: ({ children, data }: { children: React.ReactNode; data: unknown }) => (
+    <div data-testid="recharts-composed-chart" data-series={JSON.stringify(data)}>{children}</div>
   ),
   Line:               () => <div data-testid="recharts-line" />,
   XAxis:              () => <div data-testid="recharts-xaxis" />,
@@ -30,7 +30,8 @@ jest.mock("recharts", () => ({
 }));
 
 import { ForecastChart } from "@/components/charts/ForecastChart";
-import type { Prediction } from "@/lib/supabase/types";
+import type { DashboardDailyLog, Prediction } from "@/lib/supabase/types";
+import { addDaysStr, toJstDateStr } from "@/lib/utils/date";
 
 // ─── テストフィクスチャ ──────────────────────────────────────────────────────
 
@@ -41,6 +42,27 @@ const basePrediction: Prediction = {
   model_version: "neuralprophet-v1",
   created_at: "2025-05-01T00:00:00Z",
 };
+
+const today = toJstDateStr();
+const day = (offset: number) => addDaysStr(today, offset)!;
+const log = (offset: number, weight: number) => ({ log_date: day(offset), weight }) as DashboardDailyLog;
+const series = (): { date: string; actual?: number; forecast?: number; ewTrend?: number }[] =>
+  JSON.parse(screen.getByTestId("recharts-composed-chart").dataset.series!);
+
+it("未来の行と無効な体重で実測日や予測開始日が変わらない", () => {
+  const predictions = [0, 1, 2].map(i => ({ ...basePrediction, ds: day(i) }));
+  const chart = (logs: DashboardDailyLog[]) => <ForecastChart logs={logs} sma7={[]} predictions={predictions} />;
+  const view = render(chart([log(0, 71)]));
+  const before = series();
+  view.rerender(chart([log(2, 73), log(0, 71)]));
+  expect(series()).toEqual(before);
+  expect(series().find(r => r.date === day(1))?.forecast).toBe(68.5);
+  view.rerender(chart([log(2, 73)]));
+  expect(series().some(r => r.actual != null)).toBe(false);
+  expect(series().find(r => r.date === day(1))?.forecast).toBe(68.5);
+  view.rerender(chart([log(-1, 71), log(0, 0), log(0, NaN), log(2, 73)]));
+  expect(series().find(r => r.date === today)?.forecast).toBe(68.5);
+});
 
 it("凡例は描画領域の外に置き、期間に合わせて予測の表示を切り替える", () => {
   render(<ForecastChart logs={[]} sma7={[]} predictions={[basePrediction]} />);
