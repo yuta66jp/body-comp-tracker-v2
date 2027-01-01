@@ -14,10 +14,12 @@
 
 下記は対象プロジェクトにリンクした作業環境で実行する。証明書のパスはローカル変数 `DB_CA_FILE` に絶対パスで設定し、接続 URI やプロファイルの設定が検証条件を上書きしていないことを確認する。
 
+`psql` は CLI のリンク先を引き継がない。対象経路の DNS ホスト名とポートを `PGHOST` と `PGPORT` に設定し、接続先 DB とユーザーを確認する。Unix ソケットのパスは指定しない。接続情報の表示は非公開の端末だけで確認する。
+
 | コマンド | 目的 | 成功の確認 |
 |---|---|---|
 | `PGSSLMODE=verify-full PGSSLROOTCERT="${DB_CA_FILE:?}" supabase migration list --linked` | CLI の接続確認 | リモートの移行履歴を読み取れ、終了コードが 0 になる |
-| `PGSSLMODE=verify-full PGSSLROOTCERT="${DB_CA_FILE:?}" psql -X -v ON_ERROR_STOP=1 -c 'SELECT 1'` | 設定済みの接続先で個人データを使わず疎通確認 | 新しいプロセスで 2 回実行し、両方で 1 が返る |
+| `PGSSLMODE=verify-full PGSSLROOTCERT="${DB_CA_FILE:?}" psql -X -h "${PGHOST:?}" -p "${PGPORT:?}" -v ON_ERROR_STOP=1 -c '\conninfo' -c 'SELECT 1'` | 個人データを使わず疎通確認 | 新しいプロセスで 2 回実行し、両方で指定の接続先と TLS 接続の表示を確認し、1 が返る |
 
 検証できないクライアントは切り替え前に更新する。証明書エラー時は CA の発行元・期限、接続ホスト、端末の時刻を確認し、検証を無効にして接続しない。
 
