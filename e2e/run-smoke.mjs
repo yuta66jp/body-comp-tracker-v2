@@ -189,6 +189,13 @@ try {
     checkGroup(["e2e/meal-units.spec.ts"], 2);
     console.log("Meal unit tests: 2 passed, 0 skipped");
   }
+  if (write) {
+    run("docker", ["exec", "-i", `supabase_db_${projectId}`, "psql", "-X", "-U", "postgres",
+      "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-v", `smoke_id=${userId}`],
+      { input: readFileSync("e2e/export-fixture.sql") });
+    checkGroup(["e2e/export.spec.ts"], 1);
+    console.log("Export tests: 1 passed, 0 skipped");
+  }
 } finally {
   // 毎回生成した専用 project_id の一時環境に限定する。
   cli("stop", "--project-id", projectId, "--no-backup");
