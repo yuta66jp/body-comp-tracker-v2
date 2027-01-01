@@ -1054,7 +1054,8 @@ export type CareerLog = Omit<CareerLogRow, "season_id" | "user_id"> & {
 /** menu_master.recipe JSONB の要素型 (旧版: {name, amount}) */
 export interface RecipeItem {
   name: string;   // food_master.name と対応
-  amount: number; // グラム数
+  amount: number;
+  unit?: "g" | "mL"; // 単位のない旧セットはg
 }
 
 /**

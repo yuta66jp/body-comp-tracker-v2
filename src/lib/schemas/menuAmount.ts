@@ -2,7 +2,13 @@ import type { RecipeItem } from "@/lib/supabase/types";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
 
 export const MENU_GRAMS = { min: 1, max: 9999 };
-export const MENU_AMOUNT_ERROR = "同じ食品の合計を含め、分量は1〜9999 gで入力してください（小数可）。";
+export const MENU_AMOUNT_ERROR = "単位を確認し、同じ食品の合計を含めて分量を1〜9999の範囲で入力してください（小数可）。";
+
+/** 単位が欠けた旧形式だけがg。未知の値や明示的なnullは置き換えが必要。 */
+export function menuUnit(item: Pick<RecipeItem, "unit">) {
+  if (item.unit === undefined) return "g";
+  return item.unit === "g" || item.unit === "mL" ? item.unit : null;
+}
 
 export function parseMenuAmount(raw: string) {
   return parseStrictNumber(raw, MENU_GRAMS);
@@ -20,12 +26,15 @@ export function addMenuAmounts(left: number, right: number) {
 
 export function validMenuAmounts(items: RecipeItem[]) {
   if (!Array.isArray(items)) return false;
-  const totals = new Map<string, number>();
+  const totals = new Map<string, RecipeItem>();
   for (const item of items) {
-    if (!item || !validMenuAmount(item.amount)) return false;
-    const total = addMenuAmounts(totals.get(item.name) ?? 0, item.amount);
-    if (!validMenuAmount(total)) return false;
-    totals.set(item.name, total);
+    if (!item || typeof item.name !== "string" || !item.name.trim() || !validMenuAmount(item.amount)) return false;
+    const previous = totals.get(item.name);
+    const unit = menuUnit(item);
+    if (!unit || (previous && menuUnit(previous) !== unit)) return false;
+    const amount = addMenuAmounts(previous?.amount ?? 0, item.amount);
+    if (!validMenuAmount(amount)) return false;
+    totals.set(item.name, { name: item.name, amount, unit });
   }
   return true;
 }

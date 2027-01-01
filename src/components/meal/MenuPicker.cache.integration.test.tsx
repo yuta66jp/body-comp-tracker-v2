@@ -35,7 +35,7 @@ it("再取得の応答順が逆でも保存前の100gを追加できず、200g�
   fireEvent.change(screen.getByLabelText("白米の分量 (g)"), { target: { value: "200" } });
   await act(async () => { fireEvent.click(screen.getByText("保存")); });
   await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-  expect(cache.get("menu_master")?.data).toEqual(menus(200));
+  expect(cache.get("menu_master")?.data).toEqual([{ name: "朝食", recipe: [{ name: "白米", amount: 200, unit: "g" }] }]);
   expect(add()).toBeNull();
   await act(async () => { finishNew(menus(200)); });
   await act(async () => { finishOld(menus(100)); });

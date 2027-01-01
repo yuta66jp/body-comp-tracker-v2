@@ -400,7 +400,7 @@ describe("セットの分量", () => {
       expect(screen.getByText("計 3 kcal")).toBeInTheDocument();
       fireEvent.click(screen.getByText("保存"));
       await screen.findByText("✓ セットを保存しました");
-      expect(mockInsertMenu).toHaveBeenCalledWith({ name: "新セット", recipe: [{ name: "鶏むね肉", amount: 2.5 }] });
+      expect(mockInsertMenu).toHaveBeenCalledWith({ name: "新セット", recipe: [{ name: "鶏むね肉", amount: 2.5, unit: "g" }] });
       act(() => { jest.advanceTimersByTime(1300); });
       fireEvent.click(screen.getAllByText("新セット")[0]!);
       expect(screen.getAllByText(/2.5g/).length).toBeGreaterThan(0);
@@ -428,7 +428,7 @@ describe("セットの分量", () => {
     fireEvent.click(screen.getByText("保存"));
     await screen.findByText("✓ セットを保存しました");
     expect(mockUpdateMenu).toHaveBeenCalledWith("鶏飯セット", {
-      name: "鶏飯セット", recipe: [{ name: "鶏むね肉", amount: 9999 }, { name: "白米", amount: 150 }],
+      name: "鶏飯セット", recipe: [{ name: "鶏むね肉", amount: 9999, unit: "g" }, { name: "白米", amount: 150, unit: "g" }],
     });
   });
 });
@@ -455,7 +455,7 @@ it("分量編集中の行を固定し、未追加分を無視して保存しな�
   fireEvent.click(screen.getByText("選択を取り消す"));
   fireEvent.click(screen.getByText("保存"));
   await waitFor(() => expect(mockUpdateMenu).toHaveBeenCalledWith("鶏飯セット", {
-    name: "鶏飯セット", recipe: [{ name: "鶏むね肉", amount: 100 }, { name: "白米", amount: 150 }],
+    name: "鶏飯セット", recipe: [{ name: "鶏むね肉", amount: 100, unit: "g" }, { name: "白米", amount: 150, unit: "g" }],
   }));
 });
 
@@ -501,8 +501,22 @@ it("未登録の食品を0扱いせず、分量を維持して代わりの単品
   fireEvent.click(screen.getByText("保存"));
   await screen.findByText("✓ セットを保存しました");
   expect(mockUpdateMenu).toHaveBeenCalledWith("補食", {
-    name: "補食", recipe: [{ name: "さつまいも", amount: 120 }, { name: "ホエイ", amount: 30 }],
+    name: "補食", recipe: [{ name: "さつまいも", amount: 120, unit: "g" }, { name: "ホエイ", amount: 30, unit: "g" }],
   });
+});
+
+it("参照先と単位の両方を失った材料も、分量を入力し直して修復できる", () => {
+  const stale = { name: "旧商品", amount: 30, unit: "不明" as "g" };
+  render(<MenuTable initialMenus={[{ name: "補食", recipe: [stale] }]} foods={FOODS} />);
+  fireEvent.click(screen.getByLabelText("補食の操作"));
+  fireEvent.click(screen.getAllByText("材料を修正")[0]!);
+  fireEvent.click(screen.getByLabelText("旧商品を置き換える"));
+  fireEvent.change(screen.getByLabelText("セットに追加する食品"), { target: { value: "白米" } });
+  fireEvent.click(screen.getByRole("option", { name: /白米 .*kcal/ }));
+  expect(screen.getByLabelText("置き換える")).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("セットに追加する分量 (g)"), { target: { value: "120" } });
+  fireEvent.click(screen.getByLabelText("置き換える"));
+  expect(screen.getByLabelText("白米の分量 (g)")).toHaveValue(120);
 });
 
 it("置き換えを取り消せて、再選択で同じ食品にまとめられる", () => {
@@ -527,8 +541,56 @@ it("セットの複製は元の分量を引き継ぎ、新規として保存す�
   fireEvent.click(screen.getByLabelText("鶏飯セットを複製"));
   fireEvent.click(screen.getByText("保存"));
   await screen.findByText("✓ セットを保存しました");
-  expect(mockInsertMenu).toHaveBeenCalledWith({ ...INITIAL_MENUS[0], name: "鶏飯セット（コピー）" });
+  expect(mockInsertMenu).toHaveBeenCalledWith({ recipe: INITIAL_MENUS[0]!.recipe.map(item => ({ ...item, unit: "g" })), name: "鶏飯セット（コピー）" });
   expect(mockUpdateMenu).not.toHaveBeenCalled();
+});
+
+it("2つのセットのうち確認した飲料だけを300mLとし、他の旧材料をgのまま保持する", async () => {
+  jest.clearAllMocks();
+  mockUpdateMenu.mockResolvedValue({ error: null });
+  mockInsertMenu.mockResolvedValue({ error: null });
+  const foods = [{ ...makeFoodMaster("飲料A"), unit: "mL" as const }, makeFoodMaster("飲料B")];
+  const menus = ["セットA", "セットB"].map(name => ({ name, recipe: [
+    { name: "飲料A", amount: 300 }, { name: "飲料B", amount: 120 },
+  ] }));
+  const recipe = [
+    { name: "飲料A", amount: 300, unit: "mL" as const },
+    { name: "飲料B", amount: 120, unit: "g" as const },
+  ];
+  const view = render(<MenuTable initialMenus={menus} foods={foods} />);
+  for (const { name } of menus) {
+    fireEvent.click(screen.getByLabelText(name + "の操作"));
+    fireEvent.click(screen.getAllByText("材料を修正")[0]!);
+    expect(screen.getByText(/飲料A（単位が異なります） 300g/)).toBeVisible();
+    fireEvent.click(screen.getByLabelText("飲料Aを置き換える"));
+    fireEvent.change(screen.getByLabelText("セットに追加する食品"), { target: { value: "飲料A" } });
+    fireEvent.click(screen.getByRole("option", { name: /飲料A .*100mL/ }));
+    const amount = screen.getByLabelText("セットに追加する分量 (mL)");
+    expect(amount).toHaveValue(null);
+    expect(screen.getByLabelText("置き換える")).toBeDisabled();
+    expect(screen.getByText(/mLで分量を入力し直してください/)).toBeVisible();
+    fireEvent.change(amount, { target: { value: "300" } });
+    fireEvent.click(screen.getByLabelText("置き換える"));
+    expect(screen.getByLabelText("飲料Aの分量 (mL)")).toHaveValue(300);
+    expect(screen.getByLabelText("飲料Bの分量 (g)")).toHaveValue(120);
+    await act(async () => { fireEvent.click(screen.getByText("保存")); });
+    expect(mockUpdateMenu).toHaveBeenLastCalledWith(name, { name, recipe });
+  }
+  view.unmount();
+  render(<MenuTable initialMenus={menus.map(menu => ({ ...menu, recipe }))} foods={foods} />);
+  fireEvent.click(screen.getByLabelText("セットBの操作"));
+  fireEvent.click(screen.getByLabelText("セットBを複製"));
+  expect(screen.getByLabelText("飲料Aの分量 (mL)")).toHaveValue(300);
+  fireEvent.change(screen.getByLabelText("セットに追加する食品"), { target: { value: "飲料A" } });
+  fireEvent.click(screen.getByRole("option", { name: /飲料A .*100mL/ }));
+  const amount = screen.getByLabelText("セットに追加する分量 (mL)");
+  fireEvent.change(amount, { target: { value: "9700" } });
+  expect(screen.getByLabelText("セットに食品を追加")).toBeDisabled();
+  fireEvent.change(amount, { target: { value: "10.5" } });
+  fireEvent.click(screen.getByLabelText("セットに食品を追加"));
+  expect(screen.getByLabelText("飲料Aの分量 (mL)")).toHaveValue(310.5);
+  await act(async () => { fireEvent.click(screen.getByText("保存")); });
+  expect(mockInsertMenu).toHaveBeenCalledWith({ name: "セットB（コピー）", recipe: [{ ...recipe[0], amount: 310.5 }, recipe[1]] });
 });
 
 it("元に戻す時に単品不足を検出したらセットを再表示しない", async () => {

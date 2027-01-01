@@ -83,11 +83,21 @@ describe("セットの分量をサーバー側でも検証する", () => {
     expect(db.insert).not.toHaveBeenCalled();
   });
 
+  it.each([undefined, "g", "L", null])("単位 %s の旧・不正な材料をmL食品に結合しない", async unit => {
+    const db = mockSupabaseAction();
+    db.in.mockResolvedValue({ data: [{ name: "飲料", unit: "mL" }] });
+    const payload = { name: "朝食", recipe: [{ name: "飲料", amount: 300, unit: unit as "g" }] };
+    expect((await insertMenu(payload)).error).toBeTruthy();
+    expect((await updateMenu("朝食", payload)).error).toBeTruthy();
+    expect(db.update).not.toHaveBeenCalled();
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
   it.each([1, 1.5, 9999])("範囲内の %s gをそのまま保存する", async amount => {
     const db = mockSupabaseAction();
     const recipe = [{ name: "食品", amount }];
     expect((await insertMenu({ name: "朝食", recipe })).error).toBeNull();
-    expect(db.insert).toHaveBeenCalledWith(expect.objectContaining({ recipe }));
+    expect(db.insert).toHaveBeenCalledWith(expect.objectContaining({ recipe: [{ name: "食品", amount, unit: "g" }] }));
   });
 });
 

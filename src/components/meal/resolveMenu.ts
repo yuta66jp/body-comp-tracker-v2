@@ -1,24 +1,31 @@
 import { calcCartTotals, type CartItem } from "@/components/meal/Cart";
-import { addMenuAmounts, validMenuAmounts } from "@/lib/schemas/menuAmount";
+import { addMenuAmounts, menuUnit, validMenuAmounts } from "@/lib/schemas/menuAmount";
+import { foodUnit } from "@/lib/foodNutrition";
 import type { FoodMaster, RecipeItem } from "@/lib/supabase/types";
 
 export function combineMenuItems(recipe: RecipeItem[]): RecipeItem[] {
   if (!validMenuAmounts(recipe)) return recipe;
-  const amounts = new Map<string, number>();
-  for (const { name, amount } of recipe) {
-    amounts.set(name, addMenuAmounts(amounts.get(name) ?? 0, amount));
+  const combined = new Map<string, RecipeItem>();
+  for (const item of recipe) {
+    const previous = combined.get(item.name);
+    combined.set(item.name, previous ? { ...item, amount: addMenuAmounts(previous.amount, item.amount) } : item);
   }
-  return Array.from(amounts, ([name, amount]) => ({ name, amount }));
+  return [...combined.values()];
 }
 
 export function resolveMenu(recipe: RecipeItem[], foods: Map<string, FoodMaster>) {
   const missing: string[] = [];
+  const mismatched: string[] = [];
   const items: CartItem[] = [];
-  if (!recipe.length || !validMenuAmounts(recipe)) return { items, missing, totals: null };
-  for (const { name, amount: grams } of combineMenuItems(recipe)) {
-    const food = foods.get(name);
-    if (food) items.push({ kind: "regular", food, grams });
-    else missing.push(name);
+  for (const item of combineMenuItems(recipe)) {
+    if (!item) continue;
+    const food = foods.get(item.name);
+    if (!food) missing.push(item.name);
+    else if (menuUnit(item) !== foodUnit(food)) mismatched.push(item.name);
+    else items.push({ kind: "regular", food, grams: item.amount });
   }
-  return { items, missing, totals: missing.length ? null : calcCartTotals(items) };
+  if (!recipe.length || missing.length || mismatched.length || !validMenuAmounts(recipe)) {
+    return { items: [], missing, mismatched, totals: null };
+  }
+  return { items, missing, mismatched, totals: calcCartTotals(items) };
 }
