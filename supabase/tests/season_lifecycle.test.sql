@@ -272,9 +272,10 @@ BEGIN
     NULL
   );
   SELECT updated_at INTO v_no_end_weight_updated_at FROM seasons WHERE id = v_no_end_weight_id;
-  UPDATE daily_logs
-     SET weight = NULL
-   WHERE user_id = '74200000-0000-0000-0000-000000000001';
+  -- 前季の実測は残したまま。開始値は引き継げても終了体重には含めない。
+  IF (SELECT start_weight FROM seasons WHERE id = v_no_end_weight_id) IS DISTINCT FROM 77 THEN
+    RAISE EXCEPTION 'Cut should retain the previous starting measurement';
+  END IF;
   PERFORM end_active_season(
     v_no_end_weight_id,
     v_no_end_weight_updated_at,
@@ -289,6 +290,24 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'season end must allow a missing end weight';
   END IF;
+
+  v_no_end_weight_id := start_or_switch_season(
+    NULL, NULL, '1901_Empty', 'Cut', '1901-03-01', '1901-03-31', 73, NULL
+  );
+  SELECT updated_at INTO v_no_end_weight_updated_at FROM seasons WHERE id = v_no_end_weight_id;
+  v_cut_id := start_or_switch_season(
+    v_no_end_weight_id, v_no_end_weight_updated_at, '1901_Next', 'Cut', '1901-03-02', '1901-03-31', 72,
+    '[{"month":"1901-03","targetWeight":73,"source":"auto_redistributed","requiredDeltaKg":-4,"actualWeight":null}]'::JSONB
+  );
+  IF NOT EXISTS (
+    SELECT 1 FROM seasons WHERE id = v_no_end_weight_id AND end_date = '1901-03-01' AND end_weight IS NULL
+  ) THEN
+    RAISE EXCEPTION 'switch must exclude measurements before the previous season';
+  END IF;
+  SELECT updated_at INTO v_cut_updated_at FROM seasons WHERE id = v_cut_id;
+  PERFORM end_active_season(v_cut_id, v_cut_updated_at, '1901-03-02',
+    '[{"month":"1901-03","targetWeight":72,"source":"auto_redistributed","requiredDeltaKg":-5,"actualWeight":null}]'::JSONB
+  );
 
   BEGIN
     PERFORM start_or_switch_season(

@@ -8,7 +8,7 @@ import { SeasonMonthlyGoalPlanSection } from "./SeasonMonthlyGoalPlanSection";
 
 interface SeasonSettingsSectionsProps {
   initialSeason: Season | null;
-  weightLogs: Array<{ log_date: string; weight: number | null }>;
+  weightLogs: Array<{ log_date: string; weight: number | null; season_id?: number | null }>;
   today: string;
   readError?: boolean;
   logsError?: boolean;

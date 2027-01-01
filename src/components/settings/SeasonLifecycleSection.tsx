@@ -29,6 +29,7 @@ import {
 interface WeightLog {
   log_date: string;
   weight: number | null;
+  season_id?: number | null;
 }
 
 interface SeasonLifecycleSectionProps {
@@ -109,10 +110,14 @@ export function SeasonLifecycleSection({
     [weightLogs, startInput.phase, startInput.startDate]
   );
   const switchEndDate = initialSeason ? addDaysStr(startInput.startDate, -1) : null;
-  const endWeight = useMemo(
-    () => latestWeightOnOrBefore(weightLogs, endDate),
-    [weightLogs, endDate]
-  );
+  const previewEndDate = mode === "switch" ? switchEndDate : endDate;
+  const endWeight = useMemo(() => {
+    if (!initialSeason || !previewEndDate) return null;
+    const logs = weightLogs.filter(log =>
+      log.season_id === initialSeason.id && log.log_date >= initialSeason.startDate
+    );
+    return latestWeightOnOrBefore(logs, previewEndDate);
+  }, [weightLogs, initialSeason, previewEndDate]);
   const deadlineEnded = initialSeason !== null && initialSeason.targetDate < today;
   const planStartDate = initialSeason?.monthlyPlanStartDate ?? initialSeason?.startDate;
   const month = today.slice(0, 7);
@@ -466,7 +471,7 @@ export function SeasonLifecycleSection({
                 <li>{startInput.name} / {startInput.phase}</li>
                 <li>開始日 {startInput.startDate}・開始体重 {formatWeight(startWeight)}</li>
                 <li>目標日 {startInput.targetDate}・目標体重 {startInput.targetWeight} kg</li>
-                {initialSeason && <li>現在のシーズンは {switchEndDate} で終了します</li>}
+                {initialSeason && <li>現在のシーズンは {switchEndDate} で終了します（終了時体重 {formatWeight(endWeight)}）</li>}
               </ul>
               <div className="mt-4 flex gap-2">
                 <button type="button" disabled={busy} onClick={() => void completeAction(() => startOrSwitchSeason(startInput), initialSeason ? "次のシーズンを開始しました" : "シーズンを開始しました")} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
@@ -488,7 +493,7 @@ export function SeasonLifecycleSection({
                 <input aria-label="終了日" type="date" min={initialSeason.startDate} max={today} className={inputClass} value={endDate} onChange={(event) => setEndDate(event.target.value)} />
               </LifecycleField>
               <p className="mt-2 text-xs text-slate-500">終了時体重: <strong>{formatWeight(endWeight)}</strong></p>
-              {endWeight === null && <p className="mt-2 text-xs text-amber-600">終了日以前の体重がないため、終了時体重は未記録になります。</p>}
+              {endWeight === null && <p className="mt-2 text-xs text-amber-600">シーズン期間内の体重がないため、終了時体重は未記録になります。</p>}
               <div className="mt-4 flex gap-2"><button type="button" onClick={confirmEnd} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white">終了内容を確認</button><button type="button" onClick={() => changeMode(null)} className="rounded-xl px-4 py-2 text-sm text-slate-500">キャンセル</button></div>
             </div>
           ) : (

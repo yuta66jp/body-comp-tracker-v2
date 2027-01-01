@@ -84,7 +84,7 @@ Dashboard は 18列中 16列を使用しており全列に近い。ただし:
 | `fetchTdeeDailyLogs(limit=180)` | `daily_logs` | 3列（log_date/weight/calories） | なし | log_date DESC LIMIT 180 | `QueryResult<TdeeDailyLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchLatestUpdatedAt()` | `daily_logs` | updated_at | なし | updated_at DESC LIMIT 1 | `string \| null \| undefined` | 0件は null、取得失敗は undefined（鮮度不明） |
 | `fetchSeasonHistoryDailyLogs()` | `daily_logs` | log_date, weight, season_id | なし | log_date ASC | `QueryResult<SeasonHistoryDailyLog[]>` | error banner + career_logs fallback |
-| `fetchDailyLogsForSettings()` | `daily_logs` | log_date, weight, calories, had_bowel_movement, work_mode, training_type, nutrition_status | なし | log_date ASC | `QueryResult<DataQualityLog[]>` | error banner 表示、空配列フォールバック |
+| `fetchDailyLogsForSettings()` | `daily_logs` | log_date, weight, calories, had_bowel_movement, work_mode, training_type, nutrition_status, season_id | なし | log_date ASC | `QueryResult<SettingsLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchCareerLogs()` | `career_logs` | `*` (全列) | なし | log_date ASC | `QueryResult<CareerLog[]>` | error banner 表示、空配列フォールバック |
 | `fetchCareerLogsForDashboard()` | `career_logs` | log_date, season, target_date | なし | log_date ASC | `Pick<CareerLog, ...>[]` | 空配列（ベストエフォート） |
 | `fetchPredictions()` | `predictions` | `*` (全列) | なし | ds ASC | `Prediction[]` | 空配列（ベストエフォート） |
@@ -257,11 +257,11 @@ raw fallback と記録日数は `calories > 0` の行だけを対象にする。
 
 ### 2-5. Settings (`src/app/settings/page.tsx`)
 
-**使用クエリ:** `fetchDailyLogsForSettings()` （食事状態・必須項目を含む7列）
+**使用クエリ:** `fetchDailyLogsForSettings()` （食事状態・必須項目・所属を含む8列）
 
-**実際に参照する列:** log_date, weight, calories
+**実際に参照する列:** log_date, weight, calories, had_bowel_movement, work_mode, training_type, nutrition_status, season_id
 
-**必要期間:** 全期間（DataQuality の28日・7日窓計算、currentWeight 取得 = 最新ログ）
+**必要期間:** 全期間（データ品質とシーズンの開始・終了時体重）
 
 **sort:** log_date ASC
 
@@ -329,8 +329,8 @@ Macro ページの stale 判定を廃止・簡略化する必要がある。
 - **位置づけ:** History 向けseason-aware query。他画面に流用しない。
 
 ### `fetchDailyLogsForSettings()`
-- **現在の用途:** Settings ページ専用（DataQuality 計算 + currentWeight 取得）
-- **取得列:** log_date, weight, calories（必要最小限）
+- **現在の用途:** Settings ページ専用（データ品質とシーズンの開始・終了時体重）
+- **取得列:** log_date, weight, calories, had_bowel_movement, work_mode, training_type, nutrition_status, season_id（終了時体重の所属確認）
 - **フォールバック:** QueryResult（DataQuality は主要表示のため error banner あり）
 - **位置づけ:** Settings 向け軽量クエリとして正当。他画面に流用しない。
 
