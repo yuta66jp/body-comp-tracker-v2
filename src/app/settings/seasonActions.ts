@@ -21,7 +21,7 @@ import { createClient, requireCurrentUser } from "@/lib/supabase/server";
 import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import type { Json } from "@/lib/supabase/types";
 import { addDaysStr, toJstDateStr } from "@/lib/utils/date";
-import { buildSeasonMonthlyPlanSnapshot } from "@/lib/utils/seasonMonthlyPlan";
+import { buildSeasonMonthlyPlanSnapshot, earliestGoalDate } from "@/lib/utils/seasonMonthlyPlan";
 import {
   MAX_BULK_MONTHLY_GAIN_KG,
   validateBulkMonthlyPlanLimit,
@@ -75,7 +75,7 @@ function databaseError(error: { code?: string; message: string }): SeasonLifecyc
     return { ok: false, error: "終了日はシーズン開始日から今日までの範囲で入力してください。", reason: "validation" };
   }
   if (message.includes("season_target_date_invalid")) {
-    return { ok: false, error: "目標日はシーズン開始日以降にしてください。", reason: "validation" };
+    return { ok: false, error: "目標日はシーズン開始日と計画開始日のうち、遅い方の日付以降を選んでください。", reason: "validation" };
   }
   if (message.includes("past_season_plan_override_immutable")) {
     return { ok: false, error: "過去月の手動設定は変更できません。画面を再読み込みしてください。", reason: "conflict" };
@@ -154,6 +154,10 @@ async function validateActiveBulkPlan(
     new Date(season.updated_at).getTime() !== new Date(input.expectedUpdatedAt).getTime()
   ) {
     return databaseError({ message: "active_season_changed" });
+  }
+  const minDate = earliestGoalDate(season.start_date, season.monthly_plan_start_date);
+  if (input.targetDate && input.targetDate < minDate) {
+    return validationError([{ field: "targetDate", message: `目標日は${minDate}以降にしてください` }]);
   }
   if (season.phase !== "Bulk") return null;
   if (

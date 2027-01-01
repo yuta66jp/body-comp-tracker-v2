@@ -30,11 +30,16 @@ export interface GoalChangePreview {
   removedOverrides: MonthlyGoalOverride[];
 }
 
+export function earliestGoalDate(startDate: string, planStartDate?: string | null): string {
+  return planStartDate && planStartDate > startDate ? planStartDate : startDate;
+}
+
 export function previewSeasonGoalChange(
   season: SeasonMonthlyPlanInput,
   targetDate: string,
   targetWeight: number
 ): GoalChangePreview | null {
+  if (targetDate < earliestGoalDate(season.startDate, season.planStartDate)) return null;
   const retainedOverrides = normalizeMonthlyGoalOverrides({
     overrides: season.overrides,
     planStartMonth: season.planStartMonth,

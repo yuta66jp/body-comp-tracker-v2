@@ -1,5 +1,6 @@
 import {
   buildSeasonMonthlyPlanSnapshot,
+  earliestGoalDate,
   previewSeasonGoalChange,
 } from "./seasonMonthlyPlan";
 
@@ -15,6 +16,15 @@ const season = {
 };
 
 describe("previewSeasonGoalChange", () => {
+  it("計画開始日とシーズン開始日の遅い日を含めて許可する", () => {
+    expect(earliestGoalDate("2026-03-15", null)).toBe("2026-03-15");
+    expect(earliestGoalDate("2026-03-15", "2026-03-01")).toBe("2026-03-15");
+    const bulk = { ...season, phase: "Bulk", planStartDate: "2026-04-14", planStartMonth: "2026-04" };
+    expect(previewSeasonGoalChange(bulk, "2026-04-13", 75)).toBeNull();
+    expect(previewSeasonGoalChange(bulk, "2026-04-14", 75)).not.toBeNull();
+    expect(previewSeasonGoalChange(bulk, "2026-04-15", 75)).not.toBeNull();
+  });
+
   it("新しい範囲内のoverrideを保持し、最終月と範囲外を削除対象にする", () => {
     const preview = previewSeasonGoalChange(
       {
