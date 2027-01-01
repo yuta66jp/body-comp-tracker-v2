@@ -102,8 +102,7 @@ Dashboard は 18列中 16列を使用しており全列に近い。ただし:
 - `src/lib/hooks/useDailyLogs.ts` に docstring を追加
   - client-side full read であること・MealLogger 専用であることを明記
   - Server Component は `src/lib/queries/dailyLogs.ts` を使うことを注記
-- `src/app/api/export/route.ts` の full read 箇所にコメントを追加
-  - CSV export のため全列必要であること・projection query 経路と別物であることを明記
+- `src/app/api/export/route.ts` に CSV export と画面用の projection query の経路が異なることを明記
 - `src/lib/queries/queryResult.ts` の `fetchTdeeDailyLogs` コメントを修正（LIMIT 30 → 180）
 
 **新設関数なし**: front SSR 側はすでに projection query 完全分離済みであり、
@@ -120,24 +119,25 @@ Dashboard は 18列中 16列を使用しており全列に近い。ただし:
 - full read（`select("*")`）は含まない
 - **ここを起点に新画面の query を追加すること**
 
-### full read が必要な経路（front SSR query 外）
+### front SSR query 外の読み取り経路
 
 | 経路 | ファイル | 用途 | クライアント種別 |
 |---|---|---|---|
 | Client SWR hook | `src/lib/hooks/useDailyLogs.ts` | MealLogger フォーム hydration | Browser → `/api/client-data` → Server Route Handler（httpOnly Auth cookie + RLS） |
-| CSV export route | `src/app/api/export/route.ts` | CSV ダウンロード（全列必要） | Server Route Handler（httpOnly Auth cookie + RLS） |
+| CSV export route | `src/app/api/export/route.ts` | 日次 CSV 用の指定列を取得 | Server Route Handler（httpOnly Auth cookie + RLS） |
 | ML batch enrich | `ml-pipeline/enrich.py` | TDEE 推定バッチ（log_date, weight, calories, nutrition_status） | Python supabase-py (service_role key) |
 | ML batch predict | `ml-pipeline/predict.py` | 体重予測バッチ（log_date, weight のみ） | Python supabase-py (service_role key) |
 
-### 各 full read が許容される理由
+### 経路ごとの取得範囲と用途
 
 **`useDailyLogs.ts`**: MealLogger は編集フォームのため、どの列が操作されるか事前に絞れない。
 Client Component の SWR だが、DB へ直接アクセスせず `/api/client-data?resource=daily_logs` を経由する。
 Route Handler 側の server-side Supabase client が httpOnly cookie の access token を渡し、RLS で owner scoped に絞る。
 Server Component SSR の projection 最適化とは別レイヤー。
 
-**`api/export/route.ts`**: CSV エクスポートはユーザーがバックアップ目的で全データを取得するもの。
-表示最適化の対象外であり、全列取得が機能要件。未ログイン時は 401 を返し、ログイン済み session の RLS 権限で自分の行だけを返す。
+**`api/export/route.ts`** は日次 CSV 用に日次記録と Google Health 日次指標の指定列を取得し、日付でまとめる。
+未ログイン時は 401 を返し、ログイン済み session の RLS 権限で自分の行だけを返す。
+取り込み可能な項目は [個人データの保存・削除・復旧](personal-data-retention.md) を参照。
 
 **`ml-pipeline/*.py`**: GitHub Actions cron で実行される Python バッチ。
 anon key ではなく service_role key を使用し、JS の query layer と完全に独立した経路。

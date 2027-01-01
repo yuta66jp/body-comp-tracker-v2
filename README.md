@@ -135,6 +135,7 @@ ForecastChart（`src/components/charts/ForecastChart.tsx`）は 3 タブ（7日 
 
 ### 設定（Settings）
 
+- [個人データの保存・削除・復旧](docs/personal-data-retention.md) に、Google Health の連携解除後に残る記録、CSV から戻せる項目、削除済み記録の扱いをまとめています。
 - 目標体重・大会日付・TDEE 設定などを管理
 - 保存は Server Action + shared schema（settingsSchema.ts）で一元処理
 - 読み取りは typed domain model（AppSettings）に変換して利用
