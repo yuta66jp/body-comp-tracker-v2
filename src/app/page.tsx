@@ -3,6 +3,7 @@
 export const revalidate = 0;
 
 import { tdeeAsOf, invalidTdeeNotice } from "@/lib/utils/calcTdee";
+import { homeBalanceNote } from "@/lib/utils/tdeeStatus";
 import { StatusNotice } from "@/components/ui/StatusNotice";
 import { WeeklySummary } from "@/components/dashboard/WeeklySummary";
 import { homeProgress } from "@/components/dashboard/homeProgress";
@@ -418,6 +419,9 @@ export default async function DashboardPage() {
               phase={phase}
               balancePhase={activeSeason?.phase ?? null}
               enrichedAvailability={enrichedAvailability}
+              balanceNote={estimate.invalid ? undefined : homeBalanceNote(
+                enrichedAvailability.status, estimate.date, today, avgTdee14d, weeklyReview.nutrition.avgCalories,
+              )}
               qualityMode={separateSeasonQuality ? "season" : "shared"}
             />
           </WeeklySummary>

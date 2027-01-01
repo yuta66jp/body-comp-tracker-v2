@@ -53,6 +53,25 @@ it.each([true, false])("無効な日を含む期間は収支を保留する（�
   expect(document.body).not.toHaveTextContent(/信頼度 高|1,543|786|757/);
 });
 
+it("前日までの収支を日付付きで示し、食事の事後編集があれば非表示", async () => {
+  const yesterday = addDaysStr(day, -1)!;
+  const input = payload("fresh", 14);
+  mockEnriched.mockReturnValue({ ...input, rows: input.rows.slice(0, -1).map(row => ({
+    ...row, avg_calories_7d: 2200,
+  })) });
+  const meal = { log_date: yesterday, weight: 72, calories: 2200, nutrition_status: "confirmed" };
+  mockRaw.mockReturnValueOnce(ok([meal]));
+  const view = render(await TdeePage());
+  const balance = () => screen.getByRole("group", { name: "エネルギー収支" });
+  expect(balance()).toHaveTextContent("−450");
+  expect(document.body).toHaveTextContent("本日分は集計待ちです。この時点の摂取量と収支を表示しています。");
+  expect(document.body).toHaveTextContent("保存済みの結果を読み直します");
+  mockRaw.mockReturnValueOnce(ok([{ ...meal, calories: 2100 }]));
+  view.rerender(await TdeePage());
+  expect(balance()).toHaveTextContent("—");
+  expect(document.body).not.toHaveTextContent("この時点の摂取量と収支");
+});
+
 it("正常0件は空の表示にし、計算前と区別する", async () => {
   mockRaw.mockReturnValueOnce(ok([]));
   mockEnriched.mockReturnValue(payload("unavailable", 0));
