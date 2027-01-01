@@ -709,6 +709,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
         {foodPickerOpen && (
           <div id="meal-food-picker" className="flex min-w-0 flex-col gap-3">
             <FoodPicker
+              cartItems={cartItems}
               onAdd={addFood} onAddSet={addFromMenu} onAddRecipe={addRecipe}
               tempForm={
                 <TempFoodForm key={date} form={tempDraft}
