@@ -11,13 +11,15 @@
  */
 
 import type { DashboardDailyLog } from "@/lib/supabase/types";
+import { CALORIES_HIGH_THRESHOLD, CALORIES_LOW_THRESHOLD, WEIGHT_JUMP_THRESHOLD_KG } from "./calcDataQuality";
 import { calcWeightTrend } from "./calcTrend";
-import { toJstDateStr, dateRangeStr, calcDaysLeft, addDaysStr } from "./date";
+import { daysBetween, toJstDateStr, dateRangeStr, calcDaysLeft, addDaysStr } from "./date";
 
 export interface ReadinessMetrics {
   /** 最新の体重エントリ (kg) */
   current_weight: number | null;
   current_weight_date?: string | null;
+  trendEvidence?: { days: number; continuous: boolean; jump: boolean };
   /** 直近7暦日の体重平均 (kg) */
   weight_7d_avg: number | null;
   /** 直近14暦日の体重平均 (kg) */
@@ -132,6 +134,15 @@ export function calcReadiness(
   const trendData = last14Dates
     .map((d) => ({ date: d, weight: logByDate.get(d)?.weight ?? null }))
     .filter((p): p is { date: string; weight: number } => p.weight !== null);
+  // 14日回帰のうち両週にまたがる7測定日を要求。3日連続の欠測後は新しい系列を待つ。
+  const trendEvidence = {
+    days: trendData.length,
+    continuous: trendData.length >= 7 &&
+      (daysBetween(trendData[0]!.date, trendData.at(-1)!.date) ?? 0) >= 7 &&
+      (daysBetween(trendData.at(-1)!.date, todayStr) ?? 14) < 3 &&
+      trendData.every((p, i) => i === 0 || (daysBetween(trendData[i - 1]!.date, p.date) ?? 14) <= 3),
+    jump: trendData.some((p, i) => i > 0 && Math.abs(p.weight - trendData[i - 1]!.weight) > WEIGHT_JUMP_THRESHOLD_KG),
+  };
   const weekly_rate_kg =
     trendData.length >= 2 ? calcWeightTrend(trendData).slope * 7 : null;
   // 2週あたり変化率: weekly_rate_kg × 2
@@ -169,6 +180,7 @@ export function calcReadiness(
 
   return {
     current_weight,
+    trendEvidence,
     current_weight_date: sortedWithWeight[0]?.log_date ?? null,
     weight_7d_avg,
     weight_14d_avg,
@@ -395,6 +407,25 @@ export function calcKcalCorrection(
   const paceGap = requiredRateKgPerWeek - actualRateKgPerWeek;
   const raw = (paceGap * 7200) / 7;
   return Math.round(raw / 50) * 50;
+}
+
+/** 表示上の保留条件。急な補正を丸めて提案せず、入力品質の既存閾値も共有する。 */
+export function intakeProposal(metrics: ReadinessMetrics, required: number | null, avg: number | null) {
+  const evidence = metrics.trendEvidence;
+  const held = (reason: string) => ({
+    correction: null, intake: null, reason: `直近14日の測定${evidence?.days ?? 0}日。${reason}`,
+  });
+  if (!evidence?.continuous) return held("測定が少ないか間隔が空いたため、試算を保留しています。");
+  const correction = calcKcalCorrection(metrics.weekly_rate_kg, required);
+  if (correction === null) return held("ペースを計算できるまで試算を保留しています。");
+  if (avg === null) return held("集計対象の食事がありません。摂取カロリーを記録して一日分を確定してください。");
+  const intake = Math.round(avg + correction);
+  // 平均の2割（補正と同じ50 kcal単位）を超える変更や一度に500 kcalを超える変更は、直近の傾きだけでは提案しない。
+  if (evidence.jump || !Number.isFinite(intake) || intake < CALORIES_LOW_THRESHOLD ||
+      intake > CALORIES_HIGH_THRESHOLD || Math.abs(correction) > Math.min(500, Math.round(avg * 0.2 / 50) * 50)) {
+    return held("変動幅または試算値が大きいため試算を保留しています。大会日と目標体重を見直してください。");
+  }
+  return { correction, intake, reason: null };
 }
 
 /** 表示前の差で判定し、体重の減算で生じる 0.2 kg 境界の浮動小数誤差だけを除く。 */
