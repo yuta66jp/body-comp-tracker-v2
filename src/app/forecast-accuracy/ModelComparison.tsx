@@ -3,7 +3,7 @@ import type { Week } from "@/lib/queries/weeklyForecasts";
 import { weeklyDefinition, type Horizon } from "@/lib/utils/weeklyForecast";
 import { kg, type Stage } from "@/lib/utils/weekMetrics";
 import { comparisonFor, reviewAgainst } from "@/lib/utils/weekComparison";
-import { modelName, muted, optionClass, panel, range, recipe } from "./presentation";
+import { exceptionReason, modelName, muted, optionClass, panel, range, recipe } from "./presentation";
 
 const columns = "grid-cols-[minmax(0,1fr)_auto_1rem] md:grid-cols-[2.4fr_1fr_1fr_1fr_1fr_1rem]";
 const value = (v: number | null, sign = false) => v == null ? "—" : kg(v, sign) + " kg";
@@ -61,7 +61,11 @@ export function ModelComparison({ rows, h, season, stage, setStage, report, seas
             <ChevronDown className="group-open:rotate-180" size={16} />
           </summary>
           <div className={"mb-2 space-y-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800 " + muted}>
-            <p>{recipe(row.model.config.weights) || modelName(row.id)}（{row.model.version}）</p>
+            <p>標準配合　{recipe(row.standard) || "未確認"}（{row.model.version}）</p>
+            {row.exceptions.map((item, i) => <p key={i}>
+              例外配合（{exceptionReason.get(item.branch)}）　{recipe(item.weights) || "未確認"}
+              {"　"}提供{item.served}週・未提供{item.withheld}週
+            </p>)}
             <p>P90　{value(row.common.p90)}　偏り　{value(row.common.bias, true)}</p>
             <p>提供率　{coverage}（{row.offered}/{row.opportunities}回）</p>
             <p>個別の平均のずれ　{value(row.individual.mae)}（{row.individual.count}週）</p>
