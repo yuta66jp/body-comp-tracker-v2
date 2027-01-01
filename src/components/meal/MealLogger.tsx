@@ -402,7 +402,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
   const changingNutrition = !!recordedNutrition && (hasCart || clearingNutrition);
   const invalidTotal = hasCart && !isRecordedCalories(totals.calories);
   // 新規行の初期版は null。版のない旧DBでのみ従来の保存方法を使う。
-  const canCreateOnce = newDate && supportsStatus && (!logs?.length || "nutrition_revision" in logs[0]);
+  const canCreateOnce = newDate && supportsStatus && (!logs?.[0] || "nutrition_revision" in logs[0]);
   const revision = canCreateOnce ? null : hydratedLog?.nutrition_revision;
   const saved = recordedNutrition ? hydratedLog : null;
   const canAppend = !!saved && !!revision;
