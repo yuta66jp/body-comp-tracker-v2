@@ -128,6 +128,25 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
     expect(period).not.toBeVisible();
   });
 
+  it.each([null, 8])("減量初日の目標と試算には以前の所属%sの記録を混ぜない", async prior => {
+    jest.mocked(fetchSeasons).mockResolvedValue({ kind: "ok", data: [{
+      ...season, phase: "Cut", startDate: "2026-08-30", targetDate: "2026-10-30", targetWeight: 79,
+    }] });
+    const data = makeLogs("2026-08-17").map(log => log.log_date === "2026-08-30"
+      ? { ...log, season_id: season.id, weight: 80, calories: 2250 }
+      : { ...log, season_id: prior, weight: 78.8 });
+    jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data });
+    render(await DashboardPage());
+    const kpi = jest.mocked(KpiCards).mock.calls[0]![0];
+    expect(kpi.goalReachResult.status).toBe("no_data");
+    expect(kpi.logs).toHaveLength(14);
+    expect(jest.mocked(GoalNavigator).mock.calls[0]![0]).toMatchObject({
+      metrics: { weight_7d_avg: 80, weekly_rate_kg: null }, avgCalories: 2250,
+    });
+    expect(screen.getByText(/今季の測定は直近14日で1日/)).toBeVisible();
+    expect(screen.queryByText(/大会目標の範囲内/)).toBeNull();
+  });
+
   it("減量の7日平均が70.143kgで目標70kgなら到達済みと週次の停滞を併記しない", async () => {
     jest.mocked(fetchSeasons).mockResolvedValue({ kind: "ok", data: [{
       ...season, phase: "Cut", targetDate: "2026-09-06", targetWeight: 70,
