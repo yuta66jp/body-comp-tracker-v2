@@ -38,7 +38,7 @@ import { AnalyticsStatusNote } from "@/components/analytics/AnalyticsStatusNote"
 import type { AnalyticsAvailability } from "@/lib/analytics/status";
 import { InsightCardList } from "@/components/ui/InsightCard";
 import { mealDaysLabel } from "@/lib/utils/nutritionRecord";
-import { deriveWeeklyInsightItems } from "@/lib/utils/weeklyInsights";
+import { calcBwRateStatus, deriveWeeklyInsightItems } from "@/lib/utils/weeklyInsights";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import {
   WEEKLY_REVIEW_FAT_CALORIES_RATIO_RANGE,
@@ -47,7 +47,7 @@ import {
 
 interface Props {
   data: WeeklyReviewData;
-  phase: string;
+  phase: string | null;
   balancePhase?: CurrentPhase | null;
   /** enriched_logs の新鮮さ（エネルギーバランス欄に補助注記を表示） */
   enrichedAvailability?: AnalyticsAvailability;
@@ -122,15 +122,6 @@ function calcRangeStatus(value: number, min: number, max: number): NutritionRang
   return "in_range";
 }
 
-function calcBwRateStatus(bwRatePct: number): BWRateStatus {
-  if (bwRatePct < 0)    return "gaining";
-  if (bwRatePct <= 0.25) return "very_slow";
-  if (bwRatePct < 0.5)  return "slow";
-  if (bwRatePct <= 1.0) return "recommended";
-  if (bwRatePct < 1.4)  return "slightly_fast";
-  return "too_fast";
-}
-
 // ─── ヘルパー ────────────────────────────────────────────────────────────────
 
 function fmt1(v: number | null): string {
@@ -192,17 +183,18 @@ function StatRow({
 // ─── メインコンポーネント ────────────────────────────────────────────────────
 
 export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailability, balanceNote, qualityMode = "all" }: Props) {
-  const isCut = phase !== "Bulk";
-  const bulkPlanPace = isCut ? null : data.bulkPlanPace ?? null;
+  const isCut = phase === "Cut";
+  const isBulk = phase === "Bulk";
+  const bulkPlanPace = isBulk ? data.bulkPlanPace ?? null : null;
   const stCfg = getBulkPacePresentation(bulkPlanPace);
   const statusLabel = stCfg.label;
   const StIcon = stCfg.icon;
 
   const { weight, nutrition, tdee, sleep, quality } = data;
-  const qualityNotEvaluated = !isCut && quality.totalDays === 0;
+  const qualityNotEvaluated = isBulk && quality.totalDays === 0;
   const qualityLabel = qualityNotEvaluated
     ? "品質 未評価（今シーズン0日分）"
-    : `品質 ${quality.score}/100${isCut ? "" : `（今シーズン${quality.totalDays}日分）`}`;
+    : `品質 ${quality.score}/100${!isBulk ? "" : `（今シーズン${quality.totalDays}日分）`}`;
   const cardio = data.cardio;
   const showCardio = cardio.hrv.avg7d !== null || cardio.rhr.avg7d !== null;
 
@@ -219,7 +211,7 @@ export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailabili
 
   // バランス色
   const balanceColor = tdee.balancePerDay === null ? "text-slate-400"
-    : getBalanceTextColor(tdee.balancePerDay, balancePhase === undefined ? (isCut ? "Cut" : "Bulk") : balancePhase);
+    : getBalanceTextColor(tdee.balancePerDay, balancePhase === undefined ? (isCut ? "Cut" : isBulk ? "Bulk" : null) : balancePhase);
 
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-none">
@@ -230,7 +222,7 @@ export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailabili
           <span className="text-sm font-bold text-slate-700 dark:text-slate-300">直近7日サマリー</span>
           <span className="text-xs text-slate-600 dark:text-slate-300">{data.weekLabel}</span>
         </div>
-        {!isCut && <span
+        {isBulk && <span
           className={`flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${stCfg.color} ${stCfg.bg}`}
         >
           <StIcon size={11} />
@@ -505,7 +497,8 @@ export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailabili
       {/* ── フッター ── */}
       <div className={`flex items-center justify-between border-t border-slate-50 bg-slate-50 px-5 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300${isCut ? "" : " flex-wrap gap-x-3 gap-y-1"}`}>
         <span>
-          {isCut
+          {weight.measuredDays14 !== undefined && <span>直近14日で体重測定{weight.measuredDays14}日。 </span>}
+          {!phase ? "直近7日とその前の7日間の平均を比較しています。" : isCut
             ? "%BW/週 = 14日線形回帰÷7日平均体重 / 大会までの必要ペースは絶対量（kg/2週）/ 直近7暦日ローリング集計 / あくまで推定値"
             : "Bulkの判定は月次計画上の前週比と実績前週比を比較 / 開始日を含めて14日目以降・各期間5日以上の体重記録が必要 / 今週＝今日を含む直近7日・前週＝その前7日（今シーズン内）/ あくまで推定値"}
         </span>

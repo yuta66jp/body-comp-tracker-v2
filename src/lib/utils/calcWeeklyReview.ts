@@ -79,6 +79,7 @@ export interface WeeklyNutrition {
 }
 
 export interface WeeklyWeight {
+  measuredDays14?: number;
   /** 直近 7 暦日の体重平均 (kg) */
   avg: number | null;
   /** 前 7 日 (7〜13 日前) の体重平均 (kg) */
@@ -601,7 +602,7 @@ export function calcWeeklyReview(
   qualityReport: DataQualityReport,
   options: {
     avgTdee14d?: number | null;
-    phase?: string;
+    phase?: string | null;
     cutGoalAchieved?: boolean;
     today?: string;
     googleHealthMetrics?: GoogleHealthDailyMetricForDisplay[];
@@ -644,6 +645,7 @@ export function calcWeeklyReview(
       : null;
 
   const weight: WeeklyWeight = {
+    measuredDays14: metrics.trendEvidence?.days,
     avg: avgWeight,
     prevAvg,
     change: metrics.weight_change_7d,
@@ -798,13 +800,13 @@ export function calcWeeklyReview(
   const stagnation = calcStagnation(
     metrics.weight_change_7d,
     metrics.weekly_rate_kg,
-    phase
+    phase ?? undefined
   );
 
   if (phase === "Cut" && options.cutGoalAchieved) stagnation.level = "achieved";
 
   // ── Findings ──
-  const findings = generateFindings(
+  const findings = phase === null ? [] : generateFindings(
     weight,
     nutrition,
     tdee,

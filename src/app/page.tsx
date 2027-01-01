@@ -305,7 +305,7 @@ export default async function DashboardPage() {
     {
       today,
       avgTdee14d,
-      phase,
+      phase: activeSeason?.phase ?? null,
       cutGoalAchieved: phase === "Cut" && goalReachResult.status === "achieved",
       googleHealthMetrics,
       bulkPlanPace,
@@ -441,7 +441,7 @@ export default async function DashboardPage() {
             />}
             <WeeklyReviewCard
               data={weeklyReview}
-              phase={phase}
+              phase={activeSeason?.phase ?? null}
               balancePhase={activeSeason?.phase ?? null}
               enrichedAvailability={enrichedAvailability}
               balanceNote={estimate.invalid ? undefined : homeBalanceNote(
