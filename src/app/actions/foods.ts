@@ -2,6 +2,7 @@
 
 import { createClient, requireCurrentUser } from "@/lib/supabase/server";
 import { AUTH_REQUIRED_MESSAGE, isAuthRequiredError } from "@/lib/auth/actionErrors";
+import { foodInputError, foodUnit } from "@/lib/foodNutrition";
 import { revalidateAfterFoodMutation } from "@/lib/cache/revalidate";
 import type { Database, Json } from "@/lib/supabase/types";
 import { MENU_AMOUNT_ERROR, validMenuAmounts } from "@/lib/schemas/menuAmount";
@@ -31,27 +32,49 @@ export async function insertFood(payload: FoodMasterInsert): Promise<FoodActionR
   const auth = await getCurrentUserIdForFoodAction();
   if (!auth.ok) return { error: auth.error, reason: auth.reason };
 
+  const invalid = foodInputError(payload);
+  if (invalid) return { error: invalid };
+  const { name, category, calories, protein, fat, carbs, unit, nutrition_source } = payload;
   const supabase = await createClient();
-  const { error } = await supabase.from("food_master").insert({ ...payload, user_id: auth.userId });
+  const { error } = await supabase.from("food_master").insert({
+    name, category, calories, protein, fat, carbs, unit, nutrition_source, user_id: auth.userId,
+  });
   if (!error) revalidateAfterFoodMutation();
   return { error: error?.message ?? null };
 }
 
-/** 保存名はセットの参照キー。許可した栄養値とカテゴリだけを変更する。 */
-export async function updateFood(name: string, payload: FoodMasterInsert): Promise<FoodActionResult> {
+/** 保存名はセットの参照キー。既存単位の付け替えは行わない。 */
+export async function updateFood(name: string, payload: FoodMasterInsert, original?: FoodMasterInsert): Promise<FoodActionResult> {
   const auth = await getCurrentUserIdForFoodAction();
   if (!auth.ok) return { error: auth.error, reason: auth.reason };
 
   const { calories, protein, fat, carbs, category } = payload;
   if (!name.trim() || name !== payload.name) return { error: "登録済みの食品名は変更できません。" };
-  if (![calories, protein, fat, carbs].every(value => typeof value === "number" && Number.isFinite(value) && value >= 0)) {
-    return { error: "栄養値には0以上の数値を入力してください。" };
-  }
+  const invalid = foodInputError(payload);
+  if (invalid) return { error: invalid };
+  const source = payload.nutrition_source;
+  const changes = {
+    calories, protein, fat, carbs,
+    ...(category !== undefined ? { category: category?.trim() || null } : {}),
+    ...(source !== undefined ? { nutrition_source: source } : {}),
+  };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("food_master")
-    .update({ calories, protein, fat, carbs, category: category?.trim() || null })
-    .eq("user_id", auth.userId).eq("name", name).select("name").maybeSingle();
-  if (error || !data) return { error: error?.message ?? "更新対象が見つかりません。一覧を更新してください。" };
+  let query = supabase.from("food_master").update(changes)
+    .eq("user_id", auth.userId).eq("name", name).eq("unit", foodUnit(payload));
+  if (original) {
+    for (const key of ["calories", "protein", "fat", "carbs", "category"] as const) {
+      const old = original[key];
+      query = old == null ? query.is(key, null) : query.eq(key, old);
+    }
+    query = original.nutrition_source == null
+      ? query.is("nutrition_source", null)
+      : query.filter("nutrition_source", "eq", JSON.stringify(original.nutrition_source));
+  } else if (source === undefined) {
+    // 旧画面で出典に紐付く栄養値だけが変更されるのを防ぐ。
+    query = query.is("nutrition_source", null);
+  }
+  const { data, error } = await query.select("name").maybeSingle();
+  if (error || !data) return { error: error?.message ?? "更新対象が変更されています。一覧を更新して確認してください。" };
   revalidateAfterFoodMutation();
   return { error: null };
 }
