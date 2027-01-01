@@ -86,9 +86,15 @@ function databaseError(error: { code?: string; message: string }): SeasonLifecyc
   ) {
     return { ok: false, error: "月次計画の内容を確認してください。", reason: "validation" };
   }
+  if (error.code === "23P01") {
+    return {
+      ok: false,
+      error: "シーズン期間が重なっています。シーズン比較で前の終了日を確認し、その翌日以降を開始日にしてください。",
+      reason: "validation",
+    };
+  }
   if (
     error.code === "23505" ||
-    error.code === "23P01" ||
     message.includes("season_settings_owner_conflict")
   ) {
     return {

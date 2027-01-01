@@ -17,7 +17,10 @@ jest.mock("@/app/settings/seasonActions", () => ({
   saveSeasonPlanOverrides: jest.fn(),
 }));
 jest.mock("@/app/settings/actions", () => ({ saveSettings: jest.fn() }));
-jest.mock("@/lib/queries/seasons", () => ({ fetchActiveSeason: jest.fn(async () => ({ kind: "ok", data: mockSeason })) }));
+jest.mock("@/lib/queries/seasons", () => ({
+  ...jest.requireActual("@/lib/queries/seasons"),
+  fetchSeasons: jest.fn(async () => ({ kind: "ok", data: mockSeason ? [mockSeason] : [] })),
+}));
 jest.mock("@/lib/queries/settings", () => ({
   fetchSettingsRows: jest.fn(async () => ({ kind: "ok", data: [{ key: "height_cm", value_num: Number(mockHeight), value_str: null }] })),
 }));
@@ -39,7 +42,7 @@ import { saveSettings } from "./actions";
 import { updateSeasonGoal, updateSeasonPlanStart } from "./seasonActions";
 import { fetchSettingsRows } from "@/lib/queries/settings";
 import { fetchDailyLogsForSettings } from "@/lib/queries/dailyLogs";
-import { fetchActiveSeason } from "@/lib/queries/seasons";
+import { fetchSeasons } from "@/lib/queries/seasons";
 
 const initialSeason: Season = {
   id: 20,
@@ -76,6 +79,16 @@ describe("SettingsPageの通常設定の読み込み", () => {
     mockSeason = { ...initialSeason };
     mockHeight = "170";
     jest.mocked(saveSettings).mockResolvedValue({ ok: true });
+  });
+
+  it("今日終了した場合は翌日の開始を案内し、終了日の訂正先を示す", async () => {
+    jest.mocked(fetchSeasons).mockResolvedValueOnce({
+      kind: "ok", data: [{ ...initialSeason, status: "completed", endDate: "2026-09-05" }],
+    });
+    render(await SettingsPage());
+    expect(screen.getByRole("button", { name: "シーズンを開始" })).toBeDisabled();
+    expect(screen.getByText(/最短の開始日は2026-09-06です。/)).toHaveTextContent("本日は開始できません");
+    expect(screen.getByRole("link", { name: "シーズン比較" })).toHaveAttribute("href", "/history");
   });
 
   it("増量開始前を除き、入力中の食事を日付と値付きで案内する", async () => {
@@ -190,7 +203,7 @@ describe("SettingsPageの通常設定の読み込み", () => {
 
   it.each(["ログ", "シーズン"])("%sの取得失敗時も、取得済みの通常設定を明示的に消去できる", async (source) => {
     if (source === "ログ") jest.mocked(fetchDailyLogsForSettings).mockResolvedValueOnce(failure);
-    else jest.mocked(fetchActiveSeason).mockResolvedValueOnce(failure);
+    else jest.mocked(fetchSeasons).mockResolvedValueOnce(failure);
     render(await SettingsPage());
     expect(screen.getByPlaceholderText("170")).toHaveValue(170);
     fireEvent.change(screen.getByPlaceholderText("170"), { target: { value: "" } });

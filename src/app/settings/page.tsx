@@ -11,7 +11,7 @@ import { SeasonSettingsSections } from "@/components/settings/SeasonSettingsSect
 import { calcDataQuality } from "@/lib/utils/calcDataQuality";
 import { fetchSettingsRows } from "@/lib/queries/settings";
 import { fetchDailyLogsForSettings } from "@/lib/queries/dailyLogs";
-import { fetchActiveSeason } from "@/lib/queries/seasons";
+import { fetchSeasons, selectActiveSeason } from "@/lib/queries/seasons";
 import { toJstDateStr } from "@/lib/utils/date";
 import { PageShell } from "@/components/ui/PageShell";
 import {
@@ -37,14 +37,18 @@ export default async function SettingsPage() {
   const today = toJstDateStr();
   const user = await getCurrentUser();
 
-  const [settingsRowsResult, logsResult, activeSeasonResult, googleHealthStatus] = await Promise.all([
+  const [settingsRowsResult, logsResult, seasonsResult, googleHealthStatus] = await Promise.all([
     fetchSettingsRows(),
     fetchDailyLogsForSettings(),
-    fetchActiveSeason(),
+    fetchSeasons(),
     fetchGoogleHealthStatusForSettings(user?.id ?? null),
   ]);
 
   const logs = logsResult.kind === "ok" ? logsResult.data : [];
+  const activeSeasonResult = seasonsResult.kind === "ok" ? selectActiveSeason(seasonsResult.data) : seasonsResult;
+  const lastEndDate = seasonsResult.kind === "ok"
+    ? seasonsResult.data.findLast(season => season.status === "completed")?.endDate
+    : null;
   const activeSeason = activeSeasonResult.kind === "ok" ? activeSeasonResult.data : null;
   const startDate = activeSeason?.phase === "Bulk"
     ? (activeSeason.monthlyPlanStartDate && activeSeason.monthlyPlanStartDate > activeSeason.startDate
@@ -78,7 +82,7 @@ export default async function SettingsPage() {
           data: logsError ? "記録を再読み込み" : "書き出し・取り込み",
         }}
         panels={{
-          season: <SeasonSettingsSections initialSeason={activeSeason} weightLogs={logs}
+          season: <SeasonSettingsSections initialSeason={activeSeason} lastEndDate={lastEndDate} weightLogs={logs}
             logsError={logsError} today={today} readError={activeSeasonResult.kind === "error"} />,
           macro: form("macro"),
           profile: form("profile"),
