@@ -104,6 +104,27 @@ describe("月途中の大会日と月末目標", () => {
   });
 });
 
+describe("週次のペースと所見", () => {
+  it.each([[0.7, "増加傾向"], [-1.4, "速すぎ"]] as const)("毎週%s kgの方向と速度をそろえる", (gain, label) => {
+    renderPanels({ logs: makeLogs(gain), phase: "Cut", goal: 68 });
+    const weekly = screen.getByTestId("weekly");
+    expect(weekly).toHaveTextContent(label);
+    expect(weekly).not.toHaveTextContent(/順調に減量中|横ばい傾向/);
+    expect(weekly).toHaveTextContent("直近14日で体重測定14日");
+    const metrics = calcReadiness(makeLogs(gain), { contest_date: "2026-09-01", goal_weight: 68 }, today);
+    expect(homeProgress(metrics, "Cut", 68)).not.toContain("順調");
+    if (gain < 0) expect(homeProgress(metrics, "Cut", 68)).toContain("速すぎ");
+  });
+  it("シーズンを取得できないときは実測と判定待ちを示す", () => {
+    const logs = makeLogs(0.7);
+    const data = calcWeeklyReview(logs, calcReadiness(logs, {}, today), calcDataQuality(logs, today),
+      { today, phase: null, avgTdee14d: 2700 });
+    const { container } = render(<WeeklyReviewCard data={data} phase={null} />);
+    expect(container).toHaveTextContent("ペースの判定を保留");
+    expect(container).not.toHaveTextContent(/減量方向|増量方向|増加傾向|大会まで|増量ペース/);
+  });
+});
+
 describe("ホームの期間別の判定", () => {
   const metrics = calcReadiness(makeLogs(0), { contest_date: "2026-05-26", goal_weight: 74.7 }, today);
   it("横ばいと必要ペースへの遅れを区別し、月末の許容幅を示す", () => {
@@ -135,6 +156,8 @@ describe("Cutの目標達成ナビの摂取量", () => {
     logs[1]!.weight = weight;
     const { nav } = renderPanels({ logs, phase: "Cut", goal: 72, deadline: "2026-06-13" });
     expect(nav.getByText(/測定2日.*保留/)).toBeVisible();
+    expect(screen.getByTestId("weekly")).not.toHaveTextContent(/増加傾向|速すぎ|順調に減量/);
+    expect(nav.queryByText("必要ペース以上")).toBeNull();
     expect(nav.queryByText(/推奨調整|調整後の試算|kcal.*推奨/)).toBeNull();
   });
 

@@ -63,7 +63,7 @@ const STATUS_CONFIG = {
     icon: CheckCircle2,
   },
   on_track: {
-    label: "順調",
+    label: "必要ペース以上",
     color: "text-emerald-600 dark:text-emerald-400",
     bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-700/50",
     icon: CheckCircle2,
@@ -241,7 +241,8 @@ export function GoalNavigator({
     daysLeft2W !== null && daysLeft2W >= 0 && daysLeft2W < PACE_CALC_MIN_DAYS;
 
   // ── 実績ペース (kg/2週) ──
-  const actualRateKg2W = metrics.weekly_rate_kg_per_2weeks;
+  const actualRateKg2W = isCut && metrics.trendEvidence?.continuous === false
+    ? null : metrics.weekly_rate_kg_per_2weeks;
   const displayedActualChange = isCut ? actualRateKg2W : bulkPlanPace?.actualChangeKg ?? null;
 
   // ── ペース差 (actual - required): 正=遅れ(Cut), 正=先行(Bulk) によって意味が変わる ──

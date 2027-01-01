@@ -84,9 +84,18 @@ function hrvDeviationInsight(deviationPct: number): {
  * 集計ロジック (calcWeeklyReview) は変更しない。
  * 所見の内容は generateFindings と同等だが、カード表示向けに構造化する。
  */
+export function calcBwRateStatus(bwRatePct: number) {
+  if (bwRatePct < 0) return "gaining";
+  if (bwRatePct <= 0.25) return "very_slow";
+  if (bwRatePct < 0.5) return "slow";
+  if (bwRatePct <= 1.0) return "recommended";
+  if (bwRatePct < 1.4) return "slightly_fast";
+  return "too_fast";
+}
+
 export function deriveWeeklyInsightItems(
   data: WeeklyReviewData,
-  phase: string,
+  phase: string | null,
   qualityMode: "all" | "season" | "shared" = "all",
 ): InsightItem[] {
   const items: InsightItem[] = [];
@@ -96,7 +105,13 @@ export function deriveWeeklyInsightItems(
 
   // ── 1. 体重トレンド ──────────────────────────────────────────────────────
   {
-    if (bulkPlanPace) {
+    if (!phase) {
+      items.push({
+        status: "neutral",
+        title: weight.avg === null ? "体重データ不足" : `今週平均 ${weight.avg.toFixed(1)} kg`,
+        detail: "シーズンを確認できないため、ペースの判定を保留しています。",
+      });
+    } else if (bulkPlanPace) {
       const statusMap = {
         on_plan: "ok",
         slow: "caution",
@@ -157,7 +172,7 @@ export function deriveWeeklyInsightItems(
       suspected:         "alert",
       data_insufficient: "neutral",
     };
-    const status = statusMap[stagnation.level] ?? "neutral";
+    let status = statusMap[stagnation.level] ?? "neutral";
 
     const stateLabel: Record<string, string> = {
       achieved:          "減量目標に到達",
@@ -166,7 +181,20 @@ export function deriveWeeklyInsightItems(
       suspected:         "体重が横ばい傾向",
       data_insufficient: "データ不足（継続記録で改善）",
     };
-    const label = stateLabel[stagnation.level] ?? "";
+    const rate = weight.bwRatePctPerWeek === null ? null : calcBwRateStatus(weight.bwRatePctPerWeek);
+    let label = stateLabel[stagnation.level] ?? "";
+    if (stagnation.level !== "achieved" && stagnation.level !== "data_insufficient") {
+      if (rate === "gaining" || rate === "too_fast") {
+        label = rate === "gaining" ? "増加傾向" : "減量ペースが速すぎます";
+        status = "alert";
+      } else if (rate === "slightly_fast") {
+        label = "減量ペースがやや速めです";
+        status = "caution";
+      } else if (stagnation.level === "advancing" && (rate === "slow" || rate === "very_slow")) {
+        label = "減量ペースがやや緩め";
+        status = "caution";
+      }
+    }
 
     // title: 数値ファクト
     let title: string;
@@ -187,7 +215,7 @@ export function deriveWeeklyInsightItems(
         : label;
 
     let detail: string | undefined;
-    if (stagnation.level === "suspected") {
+    if (stagnation.level === "suspected" && rate !== "gaining") {
       const action = isCut
         ? "カロリー設定・活動量の見直しを検討"
         : "摂取カロリーを増やすことを検討";
@@ -198,7 +226,7 @@ export function deriveWeeklyInsightItems(
 
     // qualityNote を detail に追記 (全レベルで表示 — advancing でも品質注記がある場合がある)
     // 旧 WeeklyReviewCard では qualityNote は常に警告ボックスで表示されていたため同等の可視性を維持する
-    if (stagnation.qualityNote) {
+    if (stagnation.qualityNote && rate !== "gaining") {
       detail = detail
         ? `${detail} / ※ ${stagnation.qualityNote}`
         : `※ ${stagnation.qualityNote}`;
@@ -218,7 +246,10 @@ export function deriveWeeklyInsightItems(
       let status: InsightStatus;
       let title: string;
 
-      if (isBalanced(bal)) {
+      if (!phase) {
+        status = "neutral";
+        title = `収支 ${balStr}`;
+      } else if (isBalanced(bal)) {
         status = "neutral";
         title = `収支 ${balStr}（概ね均衡）`;
       } else if (bal < 0) {
@@ -362,7 +393,7 @@ export function deriveWeeklyInsightItems(
 
     const hasCheatOrRefeed = specialDays.cheatDays + specialDays.refeedDays > 0;
     const detail =
-      hasCheatOrRefeed && stagnation.level === "suspected"
+      phase && hasCheatOrRefeed && stagnation.level === "suspected"
         ? "一時的な水分増加が停滞に見えている可能性あり"
         : "体重変動の一因として参考にしてください";
 
