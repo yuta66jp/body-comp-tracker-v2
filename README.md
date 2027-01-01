@@ -339,13 +339,14 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
 ### 2. DB スキーマを初期化する（新規環境の場合）
 
 クリーンな Supabase project に対してスキーマを初期構築するには、Supabase CLI でマイグレーションを適用する。
+リモート DB に接続する前に、[DB 接続の確認手順](docs/database-tls.md) に従って対象プロジェクトと TLS 設定を確認する。`PROJECT_REF` には対象の参照 ID、`DB_CA_FILE` には対応する CA 証明書の絶対パスを指定する。
 
 ```bash
 # Supabase project にリンク（初回のみ）
-npx supabase link --project-ref <project-ref>
+PGSSLMODE=verify-full PGSSLROOTCERT="${DB_CA_FILE:?}" npx supabase link --project-ref "${PROJECT_REF:?}"
 
 # supabase/migrations/ を本番 DB に適用
-npx supabase db push
+PGSSLMODE=verify-full PGSSLROOTCERT="${DB_CA_FILE:?}" npx supabase db push
 ```
 
 `supabase/migrations/` だけで以下のテーブル・関数・RLS policy・トリガーが再現される:
@@ -369,12 +370,12 @@ RPC 関数 `save_daily_log_partial` は `20260315000003_fix_save_daily_log_parti
 `supabase/migrations/` にファイルを追加したら、必ず続けて以下を実行する:
 
 ```bash
-npx supabase db push
+PGSSLMODE=verify-full PGSSLROOTCERT="${DB_CA_FILE:?}" npx supabase db push
 ```
 
 > **備考**: 既に本番 DB に後続の migration が適用済みの状態で、より古いタイムスタンプの migration を追加した場合（例: 初期 create migration の遡及追加）は `--include-all` フラグが必要になる。
 > ```bash
-> npx supabase db push --include-all
+> PGSSLMODE=verify-full PGSSLROOTCERT="${DB_CA_FILE:?}" npx supabase db push --include-all
 > ```
 > 遡及追加 migration は `CREATE TABLE IF NOT EXISTS` / `DO $$ EXCEPTION WHEN duplicate_object` などで冪等に書くこと。
 
