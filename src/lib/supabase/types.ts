@@ -1070,6 +1070,8 @@ export interface EnrichedLogPayloadRow {
   weight_sma7: number | null;
   /** 推定 TDEE (kcal/日)。canonical source: enrich.py */
   tdee_estimated: number | null;
+  /** 推定候補が非正・非有限で除外された日。旧形式にはない。 */
+  tdee_invalid?: boolean;
   /** 後方 7 日の推定 TDEE 平均 (kcal/日)。enrich.py で事前計算済み。短期変化確認用。 */
   avg_tdee_7d?: number | null;
   /** 後方 14 日の推定 TDEE 平均 (kcal/日)。enrich.py で事前計算済み。傾向判断用の基準線。 */

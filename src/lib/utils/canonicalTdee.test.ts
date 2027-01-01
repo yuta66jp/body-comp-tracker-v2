@@ -16,6 +16,12 @@ it("未計算・全件未来なら推定を返さず、未来が混じっても�
   expect(result.rows).toHaveLength(14);
 });
 
+it.each([-786, 0, Infinity, NaN])("不正な日別推定 %d を含む旧平均と直近14日の収支を使わない", value => {
+  const broken = rows.map((row, i) => i === 0 ? { ...row, tdee_estimated: value } : row);
+  expect(tdeeAsOf(broken, today)).toMatchObject({ invalid: true, avg7: 2400, avg14: null });
+  expect(tdeeAsOf([...broken, { ...rows[0]!, log_date: "2026-12-31" }], "2026-12-31").invalid).toBe(false);
+});
+
 it("明示的な欠損を旧形式や過去の推定で補わない", () => {
   const last = { ...rows.at(-1)!, avg_tdee_7d: 2510, avg_tdee_14d: null };
   expect(tdeeAsOf([...rows.slice(0, -1), last], today).avg14).toBeNull();

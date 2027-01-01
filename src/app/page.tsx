@@ -2,7 +2,7 @@
 // 設定ページ (settings/page.tsx) と同じ revalidate = 0 とすることで判定一致を保証する。
 export const revalidate = 0;
 
-import { tdeeAsOf } from "@/lib/utils/calcTdee";
+import { tdeeAsOf, invalidTdeeNotice } from "@/lib/utils/calcTdee";
 import { StatusNotice } from "@/components/ui/StatusNotice";
 import { WeeklySummary } from "@/components/dashboard/WeeklySummary";
 import { homeProgress } from "@/components/dashboard/homeProgress";
@@ -199,7 +199,7 @@ export default async function DashboardPage() {
       ? readinessMetrics.days_to_contest - daysNeeded
       : null;
 
-  const avgTdee14d = enrichedAvailability.status === "fresh" && estimate.date === today
+  const avgTdee14d = enrichedAvailability.status === "fresh" && estimate.date === today && !estimate.invalid
     ? estimate.avg14 : null;
 
   // 今月目標進捗の比較値: 最新体重優先 (単日ノイズ込みの実測値で進捗を把握する)
@@ -395,6 +395,7 @@ export default async function DashboardPage() {
             progress={homeProgress(weeklyReadinessMetrics, activeSeason?.phase ?? null, goalWeight ?? null, bulkPlanPace)}
             warning={[
               monthlyGoalProgress.dashboardWarningLabel,
+              estimate.invalid ? invalidTdeeNotice : null,
               enrichedAvailability.status === "error" ? "推定消費量の取得に失敗しました" : null,
             ].filter(Boolean).join(" ・ ")}
           >

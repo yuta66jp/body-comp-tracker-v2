@@ -327,16 +327,25 @@ export function buildTdeeInterpretation(
   return `${direction} ${comparison}`;
 }
 
+export function invalidTdee(row: EnrichedLogPayloadRow) {
+  const value = row.tdee_estimated;
+  return !!row.tdee_invalid || (value !== null && (!Number.isFinite(value) || value <= 0));
+}
+
+export const invalidTdeeNotice = "直近14日間に消費量を推定できない値があるため、収支と信頼度の判定を保留しています。";
+
 /** バッチが明示した null は算出不能。平均列自体がない旧データだけを暦日で補う。 */
 export function batchTdeeAverage(rows: EnrichedLogPayloadRow[], days: 7 | 14): number | null {
   const last = rows.at(-1);
   if (!last) return null;
   const average = days === 7 ? last.avg_tdee_7d : last.avg_tdee_14d;
-  if (average !== undefined) return Number.isFinite(average) ? average : null;
   const start = addDaysStr(last.log_date, 1 - days);
   if (!start) return null;
-  const values = rows
-    .filter(row => row.log_date >= start && row.log_date <= last.log_date)
+  const period = rows.filter(row => row.log_date >= start && row.log_date <= last.log_date);
+  // 旧データは負の日別値を含む平均が正でも使わない。新形式では除外済み。
+  if (period.some(row => row.tdee_estimated !== null && invalidTdee(row))) return null;
+  if (average !== undefined) return average !== null && Number.isFinite(average) && average > 0 ? average : null;
+  const values = period
     .map(row => row.tdee_estimated)
     .filter((value): value is number => value !== null && Number.isFinite(value));
   const minimum = days === 7 ? 3 : 7;
@@ -347,9 +356,12 @@ export function batchTdeeAverage(rows: EnrichedLogPayloadRow[], days: 7 | 14): n
 export function tdeeAsOf(input: EnrichedLogPayloadRow[], end: string) {
   const rows = input.filter(row => row.log_date <= end)
     .sort((a, b) => a.log_date.localeCompare(b.log_date));
+  const date = rows.at(-1)?.log_date ?? null;
+  const start = date && addDaysStr(date, -13);
   return {
     rows,
-    date: rows.at(-1)?.log_date ?? null,
+    date,
+    invalid: !!start && rows.some(row => row.log_date >= start && invalidTdee(row)),
     avg7: batchTdeeAverage(rows, 7),
     avg14: batchTdeeAverage(rows, 14),
   };
