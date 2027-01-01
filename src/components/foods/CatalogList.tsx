@@ -1,7 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Apple, Beef, CookingPot, Fish, Layers, Milk, Wheat } from "lucide-react";
+import { CookingPot, Layers } from "lucide-react";
+import { FoodCategoryMark } from "@/lib/foodCategories";
 import { columns, type useCatalog } from "./useCatalog";
 import { displayNutrient } from "./foodConversion";
 import { FoodsDialog } from "./FoodsDialog";
@@ -19,13 +20,9 @@ const pfc = [["protein", "P"], ["fat", "F"], ["carbs", "C"]] as const;
 const actionClass = "flex min-h-11 w-full items-center rounded-lg px-4 text-left text-sm hover:bg-slate-100 focus-visible:ring-2 disabled:opacity-40 dark:hover:bg-slate-700";
 
 function Mark({ kind, category = "" }: { kind: Kind; category?: string }) {
-  const [Icon, style]: [typeof Apple, string] = kind === "料理" ? [CookingPot, "bg-orange-100 text-orange-800"]
-    : kind === "セット" ? [Layers, "bg-indigo-100 text-indigo-800"]
-    : /肉|卵/.test(category) ? [Beef, "bg-rose-100 text-rose-800"]
-    : /魚|海/.test(category) ? [Fish, "bg-sky-100 text-sky-800"]
-    : /乳|飲料|プロテイン/.test(category) ? [Milk, "bg-violet-100 text-violet-800"]
-    : /穀|主食|パン|炭水化物/.test(category) ? [Wheat, "bg-amber-100 text-amber-800"]
-    : [Apple, "bg-emerald-100 text-emerald-800"];
+  if (kind === "単品") return <FoodCategoryMark category={category} className="max-[350px]:hidden" />;
+  const [Icon, style] = kind === "料理" ? [CookingPot, "bg-orange-100 text-orange-800"] as const
+    : [Layers, "bg-indigo-100 text-indigo-800"] as const;
   return <span aria-hidden="true" className={"grid size-7 shrink-0 place-items-center rounded-lg max-[350px]:hidden dark:brightness-90 " + style}><Icon size={16} /></span>;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { categoryFilter, categoryLabel, categoryOptions } from "@/lib/foodCategories";
 import type { RecipeNutrition } from "@/lib/recipes";
 
 export const columns = [
@@ -42,12 +43,11 @@ export function useCatalog<T extends Item>(items: T[], kind: Kind, values: (item
   const [anchor, setAnchor] = useState(0);
   const wide = useSyncExternalStore(subscribe, () => window.matchMedia?.(desktop).matches ?? true, () => true);
   const size = wide ? 15 : 7;
-  const categories = Array.from(new Set(items.map(item => item.category || ""))).sort(compare);
-  // 「未分類」等と同名のカテゴリも、指定なしや空のカテゴリとは区別する。
-  if (filter && !categories.includes(filter.slice(1))) setFilter("");
+  const categories = kind === "単品" ? categoryOptions(items) : [];
+  if (filter && !categories.some(cat => categoryFilter(cat.id) === filter)) setFilter("");
   const archived = items.filter(item => item.is_archived).length;
   function matches(item: T, search: string, category: string, include: boolean) {
-    return matchesName(item.name, search) && (!category || category === ":" + (item.category || "")) && (include || !item.is_archived);
+    return matchesName(item.name, search) && (!category || category === categoryFilter(item.category)) && (include || !item.is_archived);
   }
   const sorted = items.map(item => ({ item, totals: values(item) })).sort((a, b) => {
     const byName = compare(a.item.name, b.item.name);
@@ -73,7 +73,7 @@ export function useCatalog<T extends Item>(items: T[], kind: Kind, values: (item
     const target = items.find(item => item.name === name);
     if (!target) return;
     const search = matchesName(name, query) ? query : "";
-    const category = filter === ":" + (target.category || "") ? filter : "";
+    const category = filter === categoryFilter(target.category) ? filter : "";
     const include = !!target.is_archived || showArchived;
     const rows = sorted.filter(({ item }) => matches(item, search, category, include));
     setQuery(search);
@@ -119,7 +119,7 @@ export function useCatalog<T extends Item>(items: T[], kind: Kind, values: (item
             <select aria-label="カテゴリで絞り込み" className={control + " md:max-w-40"} value={filter}
               onChange={e => { setFilter(e.target.value); setAnchor(0); }}>
               <option value="">すべて</option>
-              {categories.map(cat => <option key={cat} value={":" + cat}>{cat || "未分類"}</option>)}
+              {categories.map(cat => <option key={cat.id} value={categoryFilter(cat.id)}>{categoryLabel(cat)}</option>)}
             </select>
           )}
           {kind === "料理" && (
