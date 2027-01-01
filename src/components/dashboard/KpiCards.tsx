@@ -98,13 +98,13 @@ export function KpiCards({ logs, average, change, measuredOn, today, settings, c
       <WeightHistory days={days} />
       <details className="group/weight mt-1 border-t border-slate-100 dark:border-slate-700">
         <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-1 rounded-lg text-xs text-slate-600 sm:text-sm focus-visible:outline-2 focus-visible:outline-blue-500 [&::-webkit-details-marker]:hidden dark:text-slate-300">
-          <span>7日平均 <b className="text-slate-900 dark:text-white">{average === null ? "未測定" : average.toFixed(1) + " kg"}</b></span>
+          <span>{settings.currentPhase === "Cut" && "今季の"}7日平均 <b className="text-slate-900 dark:text-white">{average === null ? "未測定" : average.toFixed(1) + " kg"}</b></span>
           <span>前週比 <b className="text-slate-900 dark:text-white">{difference}</b></span>
           <span className="sr-only">体重の詳細</span>
           <ChevronDown aria-hidden size={16} className="group-open/weight:rotate-180" />
         </summary>
         <div className="space-y-1 pb-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-          <p>直近14日 {slopePerWeek === null ? "傾きは未算出" : trendLabel}</p>
+          <p>{settings.currentPhase === "Cut" && "全期間の記録から"}直近14日 {slopePerWeek === null ? "傾きは未算出" : trendLabel}</p>
           <p>前週比は直近7日とその前の7日の平均値の差です。未測定日は集計に含めません。</p>
           {currentSeason && <p className="break-all">{currentSeason.replaceAll("_", " ")}</p>}
           {contestDate && <p>{deadlineLabel} {contestDate}{weeksLeft && monthsLeft && `（残り${monthsLeft}か月 / ${weeksLeft}週）`}</p>}

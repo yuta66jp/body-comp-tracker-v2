@@ -6,12 +6,13 @@ import { getBulkPacePresentation } from "./bulkPacePresentation";
 export function goalPace(metrics: ReadinessMetrics, goal: number | null, isCut: boolean) {
   const refWeight = metrics.weight_7d_avg ?? (isCut ? null : metrics.current_weight);
   const remainingKg = refWeight !== null && goal !== null ? refWeight - goal : null;
-  const reached = isCut && isCutGoalAchieved(remainingKg);
+  const insufficient = isCut && metrics.trendEvidence && metrics.trendEvidence.days < 2;
+  const reached = isCut && !insufficient && isCutGoalAchieved(remainingKg);
   const days = metrics.days_to_contest;
-  const requiredRateKg2W = !reached && remainingKg !== null && days !== null && days >= PACE_CALC_MIN_DAYS
+  const requiredRateKg2W = !insufficient && !reached && remainingKg !== null && days !== null && days >= PACE_CALC_MIN_DAYS
     ? (-remainingKg / days) * 14
     : null;
-  const status = calcGoalStatus(metrics.weekly_rate_kg_per_2weeks, requiredRateKg2W, remainingKg, days);
+  const status = calcGoalStatus(metrics.weekly_rate_kg_per_2weeks, requiredRateKg2W, insufficient ? null : remainingKg, days);
   return { refWeight, remainingKg, reached, requiredRateKg2W, status };
 }
 
@@ -28,6 +29,9 @@ export function homeProgress(metrics: ReadinessMetrics, phase: string | null, go
   if (days === 0) return trend + "。本日が" + deadline + "です";
   if (goal === null) return trend + "。目標体重は未設定です";
   if (phase === "Bulk") return trend + "。月次計画との比較は「" + getBulkPacePresentation(bulk).label + "」です";
+  if (metrics.trendEvidence && metrics.trendEvidence.days < 2) {
+    return `今季の測定は直近14日で${metrics.trendEvidence.days}日。大会へのペースは判定待ちです`;
+  }
   const { status } = goalPace(metrics, goal, true);
   const pace = status === "achieved" ? "大会目標の範囲内です"
     : status === "contest_imminent" ? "大会直前のためペースは未算出です"

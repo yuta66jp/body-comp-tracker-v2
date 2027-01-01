@@ -173,7 +173,10 @@ export default async function DashboardPage() {
         (log.season_id === undefined || log.season_id === activeSeason.id))
     : [];
 
-  const readinessMetrics = calcReadiness(actualLogs, {
+  // 減量目標は当季の実測で評価する。全期間の推移と栄養の週集計は従来の範囲を保つ。
+  const cut = activeSeason?.phase === "Cut";
+  const goalLogs = cut ? activeSeasonLogs : actualLogs;
+  const readinessMetrics = calcReadiness(goalLogs, {
     contest_date: contestDate ?? null,
     goal_weight: goalWeight ?? null,
   }, today);
@@ -181,13 +184,14 @@ export default async function DashboardPage() {
   // Cutの到達予測 (7日平均 + 30日線形トレンド) — KpiCardsで表示。
   // BulkのKPI・ナビは下記bulkPlanPaceを使い、早期到達を評価しない。
   const d30Start = addDaysStr(today, -29) ?? today;
-  const logByDate30 = new Map(logs.map((l) => [l.log_date, l]));
+  const logByDate30 = new Map(goalLogs.map((l) => [l.log_date, l]));
   const trend30Data = dateRangeStr(d30Start, today)
     .map((d) => ({ date: d, weight: logByDate30.get(d)?.weight ?? null }))
     .filter((p): p is { date: string; weight: number } => p.weight !== null);
-  const slopePerDay30 = trend30Data.length >= 2 ? calcWeightTrend(trend30Data).slope : null;
+  const slopePerDay30 = trend30Data.length >= 2 && (!cut || readinessMetrics.trendEvidence?.continuous) ? calcWeightTrend(trend30Data).slope : null;
   const goalReachResult = calcGoalReachDate(
-    readinessMetrics.days_to_contest !== null && readinessMetrics.days_to_contest < 0 ? null : readinessMetrics.weight_7d_avg,
+    (readinessMetrics.days_to_contest !== null && readinessMetrics.days_to_contest < 0) ||
+      (cut && (readinessMetrics.trendEvidence?.days ?? 0) < 2) ? null : readinessMetrics.weight_7d_avg,
     slopePerDay30,
     goalWeight ?? null,
     today,
@@ -208,7 +212,7 @@ export default async function DashboardPage() {
   // GoalNavigator のペース分析 (refWeight) は引き続き 7日平均優先のままとする
   const comparisonLog = [...activeSeasonLogs].reverse().find((log) => log.weight !== null);
   const comparisonWeight = comparisonLog?.weight ??
-    (activeSeason && activeSeason.startDate <= today ? activeSeason.startWeight : null);
+    (!cut && activeSeason && activeSeason.startDate <= today ? activeSeason.startWeight : null);
   // 当月最小体重: 今月の実測ログから最小値を導出
   const currentMonthPrefix = today.slice(0, 7);
   const currentMonthWeights = activeSeasonLogs
@@ -305,6 +309,14 @@ export default async function DashboardPage() {
       bulkPlanPace,
     }
   );
+
+  const cutWeekStart = addDaysStr(today, -6) ?? today;
+  const goalIntake = cut ? weeklyNutrition(
+    activeSeasonLogs.filter(log => log.log_date >= cutWeekStart), today
+  ) : null;
+  const goalAvg = goalIntake ? (goalIntake.nutritionLogs.length
+    ? goalIntake.nutritionLogs.reduce((sum, log) => sum + log.calories!, 0) / goalIntake.nutritionLogs.length
+    : null) : weeklyReview.nutrition.avgCalories;
 
   const monthlyGoalSummaryRows =
     monthlyGoalPlan?.isValid && monthlyGoalPlan.entries.length > 0
@@ -406,9 +418,14 @@ export default async function DashboardPage() {
               phase={phase}
               goalWeight={goalWeight ?? null}
               contestDate={contestDate ?? null}
-              avgCalories={weeklyReview.nutrition.avgCalories}
+              avgCalories={goalAvg}
               goalCalories={settingsResult.kind === "ok" ? settings.goalCalories : undefined}
-              intakePeriod={{ label: weeklyReview.weekLabel, days: weeklyReview.nutrition.daysLogged, mealDays: weeklyReview.nutrition.mealDays }}
+              intakePeriod={{
+                label: goalIntake && activeSeason.startDate > cutWeekStart
+                  ? `${activeSeason.startDate}〜${today}` : weeklyReview.weekLabel,
+                days: goalIntake?.nutritionLogs.length ?? weeklyReview.nutrition.daysLogged,
+                mealDays: goalIntake?.mealDays ?? weeklyReview.nutrition.mealDays,
+              }}
               monthlyGoalProgress={monthlyGoalProgress}
               comparisonDate={comparisonLog?.log_date ?? null}
               currentMonthMinWeight={currentMonthMinWeight}
