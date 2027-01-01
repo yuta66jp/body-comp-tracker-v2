@@ -70,14 +70,14 @@ export function ForecastChart({
 
   const today = toJstDateStr();
 
-  // 最新測定日（体重あり）
-  const latestLogDate = logs
-    .filter((d) => d.weight !== null)
-    .sort((a, b) => b.log_date.localeCompare(a.log_date))[0]?.log_date ?? today;
-
-  const actualMap = new Map(
-    logs.filter((d) => d.weight !== null).map((d) => [d.log_date, d.weight!])
-  );
+  // 旧データに残った予定日の体重で予測の開始日を動かさない。
+  const actualMap = new Map<string, number>();
+  for (const { log_date, weight } of logs) {
+    if (log_date <= today && weight !== null && Number.isFinite(weight) && weight > 0) {
+      actualMap.set(log_date, weight);
+    }
+  }
+  const latestLogDate = [...actualMap.keys()].sort().at(-1) ?? today;
   const sma7Map = new Map(sma7.map((d) => [d.date, d.value]));
   const forecastMap = buildForecastMap(predictions, latestLogDate);
 

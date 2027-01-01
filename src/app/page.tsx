@@ -430,7 +430,7 @@ export default async function DashboardPage() {
                   : !forecast.data.length ? <p>日別予測はまだありません。</p> : <>
                     <h2 className="mb-2 text-sm font-semibold">日別の長期推移（参考・NeuralProphet）</h2>
                     <ForecastChart
-                      logs={logs}
+                      logs={actualLogs}
                       predictions={forecast.data}
                       sma7={sma7}
                       goalWeight={goalWeight}
