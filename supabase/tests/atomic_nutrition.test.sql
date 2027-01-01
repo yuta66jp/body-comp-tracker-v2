@@ -6,11 +6,31 @@ SET LOCAL request.jwt.claim.sub = '92400000-0000-0000-0000-000000000001';
 DO $$
 DECLARE
   d date := (now() AT TIME ZONE 'Asia/Tokyo')::date;
-  meal jsonb := '{"calories":350,"protein":20,"fat":6,"carbs":54,"note":"昼"}';
-  req uuid := gen_random_uuid();
+  meal jsonb;
+  req uuid;
   rev uuid;
   r public.daily_logs%ROWTYPE;
 BEGIN
+  req := gen_random_uuid();
+  meal := '{"weight":70.5,"calories":342,"protein":12,"fat":6,"carbs":60,"nutrition_status":"draft"}';
+  PERFORM public.save_daily_nutrition_once(d-2,meal,'replace',req,null);
+  IF public.save_daily_nutrition_once(d-2,meal,'replace',req,null) <> 'already_applied'
+    THEN RAISE EXCEPTION 'initial replay was not deduplicated'; END IF;
+  PERFORM public.save_daily_log_partial(d-2,'{"note":"追記"}');
+  SELECT * INTO STRICT r FROM daily_logs WHERE log_date=d-2;
+  IF (r.calories,r.note) IS DISTINCT FROM (342,'追記'::text) THEN RAISE EXCEPTION 'initial replay changed data'; END IF;
+  PERFORM public.save_daily_log_with_status(d-3,
+    '{"weight":71,"calories":510,"protein":22,"fat":8,"carbs":65,"nutrition_status":"confirmed"}');
+  BEGIN
+    PERFORM public.save_daily_nutrition_once(d-3,meal,'replace',gen_random_uuid(),null);
+    RAISE EXCEPTION 'accepted concurrent registration';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'nutrition_conflict' THEN RAISE; END IF; END;
+  SELECT * INTO STRICT r FROM daily_logs WHERE log_date=d-3;
+  IF (r.weight,r.calories,r.nutrition_status) IS DISTINCT FROM (71,510,'confirmed'::text)
+    THEN RAISE EXCEPTION 'overwrote prior registration'; END IF;
+
+  req := gen_random_uuid();
+  meal := '{"calories":350,"protein":20,"fat":6,"carbs":54,"note":"昼"}';
   PERFORM public.save_daily_log_with_status(d,
     '{"weight":70,"calories":420,"protein":22,"fat":8,"carbs":65,"nutrition_status":"confirmed"}');
   SELECT nutrition_revision INTO STRICT rev FROM daily_logs WHERE log_date=d;

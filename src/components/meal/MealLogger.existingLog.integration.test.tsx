@@ -549,6 +549,76 @@ it("既存行は体重がなくても食事のみ保存できる", async () => {
   fireEvent.click(button("保存"));
   await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ weight: undefined, calories: 342 })));
 });
+describe("未登録日の食事保存", () => {
+  function start(legacyNutrition = false) {
+    mockList.data = [];
+    mockDay.data = null;
+    const view = render(<MealLogger sidebar foodEntry legacyNutrition={legacyNutrition} />);
+    edit("体重 (kg)", "70.5");
+    fireEvent.click(button("テスト食品を追加"));
+    fireEvent.click(button("保存"));
+    return view;
+  }
+
+  it("送信中のメモだけを再保存し、次の食品は別の操作で追記する", async () => {
+    let finish!: () => void;
+    (saveDailyLog as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ ok: true });
+    }));
+    start();
+    expect(button("テスト食品を追加済み")).toBeDisabled();
+    edit("メモ", "あとから入力");
+    const revision = "12210000-0000-0000-0000-000000000001";
+    mockList.data = [{ log_date: existing.log_date, weight: 70.5, calories: 342, protein: 12, fat: 6, carbs: 60,
+      nutrition_status: "draft", nutrition_revision: revision }];
+    await act(async () => { finish(); });
+    expect(screen.queryByRole("button", { name: "削除" })).toBeNull();
+    expect(screen.getByLabelText("メモ")).toHaveValue("あとから入力");
+    await act(async () => { fireEvent.click(button("保存")); });
+    const calls = (saveDailyLog as jest.Mock).mock.calls;
+    expect(calls[0][0]).toMatchObject({ calories: 342, weight: 70.5,
+      nutritionOperation: { mode: "replace", expectedRevision: null, requestId: expect.any(String) } });
+    expect(calls[1][0]).toMatchObject({ calories: undefined, note: "あとから入力" });
+    fireEvent.click(screen.getByRole("button", { name: /テスト食品を追加/ }));
+    await act(async () => { fireEvent.click(button("追記して保存")); });
+    expect(calls[2][0]).toMatchObject({ calories: 342, nutritionOperation: { mode: "append", expectedRevision: revision } });
+    expect(calls[2][0].nutritionOperation.requestId).not.toBe(calls[0][0].nutritionOperation.requestId);
+  });
+
+  it("応答喪失後も初回の内容と操作IDで再送する", async () => {
+    (saveDailyLog as jest.Mock).mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ ok: true, alreadyApplied: true });
+    start();
+    const retry = await screen.findByRole("button", { name: "同じ内容で保存結果を確認" });
+    edit("メモ", "追記分");
+    await act(async () => { fireEvent.click(retry); });
+    const calls = (saveDailyLog as jest.Mock).mock.calls;
+    expect(calls[1][0]).toEqual(calls[0][0]);
+    expect(calls[1][0].nutritionOperation.expectedRevision).toBeNull();
+    expect(screen.getByLabelText("メモ")).toHaveValue("追記分");
+    expect(screen.queryByRole("button", { name: "削除" })).toBeNull();
+  });
+
+  it("先行登録を再取得し、確認前の上書きを防ぐ", async () => {
+    (saveDailyLog as jest.Mock).mockResolvedValueOnce({ ok: false, reason: "conflict" });
+    const view = start();
+    await waitFor(() => expect(mockList.invalidateDate).toHaveBeenCalledWith(existing.log_date));
+    mockList.data = [{ ...existing, weight: 71, calories: 510, nutrition_status: "confirmed",
+      nutrition_revision: "12210000-0000-0000-0000-000000000002" }];
+    view.rerender(<MealLogger sidebar foodEntry />);
+    expect(screen.getByRole("alert")).toHaveTextContent("記録済みの体重は71 kg");
+    expect(screen.getByLabelText("体重 (kg)")).toHaveValue(70.5);
+    expect(button("追記して保存")).toBeDisabled();
+    expect(saveDailyLog).toHaveBeenCalledTimes(1);
+  });
+
+  it("旧DBでは版付きの保存を呼ばない", async () => {
+    start(true);
+    await waitFor(() => expect(mockList.mutate).toHaveBeenCalledTimes(1));
+    expect((saveDailyLog as jest.Mock).mock.calls[0][0]).not.toHaveProperty("nutritionOperation");
+  });
+});
+
 describe("保存済みの食事への追記", () => {
   const initial = { ...existing, calories: 420, protein: 22, fat: 8, carbs: 65, nutrition_status: "draft" as const,
     nutrition_revision: "92500000-0000-0000-0000-000000000001" };
