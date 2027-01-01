@@ -161,6 +161,45 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
   const before = await read();
   expect(before.monthly_plan_overrides).toEqual([]);
   await page.setViewportSize({ width: 1024, height: 768 });
+  // #1314 の切り分け専用。各試行で設定ページを開き直し、最初の失敗で終了する。
+  for (let i = 0; i < 12; i++) {
+    await page.goto("/settings#settings-season");
+    await expect(page.locator("#detail-season")).toBeFocused();
+    const [year, month] = toJstDateStr().split("-").map(Number);
+    const label = `${year}年${month}月`;
+    const table = goal(page).getByRole("table");
+    const currentRow = table.getByRole("row").filter({ hasText: label });
+    await expect(table).toBeVisible();
+    await expect(currentRow).toHaveCount(1);
+    await expect(currentRow.getByText("今月", { exact: true })).toBeVisible();
+    const edit = button(page, "月別目標を編集");
+    await edit.focus();
+    await expect(edit).toBeFocused();
+    await edit.press("Enter");
+    await expect(edit).toBeHidden();
+    await expect(button(page, "手動設定をすべて解除")).toBeVisible();
+    try {
+      await expect(table.getByText("今月", { exact: true })).toHaveCount(1);
+    } catch (error) {
+      await recordMonthlyGoalCounts(page, label, error).catch(() => {});
+      throw error;
+    }
+    await expect(currentRow).toHaveCount(1);
+    await expect(currentRow.getByText("今月", { exact: true })).toBeVisible();
+    await expect(currentRow.getByText(label, { exact: true })).toBeVisible();
+    const currentMonth = currentRow.getByRole("spinbutton");
+    await expect(currentMonth).toHaveCount(1);
+    await expect(currentMonth).toHaveAccessibleName(`${label} 目標体重`);
+    await expect(currentMonth).toBeVisible();
+    await expect(currentMonth).toBeEditable();
+    const release = goal(page).getByRole("button", { name: /手動設定を解除$/ });
+    await currentMonth.focus();
+    await expect(currentMonth).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(release).toHaveCount(0);
+    await expect(button(page, "月別目標を保存")).toBeHidden();
+    await page.goto("/");
+  }
   await page.goto("/settings#settings-season");
   await expect(page.locator("#detail-season")).toBeFocused();
   const [year, month] = toJstDateStr().split("-").map(Number);
