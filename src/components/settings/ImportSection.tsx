@@ -6,7 +6,9 @@ import { Upload, FileText, CheckCircle2, AlertCircle, AlertTriangle, Loader2, X 
 import { fetchClientData } from "@/lib/clientData/fetchJson";
 import { parseCSV, deduplicateByLogDate } from "@/lib/utils/csvParser";
 import type { ParsedRow, ParseResult } from "@/lib/utils/csvParser";
-import { computeImportPreflight } from "@/lib/utils/importPreflight";
+import { computeImportPreflight, reviewMealImport, type ImportExistingDay } from "@/lib/utils/importPreflight";
+import { toJstDateStr } from "@/lib/utils/date";
+import { nutritionStateLabels } from "@/lib/utils/nutritionRecord";
 import type { ImportPreflightSummary } from "@/lib/utils/importPreflight";
 import { importDailyLogs, revalidateAfterImport } from "@/app/actions/importDailyLogs";
 
@@ -60,7 +62,7 @@ export function ImportSection() {
   const [importCount, setImportCount] = useState<{ saved: number; skipped: number; unknown: number; remaining: number } | null>(null);
 
   // 事前集計 (preflight)
-  const [preflight, setPreflight] = useState<(ImportPreflightSummary & { selection: number; clearedFields: string[]; updateDates: string[] }) | null>(null);
+  const [preflight, setPreflight] = useState<(ImportPreflightSummary & { selection: number; legacyCount: number; clearedFields: string[]; updateDates: string[] }) | null>(null);
   const [preflightLoading, setPreflightLoading] = useState(false);
   // 同一 CSV 内の同日重複行数（log_date 単位で重複排除した際に除去された行数）
   const [csvDuplicateCount, setCsvDuplicateCount] = useState(0);
@@ -105,7 +107,7 @@ export function ImportSection() {
   }
 
   /**
-   * DB の既存 log_date を取得して事前集計を計算する。
+   * 既存の日付と食事状態を取得して事前集計を計算する。
    * 結果は preflight state に格納し、UI がサマリーを表示できるようにする。
    *
    * 全件取得ではなく CSV の日付範囲（minDate〜maxDate）に絞り込んで取得する。
@@ -114,12 +116,12 @@ export function ImportSection() {
    */
   async function runPreflight(
     selection: number,
-    rows: ParsedRow[],
+    candidates: ParsedRow[],
     errorCount: number
   ): Promise<void> {
     setPreflightLoading(true);
     try {
-      const dates = rows.map((r) => r.log_date).sort();
+      const dates = candidates.map((r) => r.log_date).sort();
       const minDate = dates[0]!;
       const maxDate = dates[dates.length - 1]!;
       const params = new URLSearchParams({
@@ -127,17 +129,19 @@ export function ImportSection() {
         start: minDate,
         end: maxDate,
       });
-      const data = await fetchClientData<Array<{ log_date: string }>>(`/api/client-data?${params}`);
+      const data = await fetchClientData<ImportExistingDay[]>(`/api/client-data?${params}`);
       if (selection !== selectionRef.current) return;
-      const existingDates = new Set(
-        (data as { log_date: string }[]).map((r) => r.log_date)
-      );
+      const existingDates = new Set(data.map(r => r.log_date));
+      const { accepted: rows, errors, legacyCount } = reviewMealImport(candidates, data, toJstDateStr());
+      if (errors.length) {
+        setParsed(current => current && { ...current, rows, errors: [...current.errors, ...errors] });
+      }
       const updates = rows.filter(row => existingDates.has(row.log_date));
       const clearedFields = (Object.keys(fieldLabels) as (keyof typeof fieldLabels)[])
         .filter(key => updates.some(row => row[key] === null || (key.startsWith("is_") && row[key] === false)))
         .map(key => fieldLabels[key]);
       setPreflight({
-        ...computeImportPreflight(rows, errorCount, existingDates), selection, clearedFields,
+        ...computeImportPreflight(rows, errorCount + errors.length, existingDates), selection, clearedFields, legacyCount,
         updateDates: updates.map(row => row.log_date).sort(),
       });
     } catch (error) {
@@ -218,6 +222,7 @@ export function ImportSection() {
     importingRef.current = false;
   }
 
+  const today = toJstDateStr();
   const isImporting = progress !== null;
   useSettingsRow("data", isImporting ? "CSVを取り込み中…" : undefined);
 
@@ -287,6 +292,12 @@ export function ImportSection() {
                     対象期間: {preflight.dateRange.from} 〜 {preflight.dateRange.to}
                   </p>
                 )}
+                {parsed.columns.some(({ key }) => key === "calories") && (
+                  <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+                    旧記録として週集計に含まれる食事　{preflight.legacyCount}件
+                    <br />状態を指定しない場合、新規の食事は旧記録、確定済みの食事の変更は入力中になります。未来日は予定です。
+                  </p>
+                )}
                 {preflight.clearedFields.length > 0 && (
                   <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
                     既存日の消去・解除対象　{preflight.clearedFields.join("、")}
@@ -331,7 +342,7 @@ export function ImportSection() {
               <table className="w-full min-w-[28rem] text-xs">
                 <thead className="bg-slate-50 border-b border-slate-100 dark:bg-slate-800 dark:border-slate-700">
                   <tr>
-                    {["日付", "体重", "kcal", "P", "F", "C", "メモ"].map((h) => (
+                    {["日付", "体重", "kcal", "食事状態", "P", "F", "C", "メモ"].map((h) => (
                       <th key={h} className="px-3 py-2 text-left font-semibold text-slate-400 dark:text-slate-500">{h}</th>
                     ))}
                   </tr>
@@ -342,6 +353,10 @@ export function ImportSection() {
                       <td className="px-3 py-2 font-mono text-slate-600 dark:text-slate-300">{r.log_date}</td>
                       <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.weight)}</td>
                       <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.calories)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-600 dark:text-slate-300">
+                        {r.log_date > today && r.calories ? "予定" :
+                          r.nutrition_status ? nutritionStateLabels[r.nutrition_status] : r.nutrition_status === null ? "空欄" : "指定なし"}
+                      </td>
                       <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.protein)}</td>
                       <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.fat)}</td>
                       <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{previewValue(r.carbs)}</td>
@@ -377,7 +392,7 @@ export function ImportSection() {
                       </p>
                       <p className="mt-1 max-h-28 overflow-y-auto text-xs" tabIndex={0}>上書き対象日　{preflight.updateDates.join("、")}</p>
                       <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
-                        CSVにない列は保持します。空欄は既存値を消去し、タグは空欄・false・0で解除します。
+                        CSVにない列は保持します。食事状態と未来日の体重を除き、空欄は既存値を消去し、タグは空欄・false・0で解除します。
                       </p>
                       <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
                         この操作は取り消せません。新規 {preflight.newCount} 件の追加と合わせて実行します。
@@ -506,8 +521,9 @@ export function ImportSection() {
       <details className="mt-3 rounded-xl bg-slate-50 px-3 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
         <summary className="cursor-pointer py-3 font-medium">CSVのサンプルと列の扱い</summary>
         <div className="space-y-2 pb-3 text-xs">
-          <code className="block">log_date,weight,calories,protein,fat,carbs,note<br />2026-04-01,70,2200,150,60,265,サンプル</code>
-          <p>CSVにない列は保持します。空欄は既存値を消去し、行動タグは空欄・false・0で解除します。</p>
+          <code className="block">log_date,weight,calories,protein,fat,carbs,nutrition_status,note<br />2026-04-01,70,2200,150,60,265,confirmed,サンプル</code>
+          <p>食事状態（nutrition_status）は入力中なら draft、確定済みなら confirmed を指定します。空欄・列なしでは状態を指定しません。</p>
+          <p>CSVにない列は保持します。食事状態と未来日の体重を除き、空欄は既存値を消去し、行動タグは空欄・false・0で解除します。</p>
           <p>カロリーとPFCがすべて0の場合は食事未記録として扱います。</p>
           <p>メモ（note）はダブルクォートで囲むと改行も取り込めます。同じ日付では最後の有効な行を使います。</p>
         </div>

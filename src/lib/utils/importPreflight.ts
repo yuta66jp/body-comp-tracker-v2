@@ -7,6 +7,31 @@
  * UI (ImportSection.tsx) から分離することでユニットテスト可能にする。
  */
 
+import type { ParsedRow } from "./csvParser";
+import { isRecordedCalories } from "./nutritionRecord";
+
+export type ImportExistingDay = Pick<ParsedRow, "log_date" | "nutrition_status">;
+
+/** 状態を指定しない場合、既存の入力中・確定済みは旧記録に変換されない。 */
+export function reviewMealImport(rows: ParsedRow[], existing: ImportExistingDay[], today: string) {
+  const statuses = new Map(existing.map(day => [day.log_date, day.nutrition_status]));
+  const errors: string[] = [];
+  let legacyCount = 0;
+  const accepted = rows.filter(row => {
+    const future = row.log_date > today;
+    const hasMeal = isRecordedCalories(row.calories);
+    if (!statuses.has(row.log_date) && (future ? !hasMeal : row.weight == null)) {
+      errors.push(`${row.log_date} の新規登録には${future ? "食事予定" : "体重"}が必要です — スキップ`);
+      return false;
+    }
+    if (hasMeal && !future && row.nutrition_status == null && statuses.get(row.log_date) == null) {
+      legacyCount++;
+    }
+    return true;
+  });
+  return { accepted, errors, legacyCount };
+}
+
 /** CSV インポートの事前集計結果 */
 export interface ImportPreflightSummary {
   /** 新規追加予定件数（CSV 行のうち DB に存在しない log_date） */

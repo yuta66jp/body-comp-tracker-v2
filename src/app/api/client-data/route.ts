@@ -97,7 +97,7 @@ export async function GET(request: NextRequest) {
   const { data, error } = await fetchAllPages((from, to) =>
     supabase
       .from("daily_logs")
-      .select("log_date", { count: "exact" })
+      .select("log_date,nutrition_status", { count: "exact" })
       .gte("log_date", start)
       .lte("log_date", end)
       .order("log_date", { ascending: true })

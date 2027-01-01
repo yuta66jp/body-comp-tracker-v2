@@ -269,20 +269,24 @@ test("認可からの復帰とCSVの期間・上書き確認をスマホ幅で�
     p_log_date: existing, p_fields: { weight: 72 },
   })).error).toBeNull();
   const read = async () => {
-    const { data, error } = await client.from("daily_logs").select("log_date,weight")
+    const { data, error } = await client.from("daily_logs").select("log_date,weight,calories,nutrition_status")
       .eq("user_id", userId).in("log_date", dates).order("log_date");
     expect(error).toBeNull();
     return data;
   };
   const before = await read();
-  expect(before).toEqual([{ log_date: existing, weight: 72 }]);
+  expect(before).toEqual([{ log_date: existing, weight: 72, calories: null, nutrition_status: null }]);
   await page.getByLabel("CSV ファイルを選択").setInputFiles({
     name: "sample.csv", mimeType: "text/csv",
-    buffer: Buffer.from(["log_date,weight", ...dates.map(day => day + ",71"), next + ",73"].join("\n")),
+    buffer: Buffer.from([
+      "log_date,weight,calories,nutrition_status", existing + ",71,2200,", next + ",71,1800,confirmed",
+      dates[2] + ",71,1800,confirmed", next + ",73,430,draft",
+    ].join("\n")),
   });
   const confirm = button(page, "インポートを確認");
   await confirm.click();
   await expect(page.getByText(/上書き対象日/)).toContainText(existing);
+  await expect(page.getByText(/旧記録として週集計に含まれる食事/)).toContainText("1件");
   await expect(page.getByText(/新規 2 件の追加/)).toBeVisible();
   await button(page, "確認に戻る").click();
   expect(await read()).toEqual(before);
@@ -292,6 +296,10 @@ test("認可からの復帰とCSVの期間・上書き確認をスマホ幅で�
   await reachable(submit);
   await submit.press("Enter");
   await expect(page.getByText("3 件をインポートしました")).toBeVisible();
-  expect(await read()).toEqual(dates.map(log_date => ({ log_date, weight: log_date === next ? 73 : 71 })));
+  expect(await read()).toEqual([
+    { log_date: existing, weight: 71, calories: 2200, nutrition_status: null },
+    { log_date: next, weight: 73, calories: 430, nutrition_status: "draft" },
+    { log_date: dates[2], weight: 71, calories: 1800, nutrition_status: "confirmed" },
+  ]);
   await reachable(button(page, "別のファイルを読み込む"));
 });

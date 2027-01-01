@@ -645,3 +645,19 @@ describe("deduplicateByLogDate", () => {
     expect(duplicateCount).toBe(0);
   });
 });
+
+describe("食事の状態列", () => {
+  it("列なしと空欄を区別し、状態不正と確定できない行を除く", () => {
+    expect(parseCSV("log_date,calories\n2026-01-01,420").rows[0]).not.toHaveProperty("nutrition_status");
+    const { rows, errors } = parseCSV([
+      "log_date,calories,nutrition_status",
+      "2026-01-01,420,",
+      "2026-01-02,420,pending",
+      "2026-01-03,,confirmed",
+      "2999-01-04,420,confirmed",
+    ].join("\n"));
+    expect(rows).toEqual([{ log_date: "2026-01-01", calories: 420, nutrition_status: null }]);
+    expect(errors).toHaveLength(3);
+    expect(errors[0]).toContain("nutrition_status");
+  });
+});

@@ -209,3 +209,29 @@ it("保存後の更新が通信エラーでも完了した件数を残す", asyn
   expect(screen.getByRole("alert")).toHaveTextContent("取り込み直さず、ページを再読み込み");
   expect(importDailyLogs).toHaveBeenCalledTimes(1);
 });
+
+it("重複・既存日・未来日を照合し、旧記録として集計される食事と送信する状態を確認できる", async () => {
+  jest.mocked(fetchClientData).mockResolvedValueOnce([{ log_date: "2026-04-01", nutrition_status: "draft" }]);
+  const select = renderImport();
+  select([
+    "2026-04-01,70,420,", "2026-04-02,71,2000,", "2026-04-02,71,430,draft",
+    "2026-04-03,72,1800,", "2999-01-01,,410,draft", "2026-04-04,71,430,invalid",
+    "2026-04-05,,430,confirmed",
+  ], "log_date,weight,calories,nutrition_status");
+  expect(await screen.findByText(/旧記録として週集計に含まれる食事/)).toHaveTextContent("1件");
+  expect(screen.getByRole("cell", { name: "入力中" })).toBeVisible();
+  expect(screen.getByText(/行 7: nutrition_status/)).toBeVisible();
+  expect(screen.getByText(/2026-04-05 の新規登録には体重/)).toBeVisible();
+  fireEvent.click(button(confirmName));
+  fireEvent.click(button("4件を取り込む"));
+  await screen.findByText("4 件をインポートしました");
+  const rows = jest.mocked(importDailyLogs).mock.calls[0]![0];
+  expect(rows.map(r => r.nutrition_status)).toEqual([null, "draft", null, "draft"]);
+  expect(rows[1]?.calories).toBe(430);
+});
+
+it("旧形式の復元前に週集計対象の件数を表示する", async () => {
+  renderImport()(["2026-04-01,70,420", "2026-04-02,70,1800"], "log_date,weight,calories");
+  expect(await screen.findByText(/旧記録として週集計に含まれる食事/)).toHaveTextContent("2件");
+  expect(importDailyLogs).not.toHaveBeenCalled();
+});

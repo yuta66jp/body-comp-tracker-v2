@@ -139,6 +139,7 @@ describe("GET /api/client-data", () => {
     mockCreateClient.mockResolvedValue({ from: () => query });
     const request = () => GET(makeRequest({ resource: "daily_log_dates", start: "2026-04-01", end: "2026-04-02" }));
     expect(await (await request()).json()).toEqual({ data: [...first.data, ...last.data] });
+    expect(query.select).toHaveBeenCalledWith("log_date,nutrition_status", { count: "exact" });
     expect(query.order).toHaveBeenCalledWith("log_date", { ascending: true });
     expect((await request()).status).toBe(500);
   });

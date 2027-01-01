@@ -21,7 +21,7 @@ export type ImportDailyLogsResult =
  * 通常保存 (saveDailyLog) との整合:
  * - 日付 / 数値範囲 / enum バリデーションを通常保存と同じ経路で実施
  * - leg_flag は training_type から buildUpdatePayload 内で導出（CSV の値を使わない）
- * - save_daily_log_partial RPC で atomic UPDATE → INSERT
+ * - 状態を指定した食事は save_daily_log_with_status、他は save_daily_log_partial で保存
  *
  * revalidate の扱い:
  * - この action は revalidate を一切行わない
@@ -46,6 +46,8 @@ export async function importDailyLogs(
     const input: SaveDailyLogInput = {
       log_date: row.log_date,
       weight: row.weight,
+      // 状態列なし・空欄は部分更新。既存の入力中を旧記録へ変換しない。
+      nutrition_status: row.nutrition_status ?? undefined,
       calories: row.calories,
       protein: row.protein,
       fat: row.fat,

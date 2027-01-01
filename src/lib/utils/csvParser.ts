@@ -13,7 +13,7 @@
  */
 
 import { parseStrictNumber } from "./parseNumber";
-import { parseLocalDateStr } from "./date";
+import { parseLocalDateStr, toJstDateStr } from "./date";
 import { isValidTrainingType, isValidWorkMode } from "./trainingType";
 import { normalizeNutritionFields } from "./nutritionRecord";
 import { dailyLogNumberError } from "@/lib/schemas/dailyLogNumbers";
@@ -22,6 +22,7 @@ import { dailyLogNumberError } from "@/lib/schemas/dailyLogNumbers";
 export interface ParsedRow {
   log_date: string;
   weight?: number | null;
+  nutrition_status?: "draft" | "confirmed" | null;
   calories?: number | null;
   protein?: number | null;
   fat?: number | null;
@@ -49,6 +50,7 @@ export interface ParseResult {
 /** 列名の正規化（エクスポート形式 / 旧版 CSV など複数フォーマットに対応） */
 const ALIASES: Record<string, keyof ParsedRow> = {
   log_date: "log_date", date: "log_date",
+  nutrition_status: "nutrition_status",
   weight: "weight", "weight(kg)": "weight",
   calories: "calories", "calories(kcal)": "calories", kcal: "calories",
   protein: "protein", "protein(g)": "protein", p: "protein",
@@ -221,6 +223,7 @@ export function parseCSV(text: string): ParseResult {
   if (nonEmpty.length < 2) return { columns, rows: [], errors: ["データ行がありません"] };
 
   const keyMap = columns.map(({ key }) => key);
+  const today = toJstDateStr();
 
   if (!keyMap.includes("log_date")) {
     return {
@@ -265,6 +268,12 @@ export function parseCSV(text: string): ParseResult {
       continue;
     }
 
+    // 書き出し時に日次記録がなかった日は、既存の体重や食事を空欄で上書きしない。
+    if (columns.some(({ name }, idx) => name.startsWith("google_health_") && cells[idx]?.trim()) &&
+        Object.entries(raw).every(([key, value]) => key === "log_date" || !value)) {
+      errors.push(`行 ${line}: Google Health のみの行 — スキップ`);
+      continue;
+    }
     const row: ParsedRow = { log_date: normalized };
     for (const key of ["weight", "calories", "protein", "fat", "carbs"] as const) {
       const value = raw[key];
@@ -274,11 +283,30 @@ export function parseCSV(text: string): ParseResult {
         errors.push(`行 ${line}: ${key} の数値が不正（${value}）— スキップ`);
         continue records;
       }
+      // 未来の食事予定は既存の体重を消去しない。数値を指定した場合は下で拒否する。
+      if (key === "weight" && normalized > today && parsed === null) continue;
       row[key] = parsed;
     }
     const numberError = dailyLogNumberError(row);
     if (numberError) {
       errors.push(`行 ${line}: ${numberError} — スキップ`);
+      continue;
+    }
+
+    const status = raw.nutrition_status;
+    if (status !== undefined) {
+      if (status !== "" && status !== "draft" && status !== "confirmed") {
+        errors.push(`行 ${line}: nutrition_status は draft・confirmed・空欄のいずれかを指定してください — スキップ`);
+        continue;
+      }
+      if (status && !(row.calories != null && row.calories > 0)) {
+        errors.push(`行 ${line}: 食事状態を指定する場合はカロリーが必要です — スキップ`);
+        continue;
+      }
+      row.nutrition_status = status || null;
+    }
+    if (normalized > today && (row.weight != null || status === "confirmed")) {
+      errors.push(`行 ${line}: 未来日の体重と食事の確定は登録できません — スキップ`);
       continue;
     }
 
