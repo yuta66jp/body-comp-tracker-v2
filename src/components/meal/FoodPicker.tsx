@@ -20,7 +20,7 @@ interface FoodPickerProps {
 type Tab = "single" | "recipe" | "set" | "temp";
 
 export function FoodPicker({ onAdd, onAddSet, onAddTemp, onAddRecipe }: FoodPickerProps) {
-  const { data: foods = [], isLoading, error: foodError } = useFoodList();
+  const { data: foods = [], isLoading, isValidating, error: foodError } = useFoodList();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("single");
   const [category, setCategory] = useState<string>("すべて");
@@ -98,7 +98,7 @@ export function FoodPicker({ onAdd, onAddSet, onAddTemp, onAddRecipe }: FoodPick
         <div role="tabpanel" id="foodpicker-panel-set" aria-labelledby="foodpicker-tab-set">
           {foodError ? (
             <p role="alert">食品一覧を取得できませんでした。再読み込みしてください。</p>
-          ) : isLoading ? (
+          ) : isLoading || isValidating ? (
             <p role="status">食品一覧を読み込み中...</p>
           ) : (
             <MenuPicker foods={foods} onAddSet={onAddSet} />

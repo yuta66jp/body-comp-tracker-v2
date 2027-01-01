@@ -47,6 +47,7 @@ it("全品が揃った場合は表示に使った食品と分量を追加する"
 });
 
 it.each([
+  { result: { isValidating: true, data: [rice, fish] }, message: /食品一覧を読み込み中/ },
   { result: { isLoading: true }, message: /食品一覧を読み込み中/ },
   { result: { error: new Error(), data: [rice] }, message: /食品一覧を取得できません/ },
 ])("取得中と失敗を食品不足にしない $message", ({ result, message }) => {

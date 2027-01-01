@@ -2,7 +2,7 @@
 
 import { useImperativeHandle, useState, useRef, useMemo, useTransition } from "react";
 import { Plus, Trash2, X } from "lucide-react";
-import { mutate } from "swr";
+import { useSWRConfig } from "swr";
 import type { FoodMaster, RecipeItem } from "@/lib/supabase/types";
 import { MENU_GRAMS, MENU_AMOUNT_ERROR, addMenuAmounts, parseMenuAmount, validMenuAmount, validMenuAmounts } from "@/lib/schemas/menuAmount";
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
@@ -45,6 +45,7 @@ export function sortRecipeItemsByCalories(items: RecipeItem[], foodMap: Map<stri
 }
 
 export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTableProps) {
+  const { mutate } = useSWRConfig();
   const [menus, setMenus] = useState<MenuEntry[]>(() => initialMenus.map(menu => ({ ...menu, recipe: combineMenuItems(menu.recipe) })));
   const [editing, setEditing] = useState<EditingMenu | null>(null);
   const picker = useRef<IngredientPickerHandle>(null);
@@ -160,6 +161,13 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
     setEditing({ ...editing, items: editing.items.filter((_, i) => i !== idx) });
   }
 
+  function publishMenus(next: MenuEntry[]) {
+    setMenus(next);
+    onMenusChange?.(next);
+    // 食事画面が閉じていても、次回表示時に変更前の分量を使わない。
+    void mutate("menu_master", next, { revalidate: true });
+  }
+
   async function handleSave() {
     if (isSaving || !editing || invalidAddition || invalidItems) return;
     if (search.trim()) { picker.current?.focus(); return; }
@@ -190,9 +198,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
 
     const filtered = menus.filter(m => m.name !== editing.originalName && m.name !== payload.name);
     const next = [...filtered, payload].sort((a, b) => a.name.localeCompare(b.name));
-    setMenus(next);
-    onMenusChange?.(next);
-    void mutate("menu_master"); // MenuPicker (useMenuList) の SWR キャッシュを無効化
+    publishMenus(next);
     catalog.notify(payload.name, "✓ セットを保存しました");
     setEditing(null);
   }
@@ -203,9 +209,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
       if (result.error) return setListError(result.error);
       setListError(null);
       const next = [...menus, menu];
-      setMenus(next);
-      onMenusChange?.(next);
-      void mutate("menu_master");
+      publishMenus(next);
       catalog.notify(menu.name, "を元に戻しました");
     });
   }
@@ -220,9 +224,7 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
       setListError(null);
       catalog.notify(name, "を削除しました", menus.find(menu => menu.name === name));
       const next = menus.filter(m => m.name !== name);
-      setMenus(next);
-      onMenusChange?.(next);
-      void mutate("menu_master"); // MenuPicker (useMenuList) の SWR キャッシュを無効化
+      publishMenus(next);
     });
   }
 
