@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { categoryLabel, categoryOptions, foodCategory } from "@/lib/foodCategories";
 import type { FoodMaster } from "@/lib/supabase/types";
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
 import { NUTRIENT_KEYS } from "@/lib/recipes";
@@ -64,8 +65,10 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
   const conversion = convertFood(form, packaged ? weight : undefined);
   const [confirmUpdate, setConfirmUpdate] = useState(false);
   const [newCategoryMode, setNewCategoryMode] = useState(false);
-  const categories = Array.from(new Set(foods.map(food => food.category).filter((c): c is string => !!c))).sort();
-  const newCategory = categories.reduce((value, category) => value === category ? value + "_" : value, "__NEW__");
+  const categories = categoryOptions(foods, true);
+  const selectedCategory = foodCategory(form.category);
+  let newCategory = "__NEW__";
+  while (categories.some(item => item.label === newCategory)) newCategory += "_";
   const references = original ? usedBy(menus, original.name) : [];
   const dirty = !!weight || (Object.keys(form) as (keyof NewFood)[]).some(key =>
     form[key] !== (nested && key === "name" ? draft.name : initial[key]));
@@ -147,7 +150,7 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
             <label htmlFor="food-category" className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">カテゴリ（任意）</label>
             {!newCategoryMode ? (
               <select id="food-category" aria-label="カテゴリ"
-                value={form.category}
+                value={selectedCategory.id ? selectedCategory.label : ""}
                 onChange={(e) => {
                   if (e.target.value === newCategory) {
                     setNewCategoryMode(true);
@@ -158,9 +161,9 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
                 }}
                 className="w-full rounded-lg border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 px-2 py-1.5 text-sm outline-none focus:border-blue-400"
               >
-                <option value="">なし</option>
+                <option value="">未分類</option>
                 {categories.map((cat) => (
-                  <option key={cat} value={cat}>{cat}</option>
+                  <option key={cat.id} value={cat.label}>{categoryLabel(cat)}</option>
                 ))}
                 <option value={newCategory}>＋ 新規カテゴリ...</option>
               </select>
