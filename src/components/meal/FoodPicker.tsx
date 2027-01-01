@@ -2,6 +2,8 @@
 
 import { useState, useMemo, type ReactNode } from "react";
 import { Search, Plus, Check } from "lucide-react";
+import { categoryFilter, categoryLabel, categoryOptions, FoodCategoryMark } from "@/lib/foodCategories";
+import { matchesName } from "@/components/foods/useCatalog";
 import { useFoodList } from "@/lib/hooks/useFoodList";
 import { MenuPicker } from "./MenuPicker";
 import { RecipePicker } from "./RecipePicker";
@@ -23,7 +25,7 @@ export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }
   const { data: foods = [], isLoading, isValidating, error: foodError, mutate } = useFoodList();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("single");
-  const [category, setCategory] = useState<string>("すべて");
+  const [category, setCategory] = useState<string | null>(null);
   // 追加済み一時フィードバック: food.name → true の Set（1.2秒後に自動解除）
   const [recentlyAdded, setRecentlyAdded] = useState<Set<string>>(new Set());
 
@@ -44,28 +46,11 @@ export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }
     }, 1200);
   };
 
-  // food_master に登録されているカテゴリを動的に取得
-  const categories = useMemo(() => {
-    const cats = Array.from(
-      new Set(foods.map((f) => f.category).filter((c): c is string => !!c))
-    ).sort();
-    // 再取得後に対象カテゴリがなくなっても「すべて」に戻せるようにする。
-    if (category !== "すべて" && !cats.includes(category)) cats.push(category);
-    return ["すべて", ...cats];
-  }, [foods, category]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    let result = foods;
-
-    if (category !== "すべて") {
-      result = result.filter((f) => f.category === category);
-    }
-    if (q) {
-      result = result.filter((f) => f.name.toLowerCase().includes(q));
-    }
-    return result.slice(0, 30);
-  }, [foods, query, category]);
+  // 再取得で選択中の分類が消えた場合も、条件を確認して解除できるようにする。
+  const categories = useMemo(() => categoryOptions(category === null ? foods : [...foods, { category }]), [foods, category]);
+  const filtered = useMemo(() => foods.filter(food =>
+    (category === null || categoryFilter(food.category) === categoryFilter(category)) && matchesName(food.name, query)
+  ), [foods, query, category]);
 
   const TAB_LABELS: Record<Tab, string> = {
     single: "単品",
@@ -75,7 +60,7 @@ export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       {/* 単品 / 料理 / セット / 一時食品 タブ */}
       <div role="tablist" className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-600 dark:bg-slate-800">
         {(["single", "recipe", "set", "temp"] as Tab[]).map((t) => (
@@ -85,7 +70,7 @@ export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }
             role="tab"
             aria-selected={tab === t}
             aria-controls={`foodpicker-panel-${t}`}
-            onClick={() => { setTab(t); setQuery(""); setCategory("すべて"); }}
+            onClick={() => { setTab(t); setQuery(""); setCategory(null); }}
             className={`flex-1 rounded-md py-1.5 text-xs font-medium transition-colors ${
               tab === t
                 ? "bg-white text-slate-800 shadow-sm dark:bg-slate-700 dark:text-slate-100"
@@ -116,7 +101,7 @@ export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }
           {tempForm}
         </div>
       ) : (
-        <div role="tabpanel" id="foodpicker-panel-single" aria-labelledby="foodpicker-tab-single">
+        <div role="tabpanel" id="foodpicker-panel-single" className="min-w-0" aria-labelledby="foodpicker-tab-single">
         <>
           {/* 検索ボックス */}
           <div className="relative">
@@ -132,20 +117,18 @@ export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }
           </div>
 
           {/* カテゴリフィルター */}
-          {categories.length > 1 && (
-            <div className="mt-1.5 mb-1.5 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-              {categories.map((cat) => (
+          {categories.length > 0 && (
+            <div role="group" aria-label="食品のカテゴリ" className="my-1.5 flex max-w-full gap-1.5 overflow-x-auto p-1">
+              {[null, ...categories].map(cat => (
                 <button
-                  key={cat}
-                  onClick={() => setCategory(cat)}
-                  aria-pressed={category === cat}
-                  className={`flex-shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                    category === cat
-                      ? "bg-blue-600 text-white"
-                      : "bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-400 dark:hover:bg-slate-600"
-                  }`}
+                  key={cat ? categoryFilter(cat.id) : ""}
+                  type="button"
+                  onClick={() => setCategory(cat?.id ?? null)}
+                  aria-pressed={category === (cat?.id ?? null)}
+                  className="flex min-h-11 max-w-full shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200 aria-pressed:bg-blue-600 aria-pressed:text-white dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600 dark:aria-pressed:bg-blue-600 dark:aria-pressed:text-white"
                 >
-                  {cat}
+                  {cat && <FoodCategoryMark category={cat.id} />}
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{cat ? categoryLabel(cat) : "すべて"}</span>
                 </button>
               ))}
             </div>
@@ -164,7 +147,9 @@ export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }
             <p role="status" className="py-4 text-center text-sm text-slate-500 dark:text-slate-400">食品一覧を読み込み中...</p>
           ) : filtered.length === 0 ? (
             <p role="status" className="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
-              {foods.length === 0 ? "食品が未登録です。食品データベースから登録できます。" : "該当なし"}
+              <span>{foods.length === 0 ? "食品が未登録です。食品データベースから登録できます。" : "該当なし"}</span>
+              {(category !== null || query.trim()) && <button type="button" className="ml-2 min-h-11 underline"
+                onClick={() => { setCategory(null); setQuery(""); }}>条件を解除</button>}
             </p>
           ) : (
             <ul className="max-h-56 overflow-y-auto rounded-xl border border-slate-100 bg-white dark:border-slate-700 dark:bg-slate-900">

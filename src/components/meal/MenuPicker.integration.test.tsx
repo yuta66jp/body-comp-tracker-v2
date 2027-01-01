@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen } from "@testing-library/react";
+import { foodCategories } from "@/lib/foodCategories";
 import { resolveMenu } from "./resolveMenu";
 import { FoodPicker } from "./FoodPicker";
 
@@ -69,4 +70,32 @@ it("同名の分量は丸める前に合算し、0 kcalの食品は欠落とし�
   expect(result.totals).toEqual({ calories: 1, protein: 1, fat: 0, carbs: 0 });
   expect(resolveMenu([{ name: "B", amount: 10 }], map).totals?.calories).toBe(0);
   expect(resolveMenu([], map).totals).toBeNull();
+});
+
+it("食事の単品で10分類と旧名称、未分類、同名の独自分類、複数語の組み合わせを絞り込める", () => {
+  const categories = [...foodCategories.map(cat => cat.id), "主食", "すべて", null];
+  mockFoods.mockReturnValue({ data: categories.map((category, i) => ({ ...rice, category, name: "ご飯 A" + i })) });
+  render(<FoodPicker cartItems={[]} onAdd={jest.fn()} onAddSet={jest.fn()} tempForm={null} onAddRecipe={jest.fn()} />);
+  function select(name: string) {
+    const button = screen.getByRole("button", { name });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    return button;
+  }
+  for (const [i, category] of foodCategories.entries()) {
+    expect(select(category.label).querySelector("svg")).toBeInTheDocument();
+    expect(screen.getByLabelText("ご飯 A" + i + "を追加")).toBeVisible();
+    expect(screen.getAllByRole("listitem")).toHaveLength(category.label === "主食" ? 2 : 1);
+  }
+  select("すべて（独自）");
+  expect(screen.getByLabelText("ご飯 A11を追加")).toBeVisible();
+  select("未分類");
+  expect(screen.getByLabelText("ご飯 A12を追加")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("食品名で検索"), { target: { value: "ａ５　ゴ飯" } });
+  fireEvent.click(screen.getByRole("button", { name: "条件を解除" }));
+  expect(screen.getAllByRole("listitem")).toHaveLength(categories.length);
+  select("主食");
+  fireEvent.change(screen.getByLabelText("食品名で検索"), { target: { value: "ａ５　ゴ飯" } });
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  expect(screen.getByLabelText("ご飯 A5を追加")).toBeVisible();
 });

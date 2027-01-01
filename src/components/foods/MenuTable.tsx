@@ -55,7 +55,6 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
   const [addFood, setAddFood] = useState("");
   const [addAmount, setAddAmount] = useState("100");
   const [replaceName, setReplaceName] = useState<string | null>(null);
-  const [addCategory, setAddCategory] = useState("すべて");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -64,13 +63,6 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
   const [confirmRemoveItem, setConfirmRemoveItem] = useState<{ idx: number; name: string } | null>(null);
 
   const foodMap = useMemo(() => new Map(foods.map((f) => [f.name, f])), [foods]);
-
-  const foodCategories = useMemo(() => {
-    const cats = Array.from(
-      new Set(foods.map((f) => f.category).filter((c): c is string => !!c))
-    ).sort();
-    return ["すべて", ...cats];
-  }, [foods]);
 
   const amount = parseMenuAmount(addAmount);
   const existingAmount = editing?.items.find(item => item.name === addFood)?.amount ?? 0;
@@ -96,7 +88,6 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
 
   function startNew(name = "") {
     setReplaceName(null);
-    setAddCategory("すべて");
     setAddFood("");
     setSearch("");
     setAddAmount("100");
@@ -108,7 +99,6 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
 
   function startEdit(menu: MenuEntry) {
     setReplaceName(null);
-    setAddCategory("すべて");
     setAddFood("");
     setSearch("");
     setAddAmount("100");
@@ -279,16 +269,9 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
           {missing.length > 0 && <p role="alert" className="text-sm text-amber-800 dark:text-amber-200">
             見つからない食品を置き換えるか、セットから外してください。
           </p>}
-          {foodCategories.length > 1 && (
-            <select aria-label="材料のカテゴリ" value={addCategory}
-              onChange={event => { setAddCategory(event.target.value); setAddFood(""); }}
-              className="max-w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-600 dark:bg-slate-800">
-              {foodCategories.map(cat => <option key={cat}>{cat}</option>)}
-            </select>
-          )}
           <div className="grid grid-cols-[5rem_auto_minmax(0,1fr)] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_auto_auto]">
             <IngredientPicker label="セットに追加する食品" input={picker} amount={amountRef}
-              foods={foods} category={addCategory === "すべて" ? undefined : addCategory}
+              foods={foods}
               selected={addFood} query={search} onQuery={setSearch}
               onSelect={name => { setAddFood(name); setSaveError(null); }} />
             <input
@@ -340,10 +323,9 @@ export function MenuTable({ initialMenus, foods, editor, onMenusChange }: MenuTa
                     <button type="button" disabled={!!search || !!addFood || replaceName !== null} className="min-h-11 underline disabled:opacity-50"
                       aria-label={`${ri.name}を置き換える`} onClick={() => {
                         setReplaceName(ri.name);
-                        setAddCategory("すべて");
                         setAddAmount(String(ri.amount));
                         setSaveError(null);
-                        picker.current?.focus();
+                        picker.current?.focus({ clearCategory: true });
                       }}>置き換え</button>
                     <button type="button" className="size-11" aria-label={`${ri.name}を削除`}
                       onClick={() => setConfirmRemoveItem({ idx: originalIdx, name: ri.name })}><X size={18} /></button>
