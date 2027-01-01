@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIResponse } from "@playwright/test";
 import { splitCSVLine } from "../src/lib/utils/csvParser";
 import { writeCredentials } from "./smokeEnv";
 import { loginForWrite } from "./writeSession";
@@ -6,21 +6,35 @@ import { loginForWrite } from "./writeSession";
 test.skip(process.env.E2E_WRITE_TESTS !== "true", "一時環境の CSV テストでのみ実行します。");
 test.describe.configure({ retries: 0 });
 
+function expectPrivate(response: APIResponse, status: number) {
+  expect(response.status()).toBe(status);
+  const directives = response.headers()["cache-control"]?.split(/,\s*/);
+  expect(directives).toEqual(expect.arrayContaining(["private", "no-store"]));
+  expect(directives).not.toContain("public");
+}
+
 test("日次・食品・予測 CSV の出力範囲をログイン前後で確認する", async ({ page, baseURL }) => {
   if (!writeCredentials(process.env, baseURL, "E2E_WRITE_TESTS")) throw new Error("隔離環境が必要です。");
   const get = (table: string, range = "") =>
     page.request.get(`/api/export?table=${table}${range}`, { maxRedirects: 0 });
+  const foodsUrl = "/api/client-data?resource=food_master&units=1";
+  expectPrivate(await page.request.get(foodsUrl), 401);
+  expectPrivate(await page.request.get("/api/google-health/status"), 401);
+  expectPrivate(await page.request.post("/api/auth/session", { data: {} }), 400);
   for (const table of ["daily_logs", "food_master", "predictions"]) {
     const response = await get(table);
-    expect(response.status()).toBe(401);
+    expectPrivate(response, 401);
     expect(response.headers()["content-disposition"]).toBeUndefined();
     expect(await response.json()).toEqual({ error: "ログインし直してください" });
   }
 
   const { client, userId } = await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");
+  expectPrivate(await page.request.get(foodsUrl), 200);
+  expectPrivate(await page.request.get("/api/client-data"), 400);
+  expectPrivate(await get("daily_logs", "&start=invalid"), 400);
   async function csv(table: string, range = "") {
     const response = await get(table, range);
-    expect(response.status()).toBe(200);
+    expectPrivate(response, 200);
     expect(response.headers()["content-type"]).toContain("text/csv");
     const [header, ...rows] = (await response.text()).split(/\r?\n/).map(splitCSVLine);
     expect(header).not.toContain("user_id");

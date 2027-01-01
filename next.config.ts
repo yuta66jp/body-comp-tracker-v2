@@ -30,6 +30,11 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: [...securityHeaders],
       },
+      // 利用者ごとの応答だけに適用する。静的ファイルは Next.js の配信方針を維持する。
+      ...["/api/auth/session", "/api/client-data", "/api/export", "/api/google-health/:path*"].map(source => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      })),
     ];
   },
 };
