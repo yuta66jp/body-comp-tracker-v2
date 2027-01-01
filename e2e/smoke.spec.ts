@@ -67,9 +67,13 @@ test("未認証時はログイン画面が表示される", async ({ page }) => 
     const html = await response.text();
     const nonce = policy?.match(/'nonce-([^']+)'/)?.[1];
     expect(nonce).toBeTruthy();
-    const scripts = html.split("</head>")[0]!.match(/<script\b[^>]*>/g) ?? [];
-    expect(scripts.some(tag => !tag.includes("src="))).toBe(true);
-    expect(scripts.every(tag => tag.includes(`nonce="${nonce}"`))).toBe(true);
+    const matches = await page.evaluate(({ html, nonce }) => {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const scripts = [...doc.head.querySelectorAll("script")];
+      return scripts.some(script => !script.hasAttribute("src")) &&
+        scripts.every(script => script.getAttribute("nonce") === nonce);
+    }, { html, nonce });
+    expect(matches).toBe(true);
     return nonce;
   }
   const first = await checkPolicy(initial);
