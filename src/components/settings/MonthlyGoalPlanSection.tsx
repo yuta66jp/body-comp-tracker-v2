@@ -530,7 +530,7 @@ function PlanContent({
             >
               <AlertTriangle size={13} className="mt-0.5 shrink-0" />
               <span>
-                {fmtMonth(violation.month)} の増量 {violation.plannedDeltaKg.toFixed(1)} kg が上限 {violation.allowedDeltaKg.toFixed(1)} kgを超えています（月+{MAX_BULK_MONTHLY_GAIN_KG.toFixed(1)} kg、端数月は日数按分）。該当月と前後の手動設定を確認してください。保存できません。
+                {fmtMonth(violation.month)} の増量 {violation.plannedDeltaKg.toFixed(2)} kg が上限 {violation.allowedDeltaKg.toFixed(2)} kgを超えています（月+{MAX_BULK_MONTHLY_GAIN_KG.toFixed(1)} kg、端数月は日数按分）。目標を{violation.maxTargetKg.toFixed(1)} kg以下にするか、前後の手動設定を確認してください。保存できません。
               </span>
             </div>
           ))}

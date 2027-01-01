@@ -1,11 +1,13 @@
 import {
   buildMonthlyGoalPlan,
+  MAX_BULK_MONTHLY_GAIN_KG,
+  maxBulkMonthlyTarget,
   type MonthlyGoalEntry,
   type MonthlyGoalOverride,
 } from "@/lib/utils/monthlyGoalPlan";
 import { addDaysStr, dateRangeStr } from "@/lib/utils/date";
 
-export const MAX_BULK_MONTHLY_GAIN_KG = 1.0;
+export { MAX_BULK_MONTHLY_GAIN_KG };
 export const MIN_BULK_WEEKLY_WEIGHT_DAYS = 5;
 
 const DIRECTION_TOLERANCE_KG = 0.05;
@@ -30,6 +32,12 @@ export interface BulkMonthlyGainLimitViolation {
   month: string;
   plannedDeltaKg: number;
   allowedDeltaKg: number;
+  maxTargetKg: number;
+}
+
+export function bulkLimitMessage(violations: BulkMonthlyGainLimitViolation[]): string {
+  const limits = violations.map(v => `${v.month} は ${v.maxTargetKg.toFixed(1)} kg以下`);
+  return `月+${MAX_BULK_MONTHLY_GAIN_KG.toFixed(1)} kg（端数月は日数按分）の上限を超えています: ${limits.join("、")}`;
 }
 
 export interface BulkWeeklyPlanPace {
@@ -128,6 +136,7 @@ export function findBulkMonthlyGainLimitViolations(input: {
       month: entry.month,
       plannedDeltaKg: round2(entry.requiredDeltaKg),
       allowedDeltaKg: round2(allowedDeltaKg),
+      maxTargetKg: maxBulkMonthlyTarget(entry.targetWeight - entry.requiredDeltaKg, allowedDeltaKg),
     }];
   });
 }

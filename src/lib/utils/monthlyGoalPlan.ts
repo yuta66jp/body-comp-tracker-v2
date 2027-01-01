@@ -123,6 +123,13 @@ export interface MonthlyGoalPlanInput {
   overrides: MonthlyGoalOverride[];
 }
 
+export const MAX_BULK_MONTHLY_GAIN_KG = 1.0;
+
+// 保存判定と同じ0.01 kg精度で日割り上限を評価し、指定可能な0.1 kg刻みの最大値にする。
+export function maxBulkMonthlyTarget(previous: number, allowedDeltaKg: number): number {
+  return Math.floor((Math.round(previous * 100) + Math.round(allowedDeltaKg * 100)) / 10) / 10;
+}
+
 function bulkMonthCapacityWeight(
   month: string,
   planStartDate: string | null | undefined,
@@ -395,6 +402,7 @@ export function buildMonthlyGoalPlan(
     const prevAnchor = [...anchors].filter((a) => a.idx < i).at(-1)!;
     const nextAnchor = anchors.find((a) => a.idx >= i)!;
 
+    const prevWeight = i === 0 ? input.currentWeight : entries[i - 1]!.targetWeight;
     let targetWeight: number;
     let source: MonthlyTargetSource;
 
@@ -407,6 +415,8 @@ export function buildMonthlyGoalPlan(
       const stepInSegment = i - prevAnchor.idx;
       const totalSteps = nextAnchor.idx - prevAnchor.idx;
       let t = stepInSegment / totalSteps;
+      let minTarget = -Infinity;
+      let maxTarget = Infinity;
       if (input.phase === "Bulk") {
         const segmentWeights = months
           .slice(prevAnchor.idx + 1, nextAnchor.idx + 1)
@@ -422,15 +432,18 @@ export function buildMonthlyGoalPlan(
           .slice(0, stepInSegment)
           .reduce((sum, weight) => sum + weight, 0);
         if (totalWeight > 0) t = elapsedWeight / totalWeight;
+        // 当月の上限と次の固定値に届く下限の間で丸める。配分不能時は固定月で超過を検出する。
+        maxTarget = maxBulkMonthlyTarget(prevWeight, segmentWeights[stepInSegment - 1]! * MAX_BULK_MONTHLY_GAIN_KG);
+        const remaining = segmentWeights.slice(stepInSegment).reduce(
+          (sum, weight) => sum + Math.round(weight * MAX_BULK_MONTHLY_GAIN_KG * 100), 0
+        );
+        minTarget = Math.ceil((Math.round(nextAnchor.weight * 100) - remaining) / 10) / 10;
       }
       const raw =
         prevAnchor.weight + t * (nextAnchor.weight - prevAnchor.weight);
-      targetWeight = Math.round(raw * 10) / 10;
+      targetWeight = Math.min(maxTarget, Math.max(minTarget, Math.round(raw * 10) / 10));
       source = "auto_redistributed";
     }
-
-    const prevWeight =
-      i === 0 ? input.currentWeight : entries[i - 1]!.targetWeight;
 
     entries.push({
       month,

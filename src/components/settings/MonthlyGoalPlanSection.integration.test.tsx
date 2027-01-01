@@ -504,6 +504,13 @@ describe("MonthlyGoalPlanSection — override 解除", () => {
 // ─── シナリオ 6: 警告表示 ───────────────────────────────────────────────────
 
 describe("MonthlyGoalPlanSection — 警告表示", () => {
+  it("端数月の上限と超過値を区別し、指定可能な上限体重を示す", () => {
+    render(<MonthlyGoalPlanSection goalWeight={80.6} contestDate="2026-01-31" phase="Bulk"
+      currentWeight={80} today="2026-01-14" planStartMonth="2026-01" planStartDate="2026-01-14"
+      planStartWeight={80} overrides={[]} onOverridesChange={() => {}} />);
+    expect(screen.getByText(/0.60 kg が上限 0.58 kg/)).toHaveTextContent("80.5 kg以下");
+  });
+
   it("Bulkの月+1kg上限超過を保存不可として表示する", () => {
     render(
       <MonthlyGoalPlanSection

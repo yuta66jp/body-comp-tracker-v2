@@ -1,4 +1,4 @@
-import type { MonthlyGoalEntry } from "@/lib/utils/monthlyGoalPlan";
+import { buildMonthlyGoalPlan, type MonthlyGoalEntry } from "@/lib/utils/monthlyGoalPlan";
 import { addDaysStr } from "@/lib/utils/date";
 import {
   buildBulkDailyPlanWeightMap,
@@ -42,7 +42,7 @@ describe("findBulkMonthlyGainLimitViolations", () => {
       startDate: "2026-04-01",
       targetDate: "2026-04-30",
       entries: [entry("2026-04", 76.1, 1.1)],
-    })).toEqual([{ month: "2026-04", plannedDeltaKg: 1.1, allowedDeltaKg: 1 }]);
+    })).toEqual([{ month: "2026-04", plannedDeltaKg: 1.1, allowedDeltaKg: 1, maxTargetKg: 76 }]);
   });
 
   it("月途中開始は残り日数で上限を按分", () => {
@@ -55,11 +55,42 @@ describe("findBulkMonthlyGainLimitViolations", () => {
       month: "2026-03",
       plannedDeltaKg: 0.6,
       allowedDeltaKg: 0.55,
+      maxTargetKg: 75.5,
     });
   });
 });
 
 describe("validateBulkMonthlyPlanLimit", () => {
+  const plan = {
+    phase: "Bulk", today: "2026-01-14", planStartDate: "2026-01-14",
+    currentWeight: 80, goalDeadlineDate: "2026-02-28", finalGoalWeight: 81.5,
+    monthlyActuals: [], overrides: [],
+  };
+
+  it("初月の0.58 kg上限を超えず、残り1 kgを翌月に配分する", () => {
+    const { entries } = buildMonthlyGoalPlan(plan);
+    expect(entries.map(e => e.targetWeight)).toEqual([80.5, 81.5]);
+    const input = { phase: "Bulk", startDate: plan.today, startWeight: 80, targetDate: plan.goalDeadlineDate };
+    expect(validateBulkMonthlyPlanLimit({ ...input, targetWeight: 81.5 })).toEqual([]);
+    expect(validateBulkMonthlyPlanLimit({ ...input, targetWeight: 81.6 })).toEqual([
+      { month: "2026-02", plannedDeltaKg: 1.1, allowedDeltaKg: 1, maxTargetKg: 81.5 },
+    ]);
+    expect(buildMonthlyGoalPlan({ ...plan, phase: "Cut" }).entries[0]?.targetWeight).toBe(80.8);
+  });
+
+  it("うるう年の終了月の端数も考慮して固定した手動値から再配分する", () => {
+    const input = {
+      ...plan, today: "2027-12-01", planStartDate: "2027-12-01", goalDeadlineDate: "2028-02-17",
+      overrides: [{ month: "2027-12", targetWeight: 80.5 }], finalGoalWeight: 82,
+    };
+    const { entries } = buildMonthlyGoalPlan(input);
+    expect(entries.map(e => e.targetWeight)).toEqual([80.5, 81.5, 82]);
+    expect(entries[0]?.source).toBe("manual");
+    expect(findBulkMonthlyGainLimitViolations({
+      startDate: input.today, targetDate: input.goalDeadlineDate, entries,
+    })).toEqual([]);
+  });
+
   it("端数月を含む自動計画を月内日数に応じて配分する", () => {
     expect(validateBulkMonthlyPlanLimit({
       phase: "Bulk",
