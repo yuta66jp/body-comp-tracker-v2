@@ -21,9 +21,13 @@ type Season = Pick<Tables<"seasons">, "id" | "name" | "phase" | "start_date" | "
   "monthly_plan_start_weight" | "monthly_plan_overrides">;
 type Score = Omit<Tables<"forecast_week_scores">, "user_id" | "phase"> & {
   phase: { season_id?: number | null; name?: string; phase?: string; crosses?: boolean; transition?: boolean; unknown?: boolean };
+  rescored?: boolean;
 };
-type Row = Tables<"forecast_weeks"> & { forecast_week_scores?: Tables<"forecast_week_scores">[] };
-export type Week = Omit<Row, "user_id" | "forecast_week_scores" | "horizon" | "models" | "context"> & {
+type Row = Tables<"forecast_weeks"> & {
+  forecast_week_scores?: Tables<"forecast_week_scores">[];
+  first_scored?: { revision: number }[];
+};
+export type Week = Omit<Row, "user_id" | "forecast_week_scores" | "first_scored" | "horizon" | "models" | "context"> & {
   horizon: Horizon;
   models: Record<string, WeekModel>;
   primary: WeekModel;
@@ -36,7 +40,7 @@ export type Week = Omit<Row, "user_id" | "forecast_week_scores" | "horizon" | "m
 export type WeekHistory = { weeks: Week[]; scoreError: boolean; seasonError?: boolean };
 
 function decode(row: Row): Week {
-  const { user_id: owner, horizon, models, context, forecast_week_scores: scores, ...base } = row;
+  const { user_id: owner, horizon, models, context, forecast_week_scores: scores, first_scored, ...base } = row;
   const week = targetWeek(row.origin, horizon);
   if (!isHorizon(horizon) || !owner || !week || week.start !== row.week_start || week.end !== row.week_end ||
       week.representative !== row.representative || !context || typeof context !== "object" || !models ||
@@ -56,8 +60,10 @@ function decode(row: Row): Week {
         : score.actual !== null))) throw Error("invalid score");
   const [primaryId, main] = primary[0]!;
   const { user_id: scoreOwner, ...details } = score ?? {};
+  const scored = first_scored ?? scores?.filter(s => s.status === "scored" && s.user_id === owner && s.forecast_id === row.id);
+  const rescored = score?.status === "scored" && !!scored?.some(s => s.revision < score.revision);
   return { ...base, horizon, models: Object.fromEntries(entries), primary: main, primaryId,
-    context: context as Week["context"], score: scoreOwner ? details as Score : null };
+    context: context as Week["context"], score: scoreOwner ? { ...details as Score, rescored } : null };
 }
 
 // Each origin has at most one served set. Until then expose its most recent attempt.
@@ -85,12 +91,15 @@ export async function fetchWeekHistory(): Promise<QueryResult<WeekHistory>> {
     const db = await createClient();
     const read = (withScores: boolean) => fetchAllPages<Row>((from, to) => {
       const table = db.from("forecast_weeks");
-      const source = withScores ? table.select("*,forecast_week_scores(*)", { count: "exact" })
+      // 進捗更新でも版は増えるため、最新の詳細に加えて最初の確定版番号だけ取得する。
+      const source = withScores ? table.select("*,forecast_week_scores(*),first_scored:forecast_week_scores(revision)", { count: "exact" })
         : table.select("*", { count: "exact" });
       const query = source.neq("mode", "preview").order("origin", { ascending: false }).order("horizon")
         .order("cutoff", { ascending: false }).order("id").range(from, to);
       return withScores ? query.order("revision", { referencedTable: "forecast_week_scores", ascending: false })
-        .limit(1, { referencedTable: "forecast_week_scores" }) : query;
+        .limit(1, { referencedTable: "forecast_week_scores" })
+        .eq("first_scored.status", "scored").order("revision", { referencedTable: "first_scored", ascending: true })
+        .limit(1, { referencedTable: "first_scored" }) : query;
     });
     const first = await read(true);
     const result = first.error ? await read(false) : first;
