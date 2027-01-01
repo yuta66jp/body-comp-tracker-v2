@@ -9,6 +9,28 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const menu = (page: Page, id: string) => page.locator("#menu-" + id);
 const goal = (page: Page) => page.getByRole("region", { name: "月別目標" });
 
+// 元の検査と独立に、同じ描画時点の DOM を集計する。テキストや入力値は戻さない。
+async function recordMonthlyGoalCounts(page: Page, label: string, error: unknown) {
+  const counts = await page.evaluate(month => {
+    const tables = [...document.querySelectorAll('section[aria-label="月別目標"] table')];
+    const rows = tables.flatMap(table => [...table.querySelectorAll("tbody tr")])
+      .filter(row => row.querySelector("td")?.textContent?.includes(month));
+    const badges = tables.flatMap(table => [...table.querySelectorAll("span")])
+      .filter(span => span.textContent?.trim() === "今月");
+    const inputs = rows.flatMap(row => [...row.querySelectorAll('input[type="number"]')]);
+    return [tables, rows, badges, inputs].flatMap(items => [
+      items.length, items.filter(el => el.checkVisibility({ visibilityProperty: true })).length,
+    ]);
+  }, label);
+  const [year, month] = toJstDateStr().split("-").map(Number);
+  const actual = (error as { matcherResult?: { actual?: unknown } })?.matcherResult?.actual;
+  const received = typeof actual === "number" && Number.isSafeInteger(actual) ? actual : -1;
+  test.info().annotations.push({
+    type: "monthly-goal-counts",
+    description: [received, Number(label === `${year}年${month}月`), ...counts].join(" "),
+  });
+}
+
 async function fits(page: Page, panel: Locator) {
   await expect(panel).toBeVisible();
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -154,7 +176,12 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
   await edit.press("Enter");
   await expect(edit).toBeHidden();
   await expect(button(page, "手動設定をすべて解除")).toBeVisible();
-  await expect(table.getByText("今月", { exact: true })).toHaveCount(1);
+  try {
+    await expect(table.getByText("今月", { exact: true })).toHaveCount(1);
+  } catch (error) {
+    await recordMonthlyGoalCounts(page, label, error).catch(() => {});
+    throw error;
+  }
   await expect(currentRow).toHaveCount(1);
   await expect(currentRow.getByText("今月", { exact: true })).toBeVisible();
   await expect(currentRow.getByText(label, { exact: true })).toBeVisible();
