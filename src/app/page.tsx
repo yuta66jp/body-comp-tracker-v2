@@ -313,7 +313,7 @@ export default async function DashboardPage() {
       : [];
 
   // 月別行動・生活集計: buildMonthStats と同じ 3 ヶ月分を計算する
-  const monthlyBehaviorStats = calcMonthlyBehaviorStats(logs, 3, googleHealthMetrics);
+  const monthlyBehaviorStats = calcMonthlyBehaviorStats(actualLogs, 3, googleHealthMetrics);
 
   return (
     <DashboardLayout

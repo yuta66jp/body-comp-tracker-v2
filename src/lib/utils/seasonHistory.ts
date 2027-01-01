@@ -219,6 +219,6 @@ export function buildSeasonHistoryData(
   return {
     records,
     legacyRecords,
-    unassignedLogCount: dailyLogs.filter((log) => log.season_id === null).length,
+    unassignedLogCount: dailyLogs.filter((log) => log.season_id === null && log.log_date <= today).length,
   };
 }
