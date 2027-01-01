@@ -84,6 +84,45 @@ it("112日空いた再開直後は古い傾きを延長せず、更新・実測4
   expect(series().find(r => r.date === day(1))?.ewTrend).toBeCloseTo(78, 6);
 });
 
+it.each([-16, -60, -65, 0, 30, null])("目標日が今日から%s日の全体表示と拡大・復帰", offset => {
+  const predictions = Array.from({ length: 180 }, (_, i) => ({ ...basePrediction, ds: day(i + 1) }));
+  render(<ForecastChart logs={[log(0, 70)]} sma7={[]} predictions={predictions}
+    contestDate={offset === null ? undefined : day(offset)} />);
+  const end = offset !== null && offset >= 0 ? offset + 15 : 180;
+  const checkRange = (first: number, last: number) => {
+    const dateLabel = (d: number) => day(d).replaceAll("-", "/");
+    expect(screen.getByText(`${dateLabel(first)}〜${dateLabel(last)}`)).toBeVisible();
+    expect(series()[0]?.date).toBe(day(first));
+    expect(series().at(-1)?.date).toBe(day(last));
+    expect(series().find(r => r.date === today)?.actual).toBe(70);
+  };
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  checkRange(-45, end);
+  expect(series().at(-1)?.forecast).toBe(68.5);
+  click("縦軸を拡大");
+  checkRange(-45, end);
+  click("7日");
+  checkRange(-6, 0);
+  click("31日");
+  checkRange(-30, 0);
+  click("60日");
+  checkRange(-30, 29);
+  click("全体");
+  click("縦軸を拡大中 ・ 元に戻す");
+  checkRange(-45, end);
+});
+
+it("期限超過後の末日は、古い予測だけなら今日、より先の参考線があればその末日", () => {
+  const predictions = [{ ...basePrediction, ds: day(-80) }];
+  const view = render(<ForecastChart contestDate={day(-65)} logs={[]} sma7={[]} predictions={predictions} />);
+  expect(series().at(-1)?.date).toBe(today);
+  const logs = [0, -1, -2, -3].map(i => log(i, 72));
+  view.rerender(<ForecastChart contestDate={day(-65)} logs={logs} predictions={predictions}
+    sma7={logs.map(r => ({ date: r.log_date, value: 72 }))} />);
+  expect(series().at(-1)?.date).toBe(day(30));
+  expect(series().at(-1)?.forecast).toBeUndefined();
+});
+
 it("凡例は描画領域の外に置き、期間に合わせて予測の表示を切り替える", () => {
   render(<ForecastChart logs={[]} sma7={[]} predictions={[basePrediction]} />);
   const legend = screen.getByRole("list", { name: "グラフの凡例" });

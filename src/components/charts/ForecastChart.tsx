@@ -108,10 +108,11 @@ export function ForecastChart({
     viewStartStr = addDaysStr(latestLogDate, -30) ?? today;
     viewEndStr = addDaysStr(viewStartStr, 59) ?? today;
   } else {
-    // default: 45日前〜 contestDate+15 (なければ lastForecastDate / lastEwDate の最大)
+    // 目標日を過ぎたら今日と利用できる予測末日までを表示する。
     viewStartStr = addDaysStr(today, -45) ?? today;
-    const preferredEnd = contestDate ? addDaysStr(contestDate, 15) ?? contestDate : null;
-    viewEndStr = preferredEnd ?? [lastForecastDate, lastEwDate].reduce((a, b) => (a > b ? a : b));
+    viewEndStr = contestDate && contestDate >= today
+      ? addDaysStr(contestDate, 15) ?? contestDate
+      : [today, lastForecastDate, lastEwDate].reduce((a, b) => (a > b ? a : b));
   }
 
   const allDates = dateRangeStr(viewStartStr, viewEndStr);
