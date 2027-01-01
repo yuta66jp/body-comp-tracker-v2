@@ -10,10 +10,11 @@ import { RecipePicker } from "./RecipePicker";
 import type { Recipe } from "@/lib/recipes";
 import type { FoodMaster } from "@/lib/supabase/types";
 import type { CartItem } from "./Cart";
+import { foodUnit } from "@/lib/foodNutrition";
 
 interface FoodPickerProps {
   cartItems: CartItem[];
-  onAdd: (food: FoodMaster) => void;
+  onAdd: (food: FoodMaster) => boolean;
   onAddSet: (items: CartItem[]) => void;
   tempForm: ReactNode;
   onAddRecipe: (recipe: Recipe) => void;
@@ -35,7 +36,7 @@ export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }
   ));
 
   const handleAdd = (food: FoodMaster) => {
-    onAdd(food);
+    if (!onAdd(food)) return;
     setRecentlyAdded((prev) => new Set([...prev, food.name]));
     setTimeout(() => {
       setRecentlyAdded((prev) => {
@@ -161,7 +162,7 @@ export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{food.name}</p>
                     <p className="text-xs text-slate-400 dark:text-slate-500">
-                      {food.calories} kcal&nbsp;·&nbsp;P {food.protein}g F {food.fat}g C {food.carbs}g
+                      {food.calories} kcal&nbsp;·&nbsp;P {food.protein}g F {food.fat}g C {food.carbs}g / 100{foodUnit(food)}
                     </p>
                   </div>
                   <button

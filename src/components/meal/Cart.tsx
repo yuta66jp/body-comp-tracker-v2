@@ -1,19 +1,22 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
+import { foodUnit } from "@/lib/foodNutrition";
+import { addMenuAmounts } from "@/lib/schemas/menuAmount";
 import type { FoodMaster } from "@/lib/supabase/types";
 import { calcRecipeNutrition, NUTRIENT_KEYS, positiveRecipeAmount, recipeCartKey } from "@/lib/recipes";
 import type { Recipe } from "@/lib/recipes";
 
 /**
  * 食品DB未登録の一時食品。
- * - grams: 摂取グラム数（表示用）
- * - calories / protein / fat / carbs: 今回の摂取量そのものの値（100g換算ではない）
+ * - grams: 表示用の数量（単位未指定はg）
+ * - calories / protein / fat / carbs: 今回の摂取分の値
  * - tempId: セッション内の一意識別子（同名食品を複数追加できるようにするため）
  */
 export interface TempFoodItem {
   tempId: string;
   name: string;
+  unit?: "g" | "mL";
   grams: number;
   calories: number;
   protein: number;
@@ -23,7 +26,7 @@ export interface TempFoodItem {
 
 /**
  * CartItem は通常食品（food_master 由来）と一時食品の discriminated union。
- * - kind: "regular" — food_master に登録済み。grams を変えると栄養値が再計算される。
+ * - kind: "regular" — grams は追加時の食品の単位で扱う数量。再取得で入れ替えない。
  * - kind: "temp"    — その日だけの一時食品。栄養値はユーザーが直接入力した摂取量そのもの。
  * - kind: "recipe"  — 材料スナップショットを保持する料理。食数を掛けて1行単位で丸める。
  */
@@ -31,6 +34,27 @@ export type CartItem =
   | { kind: "regular"; food: FoodMaster; grams: number; gramsInput?: string }
   | { kind: "recipe"; recipe: Recipe; servings: number; servingsInput?: string }
   | { kind: "temp"; food: TempFoodItem };
+
+/** 一括追加も全行確認する。追加中に単位や栄養値が変わっていたらカートは元のまま。 */
+export function mergeCartFoods(current: CartItem[], additions: CartItem[]) {
+  const items = [...current];
+  for (const item of additions) {
+    if (item.kind !== "regular") continue;
+    const { food } = item;
+    const index = items.findIndex(row => row.kind === "regular" && row.food.name === food.name);
+    const previous = items[index];
+    if (previous?.kind !== "regular") {
+      items.push(item);
+      continue;
+    }
+    if (foodUnit(previous.food) !== foodUnit(food) || NUTRIENT_KEYS.some(key => previous.food[key] !== food[key])) {
+      return { error: `「${food.name}」の単位または栄養値が変わりました。カートから外して選び直してください。` };
+    }
+    if (!validGrams(previous)) return { error: `「${food.name}」の数量を修正してください。` };
+    items[index] = { ...previous, gramsInput: undefined, grams: addMenuAmounts(previous.grams, item.grams) };
+  }
+  return { items };
+}
 
 export function isValidRecipeCartItem(item: Extract<CartItem, { kind: "recipe" }>): boolean {
   const servings = positiveRecipeAmount(item.servingsInput ?? String(item.servings));
@@ -207,13 +231,14 @@ export function Cart({ items, onChange }: CartProps) {
                     inputMode="decimal"
                     min={0}
                     max={9999}
-                    aria-label={`${item.food.name}の数量 (g)`}
+                    step="any"
+                    aria-label={`${item.food.name}の数量 (${foodUnit(item.food)})`}
                     aria-invalid={!validGrams(item)}
                     value={item.gramsInput ?? item.grams}
                     onChange={(e) => changeGrams(index, e.target.value)}
                     className="w-20 rounded border border-gray-200 px-2 py-2.5 text-right text-sm outline-none focus:border-blue-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
                   />
-                  <span className="text-xs text-gray-400">g</span>
+                  <span className="text-xs text-gray-400">{foodUnit(item.food)}</span>
                 </div>
                 <button
                   onClick={() => remove(index)}
@@ -238,7 +263,7 @@ export function Cart({ items, onChange }: CartProps) {
                     P {item.food.protein}g&nbsp;
                     F {item.food.fat}g&nbsp;
                     C {item.food.carbs}g
-                    {item.food.grams > 0 && <>&nbsp;·&nbsp;{item.food.grams}g</>}
+                    {item.food.grams > 0 && <>&nbsp;·&nbsp;{item.food.grams}{item.food.unit ?? "g"}</>}
                   </p>
                 </div>
                 <button

@@ -13,7 +13,7 @@ import { afterMeal, MealPreview, type MealMode } from "./MealPreview";
 import { saveDailyLog, type SaveDailyLogInput } from "@/app/actions/saveDailyLog";
 import { FoodPicker } from "./FoodPicker";
 import { emptyTempFood, TempFoodForm } from "./TempFoodForm";
-import { Cart, addRecipeToCart, calcCartTotals, isValidRecipeCartItem, validGrams } from "./Cart";
+import { Cart, addRecipeToCart, calcCartTotals, isValidRecipeCartItem, mergeCartFoods, validGrams } from "./Cart";
 import type { CartItem, TempFoodItem } from "./Cart";
 import type { Recipe } from "@/lib/recipes";
 import type { FoodMaster, DailyLog } from "@/lib/supabase/types";
@@ -333,47 +333,20 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
   }
 
   function addFood(food: FoodMaster) {
-    markEdited();
-    if (!hasCart) setConfirmChoice(null);
-    setClearingNutrition(false);
-    setCartItems((prev) => {
-      const existing = prev.findIndex(
-        (item) => item.kind === "regular" && item.food.name === food.name
-      );
-      if (existing >= 0) {
-        return prev.map((item, i) => {
-          if (i === existing && item.kind === "regular") {
-            return { ...item, gramsInput: undefined, grams: item.grams + 100 };
-          }
-          return item;
-        });
-      }
-      return [...prev, { kind: "regular" as const, food, grams: 100 }];
-    });
+    return addCartFoods([{ kind: "regular", food, grams: 100 }]);
   }
 
-  function addFromMenu(items: CartItem[]) {
+  function addCartFoods(additions: CartItem[]) {
+    const result = mergeCartFoods(cartItems, additions);
+    if (!result.items) {
+      setNotice({ type: "error", message: result.error });
+      return false;
+    }
     markEdited();
     if (!hasCart) setConfirmChoice(null);
     setClearingNutrition(false);
-    setCartItems((prev) => {
-      const next = [...prev];
-      for (const item of items) {
-        if (item.kind !== "regular") continue;
-        const existing = next.findIndex(
-          (c) => c.kind === "regular" && c.food.name === item.food.name
-        );
-        if (existing >= 0) {
-          const existingItem = next[existing]!;
-          if (existingItem.kind === "regular") {
-            next[existing] = { ...existingItem, gramsInput: undefined, grams: existingItem.grams + item.grams };
-          }
-        } else {
-          next.push(item);
-        }
-      }
-      return next;
-    });
+    setCartItems(result.items);
+    return true;
   }
 
   function addTempFood(food: TempFoodItem) {
@@ -710,7 +683,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
           <div id="meal-food-picker" className="flex min-w-0 flex-col gap-3">
             <FoodPicker
               cartItems={cartItems}
-              onAdd={addFood} onAddSet={addFromMenu} onAddRecipe={addRecipe}
+              onAdd={addFood} onAddSet={addCartFoods} onAddRecipe={addRecipe}
               tempForm={
                 <TempFoodForm key={date} form={tempDraft}
                   onChange={draft => { markEdited(); setTempDraft(draft); }}
@@ -737,7 +710,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
 
       {invalidCart && !hasInvalidRecipeAmount && (
         <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
-          {invalidTotal ? "合計が0 kcalです。" : invalidGrams ? "食品は0gより多く9,999g以下で入力してください。" : "合計が上限を超えます。"}数量を修正するか、品目をカートから外してください。
+          {invalidTotal ? "合計が0 kcalです。" : invalidGrams ? "食品の数量は表示の単位で0より多く9,999以下にしてください。" : "合計が上限を超えます。"}数量を修正するか、品目をカートから外してください。
         </p>
       )}
 
