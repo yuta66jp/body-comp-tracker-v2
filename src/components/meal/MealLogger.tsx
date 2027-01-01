@@ -401,7 +401,9 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
   const recordedNutrition = hydratedLog && isRecordedCalories(hydratedLog.calories) ? nutritionSummary(hydratedLog) : "";
   const changingNutrition = !!recordedNutrition && (hasCart || clearingNutrition);
   const invalidTotal = hasCart && !isRecordedCalories(totals.calories);
-  const revision = hydratedLog?.nutrition_revision;
+  // 新規行の初期版は null。版のない旧DBでのみ従来の保存方法を使う。
+  const canCreateOnce = newDate && supportsStatus && (!logs?.[0] || "nutrition_revision" in logs[0]);
+  const revision = canCreateOnce ? null : hydratedLog?.nutrition_revision;
   const saved = recordedNutrition ? hydratedLog : null;
   const canAppend = !!saved && !!revision;
   const mode = canAppend ? mealMode : "replace";
@@ -409,7 +411,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
   const invalidGrams = cartItems.some(item => item.kind === "regular" && !validGrams(item));
   const invalidCart = hasInvalidRecipeAmount || invalidGrams || invalidTotal ||
     (hasCart && (!!dailyLogNumberError(totals) || !!dailyLogNumberError(after)));
-  const mealLocked = !!retry || (!!revision && saving);
+  const mealLocked = !!retry || saving;
   const hasContent = statusChanged || computeHasContent({
     weight, weightTouched, cartItems, clearingNutrition, note, noteTouched, touchedTags,
     hadBowelMovementTouched, trainingTypeTouched, workModeTouched,
@@ -449,7 +451,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
 
         const operation = clearingNutrition ? "clear" : hasCart ? mode : statusChanged ? "status" : null;
         submitted ??= {
-          ...(revision && operation ? { nutritionOperation: {
+          ...(revision !== undefined && operation ? { nutritionOperation: {
             mode: operation, requestId: crypto.randomUUID(), expectedRevision: revision,
           } } : {}),
           log_date: date,
@@ -918,6 +920,9 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
       {conflict && (
         <div role="alert" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-100">
           別の操作で記録が更新されました。最新の合計と今回分を確認してください。
+          {logReady && weightTouched && hydratedLog?.weight != null && hydratedLog.weight !== weightValue && (
+            <p>記録済みの体重は{hydratedLog.weight} kgです。保存すると入力内容で変更します。</p>
+          )}
           <button type="button" className="block min-h-11 font-semibold underline" disabled={!logReady || saving}
             onClick={() => setConflict(false)}>最新の記録を確認しました</button>
         </div>
