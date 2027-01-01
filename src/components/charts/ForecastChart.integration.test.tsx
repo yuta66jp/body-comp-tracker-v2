@@ -64,6 +64,26 @@ it("未来の行と無効な体重で実測日や予測開始日が変わらな�
   expect(series().find(r => r.date === today)?.forecast).toBe(68.5);
 });
 
+it("112日空いた再開直後は古い傾きを延長せず、更新・実測4日で再開する", () => {
+  const old = Array.from({ length: 30 }, (_, i) => ({ date: day(i - 141), value: 75 - i * 0.12 }));
+  const chart = (count: number) => {
+    const recent = Array.from({ length: count }, (_, i) => ({ date: day(-i), value: 78 }));
+    const resumed = Array.from({ length: Math.max(1, count) }, (_, i) => log(-i, 78));
+    return <ForecastChart logs={[...old.map((_, i) => log(i - 141, 75)), ...resumed]}
+      sma7={[...old, ...recent]} predictions={[{ ...basePrediction, ds: day(1) }]} />;
+  };
+  const view = render(chart(0));
+  expect(screen.getByText(/7日平均の更新待ち/)).toBeVisible();
+  expect(series().some(r => r.ewTrend != null)).toBe(false);
+  expect(series().find(r => r.date === day(1))?.forecast).toBe(68.5);
+  view.rerender(chart(3));
+  expect(screen.getByText(/現在3日/)).toBeVisible();
+  expect(series().some(r => r.ewTrend != null)).toBe(false);
+  view.rerender(chart(4));
+  expect(screen.getByText("直近トレンド予測")).toBeVisible();
+  expect(series().find(r => r.date === day(1))?.ewTrend).toBeCloseTo(78, 6);
+});
+
 it("凡例は描画領域の外に置き、期間に合わせて予測の表示を切り替える", () => {
   render(<ForecastChart logs={[]} sma7={[]} predictions={[basePrediction]} />);
   const legend = screen.getByRole("list", { name: "グラフの凡例" });

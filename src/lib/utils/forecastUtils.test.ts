@@ -1,6 +1,6 @@
 import cases from "@/test/ewTrendCases.json";
 import { addDaysStr } from "./date";
-import { buildForecastMap, calcEwLinearForecast, buildYAxisConfig, weightZoomAxis } from "./forecastUtils";
+import { buildForecastMap, calcEwLinearForecast, dailyTrend, buildYAxisConfig, weightZoomAxis } from "./forecastUtils";
 
 // ─── calcEwLinearForecast ─────────────────────────────────────────────────────
 
@@ -271,6 +271,25 @@ it("平均の最終有効点と起点の間も暦日で延長し、起点後の�
   expect(points[0]!.date).toBe("2026-12-15");
   expect(points[0]!.value).toBeCloseTo(68, 6);
 });
+it("7日平均の終端から7日以上離れた起点を使わない", () => {
+  const stale = makeSma7(30, "2026-12-01", 71.52, -0.12);
+  expect(calcEwLinearForecast(stale, "2026-12-08")).toEqual([]);
+  expect(calcEwLinearForecast(stale, "2027-03-23")).toEqual([]);
+});
+
+it("実測の間隔が7日以上で中断前を除き、基準日から7日以上遅いと保留", () => {
+  const end = "2026-12-30";
+  const latest = makeSma7(4, end, 75, 0);
+  for (const gap of [6, 7]) {
+    const prior = makeSma7(10, addDaysStr(latest[0]!.date, -gap)!, 70, -0.1);
+    const map = new Map([...prior, ...latest].map(row => [row.date, row.value]));
+    const result = dailyTrend(map, map, end, end);
+    expect(result.points).toHaveLength(30);
+    expect(result.points[0]!.value).toBeCloseTo(gap === 7 ? 75 : calcEwLinearForecast([...prior, ...latest], end)[0]!.value);
+    expect(dailyTrend(map, map, end, "2027-01-06").points).toEqual([]);
+  }
+});
+
 describe("weightZoomAxis", () => {
   it.each([[70.5], [70.5, 70.5], [70.3, 70.7, 70], [70, 125, 55], [70.001, 70.002]])(
     "単点・一定値・離れた目標の上下を確保する %p", (...values) => {

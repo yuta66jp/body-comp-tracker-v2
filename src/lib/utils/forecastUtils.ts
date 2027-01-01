@@ -58,7 +58,7 @@ export function calcEwLinearForecast(
   // 件数上限は30点。横軸は最終有効点からの暦日差、重みは残差二乗に掛ける。
   const lastPoint = sorted[n - 1]!.date;
   const offset = daysBetween(lastPoint, latestLogDate);
-  if (offset === null) return [];
+  if (offset === null || offset >= 7) return [];
   let sw = 0, swx = 0, swy = 0, swxx = 0, swxy = 0;
   for (const { date, value } of sorted) {
     const x = daysBetween(lastPoint, date);
@@ -87,6 +87,33 @@ export function calcEwLinearForecast(
     result.push({ date, value: slope * (offset + h) + intercept });
   }
   return result;
+}
+
+/** 7日平均の観測窓が途切れたら、それ以前の傾きは持ち越さない。 */
+export function dailyTrend(
+  actual: ReadonlyMap<string, number>, sma7: ReadonlyMap<string, number>,
+  latest: string, today: string,
+) {
+  const recentStart = addDaysStr(today, -6) ?? today;
+  if (!actual.has(latest) || latest < recentStart) {
+    return { points: [], note: "直近トレンドは直近7日間の体重記録がないため保留中です。" };
+  }
+  const observations = [...sma7]
+    .filter(([date, value]) => date <= latest && actual.has(date) && Number.isFinite(value) && value > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const measured = [...actual.keys()].filter(date => date >= recentStart && date <= latest).length;
+  const recent = observations.filter(([date]) => date >= recentStart).length;
+  if (observations.at(-1)?.[0] !== latest || recent < measured) {
+    return { points: [], note: "直近トレンドは最新の測定を含む7日平均の更新待ちです。" };
+  }
+  // 週平均モデルと同じく、直近7日中4日以上の実測が必要。判定自体は日別で行う。
+  if (recent < 4) {
+    return { points: [], note: `直近トレンドは直近7日間に4日分の測定が必要です（現在${recent}日）。` };
+  }
+  const start = observations.findLastIndex(([date], i) =>
+    i > 0 && (daysBetween(observations[i - 1]![0], date) ?? 7) >= 7);
+  const sample = observations.slice(Math.max(0, start)).map(([date, value]) => ({ date, value }));
+  return { points: calcEwLinearForecast(sample, latest, 30), note: null };
 }
 
 export type RangeTab = "default" | "7d" | "31d" | "60d";
