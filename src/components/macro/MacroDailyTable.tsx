@@ -11,6 +11,7 @@ import { macroMetrics, signedAmount } from "./macroMetrics";
 
 interface Props {
   days: MacroDay[];
+  weekLabel?: string | null;
   targets: MacroTargetResult;
   filter: DayFilter;
   onFilter: (filter: DayFilter) => void;
@@ -22,7 +23,7 @@ interface Props {
   setPage: (page: number) => void;
 }
 
-export function MacroDailyTable({ days, targets, filter, onFilter, open, toggle, selected, onSelect, page, setPage }: Props) {
+export function MacroDailyTable({ days, weekLabel, targets, filter, onFilter, open, toggle, selected, onSelect, page, setPage }: Props) {
   const id = useId();
   const count = Math.ceil(days.length / 7);
   const rows = days.slice(page * 7, (page + 1) * 7);
@@ -42,7 +43,7 @@ export function MacroDailyTable({ days, targets, filter, onFilter, open, toggle,
               <select aria-label="日別の絞り込み" value={filter} onChange={e => onFilter(e.target.value as DayFilter)}
                 className="min-h-11 max-w-full rounded-lg border border-slate-200 bg-white px-2 dark:border-slate-600 dark:bg-slate-800">
                 {dayFilters.map(label => (
-                  <option key={label} disabled={label === "タンパク質が目標未満" && targets.protein === null}>{label}</option>
+                  <option key={label} disabled={label === "週平均に採用した日" ? weekLabel === null : label === "タンパク質が目標未満" && targets.protein === null}>{label}</option>
                 ))}
               </select>
               <span role="status">{days.length}件</span>
@@ -56,7 +57,12 @@ export function MacroDailyTable({ days, targets, filter, onFilter, open, toggle,
                 タンパク質の目標{targets.kind === "error" ? "を取得できない" : "が未設定の"}ため、目標未満の絞り込みは使えません。
               </p>
             )}
-            {(filter === "集計対象" || filter === "タンパク質が目標未満") && (
+            {filter === "週平均に採用した日" && (
+              <p className="mb-3 text-xs text-slate-600 dark:text-slate-300">
+                {weekLabel}のカロリー平均に含む日です。入力中や計画対象外の日は含みません。
+              </p>
+            )}
+            {(filter === "確定済み・旧記録" || filter === "タンパク質が目標未満") && (
               <p className="mb-3 text-xs text-slate-600 dark:text-slate-300">
                 期間内の確定済み・旧記録が対象です。増量計画の対象外の日も含み、理由を各行に表示します。
               </p>

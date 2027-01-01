@@ -42,10 +42,23 @@ it("目標未満は確定と旧記録から個別0gを含めて抽出する。�
     nutrition_status: i === 4 ? "draft" : i === 1 ? null : "confirmed",
   })), 8, "2026-12-27", { id: 1, phase: "Bulk", startDate: "2026-12-22", monthlyPlanStartDate: null });
   expect(filterMacroDays(data, "タンパク質が目標未満", 160).map(d => d.protein)).toEqual([140, 150, 0]);
-  expect(filterMacroDays(data, "集計対象", 160)).toHaveLength(6);
-  expect(filterMacroDays(data, "集計対象", 160)[0]?.excluded).toBe("増量開始前");
+  expect(filterMacroDays(data, "確定済み・旧記録", 160)).toHaveLength(6);
+  expect(filterMacroDays(data, "確定済み・旧記録", 160)[0]?.excluded).toBe("増量開始前");
+  expect(filterMacroDays(data, "週平均に採用した日", 160).map(d => d.date))
+    .toEqual(["12-22", "12-23", "12-25", "12-26"]);
   expect(filterMacroDays(data, "未記録", 160)).toHaveLength(1);
   expect(filterMacroDays(data, "入力中", 160)).toHaveLength(1);
+});
+
+it("計画前の確定食事は状態で探せるが週平均には入らない。長期表示でも選択週の7日だけを採用", () => {
+  const plan = { id: 1, phase: "Bulk" as const, startDate: "2027-01-02", monthlyPlanStartDate: null };
+  const past = calcDailyMacro([row], 7, row.log_date, plan);
+  expect(filterMacroDays(past, "確定済み・旧記録", null)).toHaveLength(1);
+  expect(filterMacroDays(past, "週平均に採用した日", null)).toHaveLength(0);
+  const all = calcDailyMacro([row, { ...row, log_date: "2026-12-22" }], 30, row.log_date);
+  expect(filterMacroDays(all.reverse(), "週平均に採用した日", null).map(d => d.fullDate)).toEqual([row.log_date]);
+  render(<MacroDailyTable {...props} weekLabel={null} />);
+  expect(screen.getByRole("option", { name: "週平均に採用した日" })).toBeDisabled();
 });
 
 it.each(["ok", "error"] as const)("目標なし（%s）では目標未満だけ選択不可にする", kind => {

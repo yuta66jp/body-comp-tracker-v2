@@ -14,6 +14,7 @@ interface Props {
   targets: MacroTargetResult;
   balance: ReactNode;
   bulkStart: string | null;
+  weekAvailable?: boolean;
 }
 
 export function MacroExplorer(props: Props) {
@@ -24,7 +25,7 @@ export function MacroExplorer(props: Props) {
     setDuration={setDuration} setMetric={setMetric} />;
 }
 
-function WeekExplorer({ data, targets, balance, bulkStart, open, toggle, metric, duration, setDuration, setMetric }: Props & {
+function WeekExplorer({ data, targets, balance, bulkStart, weekAvailable = true, open, toggle, metric, duration, setDuration, setMetric }: Props & {
   open: boolean;
   toggle: () => void;
   metric: TrendMetric;
@@ -37,7 +38,8 @@ function WeekExplorer({ data, targets, balance, bulkStart, open, toggle, metric,
   const fromList = useRef(false);
   const [manualPage, setPage] = useState<number | null>(null);
   const [choice, setChoice] = useState<DayFilter>("すべての日");
-  const filter = choice === "タンパク質が目標未満" && targets.protein === null ? "すべての日" : choice;
+  const filter = (choice === "タンパク質が目標未満" && targets.protein === null) ||
+    (choice === "週平均に採用した日" && !weekAvailable) ? "すべての日" : choice;
   const newest = filterMacroDays([...days].reverse(), filter, targets.protein);
   const position = newest.findIndex(d => d.fullDate === selected);
   const lastPage = Math.max(0, Math.ceil(newest.length / 7) - 1);
@@ -108,7 +110,9 @@ function WeekExplorer({ data, targets, balance, bulkStart, open, toggle, metric,
       )}
       {balance}
       <div className={balance ? "col-span-full -mt-3 max-md:[&>section]:rounded-t-none max-md:[&>section]:border-t-0 md:mt-0" : "col-span-full"}>
-        <MacroDailyTable filter={filter} onFilter={changeFilter} days={newest} targets={targets} open={open}
+        <MacroDailyTable
+          weekLabel={weekAvailable ? `${data.at(-7)?.fullDate ?? start}〜${end}（${bulkStart ? "現行の増量計画 " + bulkStart + "以降" : "全記録"}）` : null}
+          filter={filter} onFilter={changeFilter} days={newest} targets={targets} open={open}
           toggle={toggle} page={page} setPage={setPage} selected={selected} onSelect={date => select(date, true)} />
       </div>
     </div>
