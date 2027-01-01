@@ -1,3 +1,5 @@
+import type { FoodSource, FoodUnit } from "@/lib/foodNutrition";
+
 export type Json =
   | string
   | number
@@ -266,6 +268,8 @@ export type Database = {
       }
       food_master: {
         Row: {
+          unit?: FoodUnit
+          nutrition_source?: FoodSource | null
           calories: number | null
           carbs: number | null
           category: string | null
@@ -277,6 +281,8 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          unit?: FoodUnit
+          nutrition_source?: FoodSource | null
           calories?: number | null
           carbs?: number | null
           category?: string | null
@@ -288,6 +294,8 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          unit?: FoodUnit
+          nutrition_source?: FoodSource | null
           calories?: number | null
           carbs?: number | null
           category?: string | null
