@@ -334,6 +334,11 @@ export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailabili
                 value={nutrition.fatCaloriesRatioPct !== null ? `${nutrition.fatCaloriesRatioPct.toFixed(0)}%` : "—"}
                 sub={nutrition.avgFat !== null ? `(${fmt0(nutrition.avgFat)}g)` : undefined}
               />
+              {nutrition.pfcDays !== undefined && (
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  脂質の熱量比はPFCがそろった{nutrition.pfcDays}日で集計
+                </p>
+              )}
               {nutrition.fatCaloriesRatioPct !== null && (() => {
                 const status = calcRangeStatus(
                   nutrition.fatCaloriesRatioPct,
