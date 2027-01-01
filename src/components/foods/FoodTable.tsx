@@ -6,6 +6,8 @@ import { useCatalog } from "./useCatalog";
 import { RegisterButton } from "./FoodsControls";
 import { mutate } from "swr";
 import { categoryLabel, foodCategory } from "@/lib/foodCategories";
+import { foodUnit } from "@/lib/foodNutrition";
+import { FoodSourceDetail } from "./FoodSourceInfo";
 import type { FoodMaster } from "@/lib/supabase/types";
 import { FoodEditor, type FoodDraft } from "./FoodEditor";
 import { insertFood, deleteFood } from "@/app/actions/foods";
@@ -67,7 +69,8 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
   function restore(food: FoodMaster) {
     startTransition(async () => {
       const { name, calories, protein, fat, carbs, category } = food;
-      const result = await insertFood({ name, calories, protein, fat, carbs, category })
+      const result = await insertFood({ name, calories, protein, fat, carbs, category,
+        unit: foodUnit(food), nutrition_source: food.nutrition_source ?? null })
         .catch(() => ({ error: "復元できませんでした。再試行してください。" }));
       if (result.error) return setListError(result.error);
       setListError(null);
@@ -111,8 +114,11 @@ export function FoodTable({ initialFoods, onFoodsChange, menus = [], onEditSet }
       <CatalogList kind="単品" catalog={catalog} values={food => food}
         empty={catalog.active ? "該当なし" : "食品が登録されていません"}
         description={food => categoryLabel(foodCategory(food.category))} disabled={isPending || !!editing}
-        detail={(food, close) => <FoodUsage references={usedBy(menus, food.name)}
-          open={onEditSet && (name => { close(); onEditSet(name); })} />}
+        detail={(food, close) => <>
+          <FoodSourceDetail source={food.nutrition_source} />
+          <FoodUsage references={usedBy(menus, food.name)}
+            open={onEditSet && (name => { close(); onEditSet(name); })} />
+        </>}
         edit={food => open({ original: food })}
         copy={food => open({ copy: food })}
         remove={food => setConfirmDelete(food.name)} />

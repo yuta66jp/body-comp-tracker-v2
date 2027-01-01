@@ -114,5 +114,5 @@ it("既存のカテゴリ値を保持し、未使用の標準分類や新規入�
   expect(within(select).getByRole("option", { name: "＋ 新規カテゴリ..." })).not.toHaveValue("__NEW__");
   fireEvent.click(screen.getByText("保存"));
   await screen.findByText("✓ 保存しました");
-  expect(updateFood).toHaveBeenCalledWith("食品0", expect.objectContaining({ category: "Vegetables" }));
+  expect(updateFood).toHaveBeenCalledWith("食品0", expect.objectContaining({ category: "Vegetables" }), categories[0]);
 });
