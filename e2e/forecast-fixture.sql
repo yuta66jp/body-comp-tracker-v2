@@ -42,14 +42,24 @@ SELECT id,d,h,d+time '03:00','fixture','weekly-v1',d,d,d+h-6,d+h, n>=0,
     || CASE WHEN h=30 THEN jsonb_build_object('k_local',candidate) ELSE '{}'::jsonb END
 FROM forecast_user CROSS JOIN inputs;
 
+-- 各日1回ずつ進捗を保存し、8版で初回確定。翌週予測の直近から2件目だけ9版で実測を訂正する。
+WITH targets AS (
+  SELECT *, horizon = 7 AND origin = date_trunc('week', current_date)::date-43 AS corrected
+  FROM public.forecast_weeks WHERE user_id = (SELECT id FROM forecast_user)
+    AND input_version = 'fixture' AND representative
+)
 INSERT INTO public.forecast_week_scores(user_id,forecast_id,week_start,week_end,revision,actual_version,
   scored_at,valid_days,missing,actual,events,phase,status)
-SELECT user_id,id,week_start,week_end,1,'fixture',week_end+1,7,'{}',70.5,
+SELECT user_id,id,week_start,week_end,n,'fixture-'||n,week_start+n-1,least(n,7),
+  ARRAY(SELECT week_start+i FROM generate_series(n,6) i),
+  CASE WHEN n <= 7 THEN NULL WHEN n = 8 AND corrected THEN 70.4 ELSE 70.5 END,
   CASE WHEN origin = date_trunc('week', current_date)::date-36 THEN ARRAY['travel'] ELSE '{}' END,
   jsonb_build_object('season_id',context#>'{season,id}','name',context#>'{season,name}',
-    'transition',origin = date_trunc('week', current_date)::date-36),'scored'
-FROM public.forecast_weeks WHERE user_id = (SELECT id FROM forecast_user)
-  AND input_version = 'fixture' AND representative;
+    'transition',origin = date_trunc('week', current_date)::date-36),
+  CASE WHEN n <= 7 THEN 'pending' ELSE 'scored' END
+FROM targets CROSS JOIN generate_series(1,9) n
+WHERE n <= 8 OR corrected
+ORDER BY id,n;
 
 -- 既存の日別系列と、比較可能な対象日を持つ2種類の過去検証。
 INSERT INTO public.predictions(ds,yhat,model_version)

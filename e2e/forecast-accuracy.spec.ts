@@ -84,6 +84,12 @@ for (const [width, height] of [[1440,960], [1024,768], [390,844], [375,812]] as 
       if (mobile) await button(page, "前の評価週").tap();
       else await button(page, "前の評価週").press("Enter");
       await expect(graph).toContainText("差 ＋0.60 kg");
+      await history.getByLabel("履歴の絞り込み").selectOption("評価済み");
+      for (const [index, label] of ["初回採点", "再採点あり"].entries()) {
+        const row = history.locator("details").nth(index);
+        await row.locator("summary").click();
+        await expect(row.getByText(new RegExp("実測 7/7日.*" + label))).toBeVisible();
+      }
       await page.getByRole("tab").first().press("ArrowRight");
       await expect(panel(page)).toContainText("共通の評価週　3週");
       await expect(panel(page).locator("summary").filter({ hasText: "使用中" })).toContainText("Theta");
