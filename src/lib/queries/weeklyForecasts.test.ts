@@ -29,13 +29,13 @@ function mockDb(...pages: unknown[]) {
 
 test("初回提供と最新の採点だけを保持し別所有者を混ぜない", () => {
   const attempt = { ...row, mode: "attempt", cutoff: "2030-01-06T04:00:00Z", id: "b" };
-  const [week] = selectWeeks([attempt, { ...row, forecast_week_scores: [{ ...score, revision: 2 }, score] }, attempt]);
+  const [week] = selectWeeks([attempt, { ...row, latest_score: [{ ...score, revision: 2 }, score] }, attempt]);
   expect(week?.id).toBe("a");
   expect(week?.score?.revision).toBe(2);
   expect(week).not.toHaveProperty("user_id");
   expect(selectWeeks([{ ...row, mode: "preview" }])).toEqual([]);
   expect(() => selectWeeks([row, { ...row, user_id: "other" }])).toThrow();
-  expect(() => selectWeeks([{ ...row, forecast_week_scores: [{ ...score, valid_days: 5 }] }])).toThrow();
+  expect(() => selectWeeks([{ ...row, latest_score: [{ ...score, valid_days: 5 }] }])).toThrow();
 });
 
 test("複数ページを取り切り、採点取得の失敗を空履歴と区別する", async () => {
@@ -55,10 +55,10 @@ test("進捗を7回更新した初回確定と、その後の再採点を区別�
   const pending = { ...score, revision: 7, status: "pending", actual: null };
   const first = { ...score, revision: 8 };
   const next = { ...score, revision: 10 };
-  expect(selectWeeks([{ ...row, forecast_week_scores: [pending, first] }])[0]?.score?.rescored).toBe(false);
-  expect(selectWeeks([{ ...row, forecast_week_scores: [pending, first, next] }])[0]?.score?.rescored).toBe(true);
+  expect(selectWeeks([{ ...row, latest_score: [pending, first] }])[0]?.score?.rescored).toBe(false);
+  expect(selectWeeks([{ ...row, latest_score: [pending, first, next] }])[0]?.score?.rescored).toBe(true);
   const page = (latest: typeof score) => ({
-    data: [{ ...row, forecast_week_scores: [latest], first_scored: [{ revision: 8 }] }], count: 1,
+    data: [{ ...row, latest_score: [latest], first_scored: [{ revision: 8 }] }], count: 1,
   });
   mockDb(page(first), page(next));
   expect(await fetchWeekHistory()).toMatchObject({ data: { weeks: [{ score: { revision: 8, rescored: false } }] } });

@@ -24,10 +24,10 @@ type Score = Omit<Tables<"forecast_week_scores">, "user_id" | "phase"> & {
   rescored?: boolean;
 };
 type Row = Tables<"forecast_weeks"> & {
-  forecast_week_scores?: Tables<"forecast_week_scores">[];
+  latest_score?: Tables<"forecast_week_scores">[];
   first_scored?: { revision: number }[];
 };
-export type Week = Omit<Row, "user_id" | "forecast_week_scores" | "first_scored" | "horizon" | "models" | "context"> & {
+export type Week = Omit<Row, "user_id" | "latest_score" | "first_scored" | "horizon" | "models" | "context"> & {
   horizon: Horizon;
   models: Record<string, WeekModel>;
   primary: WeekModel;
@@ -40,7 +40,7 @@ export type Week = Omit<Row, "user_id" | "forecast_week_scores" | "first_scored"
 export type WeekHistory = { weeks: Week[]; scoreError: boolean; seasonError?: boolean };
 
 function decode(row: Row): Week {
-  const { user_id: owner, horizon, models, context, forecast_week_scores: scores, first_scored, ...base } = row;
+  const { user_id: owner, horizon, models, context, latest_score: scores, first_scored, ...base } = row;
   const week = targetWeek(row.origin, horizon);
   if (!isHorizon(horizon) || !owner || !week || week.start !== row.week_start || week.end !== row.week_end ||
       week.representative !== row.representative || !context || typeof context !== "object" || !models ||
@@ -92,12 +92,13 @@ export async function fetchWeekHistory(): Promise<QueryResult<WeekHistory>> {
     const read = (withScores: boolean) => fetchAllPages<Row>((from, to) => {
       const table = db.from("forecast_weeks");
       // 進捗更新でも版は増えるため、最新の詳細に加えて最初の確定版番号だけ取得する。
-      const source = withScores ? table.select("*,forecast_week_scores(*),first_scored:forecast_week_scores(revision)", { count: "exact" })
+      // PostgREST で両方に別名を付け、同じ関連の並び順と件数指定が混ざらないようにする。
+      const source = withScores ? table.select("*,latest_score:forecast_week_scores(*),first_scored:forecast_week_scores(revision)", { count: "exact" })
         : table.select("*", { count: "exact" });
       const query = source.neq("mode", "preview").order("origin", { ascending: false }).order("horizon")
         .order("cutoff", { ascending: false }).order("id").range(from, to);
-      return withScores ? query.order("revision", { referencedTable: "forecast_week_scores", ascending: false })
-        .limit(1, { referencedTable: "forecast_week_scores" })
+      return withScores ? query.order("revision", { referencedTable: "latest_score", ascending: false })
+        .limit(1, { referencedTable: "latest_score" })
         .eq("first_scored.status", "scored").order("revision", { referencedTable: "first_scored", ascending: true })
         .limit(1, { referencedTable: "first_scored" }) : query;
     });
