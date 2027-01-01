@@ -14,7 +14,7 @@ test("日次・食品・予測 CSV の出力範囲をログイン前後で確認
     const response = await get(table);
     expect(response.status()).toBe(401);
     expect(response.headers()["content-disposition"]).toBeUndefined();
-    expect(await response.json()).toEqual({ error: "Unauthorized" });
+    expect(await response.json()).toEqual({ error: "ログインし直してください" });
   }
 
   const { client, userId } = await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");

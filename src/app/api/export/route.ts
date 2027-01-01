@@ -7,6 +7,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { dataError } from "../dataError";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { foodUnit } from "@/lib/foodNutrition";
 import { fetchAllPages } from "@/lib/queries/fetchAllPages";
@@ -79,9 +80,17 @@ function toCSV(rows: Record<string, unknown>[], columns: string[]): string {
 }
 
 export async function GET(req: NextRequest) {
+  try {
+    return await exportCsv(req);
+  } catch {
+    return dataError(500);
+  }
+}
+
+async function exportCsv(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return dataError(401);
   }
 
   const { searchParams } = req.nextUrl;
@@ -91,13 +100,13 @@ export async function GET(req: NextRequest) {
 
   // ── 入力バリデーション（DB 呼び出し前） ─────────────────────────────────────
   if (!(ALLOWED_TABLES as readonly string[]).includes(table)) {
-    return NextResponse.json({ error: "Invalid table" }, { status: 400 });
+    return dataError(400);
   }
   if (start && !isValidDateParam(start)) {
-    return NextResponse.json({ error: "Invalid start date" }, { status: 400 });
+    return dataError(400);
   }
   if (end && !isValidDateParam(end)) {
-    return NextResponse.json({ error: "Invalid end date" }, { status: 400 });
+    return dataError(400);
   }
 
   const supabase = await createClient();
@@ -126,8 +135,8 @@ export async function GET(req: NextRequest) {
         return query.range(from, to);
       }),
     ]);
-    if (dailyLogsError) return NextResponse.json({ error: dailyLogsError.message }, { status: 500 });
-    if (googleHealthError) return NextResponse.json({ error: googleHealthError.message }, { status: 500 });
+    if (dailyLogsError) return dataError(500);
+    if (googleHealthError) return dataError(500);
 
     const rowsByDate = new Map<string, Record<string, unknown>>();
     for (const rawLog of ((dailyLogsData ?? []) as unknown as Record<string, unknown>[])) {
@@ -171,7 +180,7 @@ export async function GET(req: NextRequest) {
     const { data, error } = await fetchAllPages((from, to) =>
       supabase.from("food_master").select("*", { count: "exact" }).order("name").range(from, to)
     );
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return dataError(500);
 
     const columns = [
       "name", "calories", "protein", "fat", "carbs", "category",
@@ -201,7 +210,7 @@ export async function GET(req: NextRequest) {
 
   if (table === "predictions") {
     const { data, error } = await supabase.from("predictions").select("ds,yhat,model_version,created_at").order("ds");
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return dataError(500);
 
     const columns = ["ds", "yhat", "model_version", "created_at"];
     const csv = toCSV((data ?? []) as Record<string, unknown>[], columns);
@@ -214,5 +223,5 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ error: "Unknown table" }, { status: 400 });
+  return dataError(400);
 }

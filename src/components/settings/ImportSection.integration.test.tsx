@@ -35,6 +35,14 @@ beforeEach(() => {
   jest.mocked(revalidateAfterImport).mockResolvedValue({ ok: true });
 });
 
+it("照合に失敗したときは内部の文言を表示せず再試行を案内する", async () => {
+  jest.mocked(fetchClientData).mockRejectedValueOnce(new Error("internal-detail"));
+  renderImport()(["2026-04-01,70"]);
+  expect(await screen.findByText(/時間をおいて再試行/)).toBeVisible();
+  expect(screen.queryByText(/internal-detail/)).toBeNull();
+  expect(importDailyLogs).not.toHaveBeenCalled();
+});
+
 it("上書き対象日と合計は同日重複を除き、確認から戻ってキャンセルしても書き込まない", async () => {
   jest.mocked(fetchClientData).mockResolvedValueOnce([{ log_date: "2026-04-02" }]);
   const select = renderImport();
@@ -123,7 +131,8 @@ it("新しい選択の照合に失敗したとき、以前の成功結果を使�
   const { a, b } = await reselect();
   await act(async () => b.reject(new Error("Bの失敗")));
   await act(async () => a.resolve([{ log_date: "2026-04-01" }]));
-  expect(screen.getByText(/Bの失敗/)).toBeVisible();
+  expect(screen.getByText(/時間をおいて再試行/)).toBeVisible();
+  expect(screen.queryByText(/Bの失敗/)).toBeNull();
   expect(button(confirmName)).toBeDisabled();
   expect(importDailyLogs).not.toHaveBeenCalled();
 });

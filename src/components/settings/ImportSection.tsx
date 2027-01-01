@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import { useSettingsRow } from "./settingsRow";
 import { Upload, FileText, CheckCircle2, AlertCircle, AlertTriangle, Loader2, X } from "lucide-react";
 import { fetchClientData } from "@/lib/clientData/fetchJson";
+import { requestErrorMessage } from "@/lib/clientData/errors";
 import { parseCSV } from "@/lib/utils/csvParser";
 import type { ParsedRow, ParseResult } from "@/lib/utils/csvParser";
 import { computeImportPreflight, reviewMealImport, type ImportExistingDay } from "@/lib/utils/importPreflight";
@@ -140,10 +141,7 @@ export function ImportSection() {
       });
     } catch (error) {
       if (selection !== selectionRef.current) return;
-      setErrorMsg(
-        "既存データの取得に失敗しました: " +
-        (error instanceof Error ? error.message : "unknown error")
-      );
+      setErrorMsg(requestErrorMessage(error));
       setResult("error");
     } finally {
       if (selection === selectionRef.current) setPreflightLoading(false);

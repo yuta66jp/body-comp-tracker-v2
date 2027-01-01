@@ -1,15 +1,14 @@
-interface ClientDataResponse<T> {
-  data?: T;
-  error?: string;
-}
+import { DataRequestError } from "./errors";
 
 export async function fetchClientData<T>(url: string): Promise<T> {
-  const response = await fetch(url);
-  const body = await response.json().catch(() => ({})) as ClientDataResponse<T>;
-
-  if (!response.ok) {
-    throw new Error(body.error ?? "Failed to fetch client data");
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new DataRequestError(response.status);
+    const body = await response.json();
+    if (!body || typeof body !== "object" || !("data" in body)) throw new DataRequestError(500);
+    return body.data as T;
+  } catch (error) {
+    if (error instanceof DataRequestError) throw error;
+    throw new DataRequestError(500);
   }
-
-  return body.data as T;
 }
