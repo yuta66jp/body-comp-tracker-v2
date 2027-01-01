@@ -446,8 +446,23 @@ describe("DashboardPageの月別シーズン表示", () => {
       const row = within(table).getByText(month).closest("tr")!;
       expect(within(row).getByText(completed.name)).toBeInTheDocument();
       expect(within(row).queryByText(active.name)).not.toBeInTheDocument();
-      expect(within(row).getAllByRole("cell").slice(2).map((cell) => cell.textContent)).toEqual([days, "70.0", "70.0", "0.0", "2,000"]);
+      expect(within(row).getAllByRole("cell").slice(2).map((cell) => cell.textContent)).toEqual([days, "70.0", "70.0", "0.0", `2,000集計${days}日`]);
     }
+  });
+
+  it.each([
+    ["draft", 300, "1,800集計1日"], ["confirmed", 300, "1,050集計2日"],
+    [null, 300, "1,050集計2日"], [null, null, "1,800集計1日"],
+  ] as const)("月別平均は食事状態%s・%s kcalで採用日数を更新する", async (state, calories, expected) => {
+    const logs = makeLogs("2026-08-29");
+    jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data: [
+      { ...logs[0]!, calories: 1800, nutrition_status: "confirmed" },
+      { ...logs[1]!, calories, nutrition_status: state },
+    ] });
+    const row = within(await renderMonthly()).getByText("2026-08").closest("tr")!;
+    const cells = within(row).getAllByRole("cell");
+    expect(cells[2]).toHaveTextContent("2");
+    expect(cells.at(-1)).toHaveTextContent(expected);
   });
 
   it("8月は複数シーズンと未所属5日を表示する", async () => {
@@ -498,7 +513,7 @@ describe("DashboardPageの月別シーズン表示", () => {
     expect(within(table).getAllByText("取得失敗")).toHaveLength(3);
     expect(within(table).queryByText(/未所属|所属不明/)).not.toBeInTheDocument();
     const row = within(table).getByText("2026-06").closest("tr")!;
-    expect(within(row).getAllByRole("cell").slice(2).map((cell) => cell.textContent)).toEqual(["30", "70.0", "70.0", "0.0", "2,000"]);
+    expect(within(row).getAllByRole("cell").slice(2).map((cell) => cell.textContent)).toEqual(["30", "70.0", "70.0", "0.0", "2,000集計30日"]);
   });
 
   it("進行中シーズンがなくても終了済み所属を表示する", async () => {

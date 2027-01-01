@@ -6,6 +6,7 @@ interface MonthStats {
   month: string;
   avgWeight: number | null;
   avgCalories: number | null;
+  nutritionDays: number;
   avgProtein: number | null;
   startWeight: number | null;
   endWeight: number | null;
@@ -27,7 +28,7 @@ export function SeasonSummary({ stats }: SeasonSummaryProps) {
           <tr className="border-b border-slate-100 text-left dark:border-slate-700">
             <th className="pb-2 pr-4 text-xs font-semibold uppercase tracking-wide text-slate-400">月</th>
             <th className="pb-2 pr-4 text-xs font-semibold uppercase tracking-wide text-slate-400">シーズン</th>
-            <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">日数</th>
+            <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">記録日数</th>
             <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">開始</th>
             <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">終了</th>
             <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">変化</th>
@@ -60,6 +61,7 @@ export function SeasonSummary({ stats }: SeasonSummaryProps) {
                 </td>
                 <td className="py-2 text-right text-xs text-slate-500 dark:text-slate-400">
                   {s.avgCalories !== null ? Math.round(s.avgCalories).toLocaleString() : "—"}
+                  <span className="block text-xs">集計{s.nutritionDays}日</span>
                 </td>
               </tr>
             );
