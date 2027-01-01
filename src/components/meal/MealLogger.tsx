@@ -235,7 +235,11 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
   const weightValue = !weightTouched ? undefined : weight === null ? null : parseStrictNumber(weight) ?? NaN;
   const weightError = dailyLogNumberError({ weight: weightValue });
   const newDate = logReady && !hydratedLog;
-  const needsWeight = newDate && (weightValue == null || !!weightError);
+  const today = todayStr();
+  const future = date > today;
+  const weightRequired = newDate && !future;
+  const needsWeight = weightRequired && (weightValue == null || !!weightError);
+  const needsPlannedMeal = newDate && future && cartItems.length === 0;
   function focusWeight() {
     if (weight === null) {
       markEdited();
@@ -253,8 +257,6 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
     if (!touchedTags.has(tag)) tags[tag] = hydratedLog?.[tag] ?? false;
   }
 
-  const today = todayStr();
-  const future = date > today;
   const supportsStatus = !legacyNutrition && (!hydratedLog || "nutrition_status" in hydratedLog);
   const savedState = getNutritionState(hydratedLog, today);
   const wasConfirmed = savedState === "confirmed";
@@ -417,7 +419,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
     hadBowelMovementTouched, trainingTypeTouched, workModeTouched,
   });
   const saveDisabled = !logReady || saving || conflict ||
-    (!retry && (needsWeight || !!weightError || invalidCart || !hasContent));
+    (!retry && (needsPlannedMeal || needsWeight || !!weightError || invalidCart || !hasContent));
 
   function planNutritionClear(clear: boolean) {
     markEdited();
@@ -597,12 +599,12 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
               <input type="number" disabled placeholder="削除予定" className={inputClearedCls} />
             ) : (
               <input id="meal-log-weight" type="number" inputMode="decimal" step="0.1" min="0" max="300" placeholder="70.5"
-                required={newDate} aria-invalid={!!weightError}
-                aria-describedby={weightError ? "meal-log-weight-error" : newDate ? "meal-weight-required" : undefined} value={weight}
+                disabled={future} required={weightRequired} aria-invalid={!!weightError}
+                aria-describedby={weightError ? "meal-log-weight-error" : future ? "meal-future-weight" : weightRequired ? "meal-weight-required" : undefined} value={weight}
                 onChange={(e) => { markEdited(); setWeight(e.target.value); setWeightTouched(true); }}
                 className={`${inputCls} ${weight !== "" ? "pr-8" : ""}`} />
             )}
-            {weight !== "" && weight !== null && (
+            {!future && weight !== "" && weight !== null && (
               <button type="button"
                 onClick={() => { markEdited(); setWeight(null); setWeightTouched(true); }}
                 aria-label="体重を削除予定にする"
@@ -612,7 +614,12 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
               </button>
             )}
           </div>
-          {newDate && (
+          {future && (
+            <p id="meal-future-weight" className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {hydratedLog?.weight != null ? "登録済みの体重は変更しません。当日に実測値を確認してください。" : "体重は当日から入力できます。"}
+            </p>
+          )}
+          {weightRequired && (
             <p id="meal-weight-required" className="mt-1 text-xs text-blue-700 dark:text-blue-300">
               新しい日付の登録には体重が必要です。
             </p>
@@ -926,6 +933,9 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
           <button type="button" className="block min-h-11 font-semibold underline" disabled={!logReady || saving}
             onClick={() => setConflict(false)}>最新の記録を確認しました</button>
         </div>
+      )}
+      {needsPlannedMeal && (
+        <p className="text-xs text-slate-600 dark:text-slate-300">未来日の新規登録には食事予定を追加してください。</p>
       )}
       {needsWeight && hasContent && (
         <div className="flex flex-wrap items-center justify-between gap-x-2 rounded-xl bg-amber-50 px-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-100">

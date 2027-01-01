@@ -6,7 +6,7 @@ import { loginForWrite } from "./writeSession";
 // テストデータは run-smoke.mjs がジョブ終了時に一時環境ごと回収する。
 test.skip(process.env.E2E_WRITE_TESTS !== "true", "一時環境で保存テストを明示的に有効化してください。");
 test.describe.configure({ retries: 0 });
-const TEST_LOG_DATE = "2099-12-31";
+const TEST_LOG_DATE = addDaysStr(toJstDateStr(), -180)!;
 
 async function openLog(page: Page) {
   await page.getByRole("button", { name: /体重・体調|今日の体重を記録/ }).click();
@@ -28,7 +28,7 @@ test("記録ダイアログで保存した体重がDBと再読込後の画面で
   const date = dialog.getByLabel("日付", { exact: true });
   const weight = dialog.getByLabel("体重 (kg)", { exact: true });
   await weight.fill("65.4");
-  await date.fill("2099-12-30");
+  await date.fill(addDaysStr(TEST_LOG_DATE, -1)!);
   const confirm = page.getByRole("dialog", { name: "未保存の入力の確認" });
   await expect(confirm).toBeVisible();
   await expect(date).toHaveValue(TEST_LOG_DATE);
@@ -68,7 +68,7 @@ test("年齢の変更がDBと再読込後の設定に反映される", async ({ 
 });
 test("同時の追記は同じ操作なら1回、別操作なら競合する", async ({ page, baseURL }) => {
   const { client } = await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");
-  const date = "2098-03-30";
+  const date = addDaysStr(toJstDateStr(), -182)!;
   const start = await client.rpc("save_daily_log_partial", {
     p_log_date: date, p_fields: { weight: 70, calories: 420, protein: 22, fat: 8, carbs: 65 },
   });

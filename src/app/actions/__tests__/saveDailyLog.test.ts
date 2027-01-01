@@ -73,6 +73,15 @@ describe("食事の状態", () => {
     await saveDailyLog({ log_date: "2025-01-02", nutrition_status: "draft", calories: 420, fat: 0 });
     expect(rpc.p_fields).toEqual({ nutrition_status: "draft", calories: 420, fat: 0 });
   });
+  it("未来日は実測体重を拒否し、食事だけの入力中データは受け付ける", async () => {
+    const rpc = makeRpcMock();
+    const plan = { log_date: "2999-01-01", calories: 420, nutrition_status: "draft" as const };
+    expect(await saveDailyLog({ ...plan, weight: 70 })).toMatchObject({ ok: false, reason: "invalid" });
+    expect(rpc.calls).toHaveLength(0);
+    expect(await saveDailyLog(plan)).toEqual({ ok: true });
+    expect(rpc.p_fields).toEqual({ calories: 420, nutrition_status: "draft" });
+  });
+
   it("未来日の確定・不正な状態・食事なしを拒否する", async () => {
     for (const entry of [{ log_date: "2999-01-01" }, { nutrition_status: "other" }, { calories: null }, { calories: 0 }]) {
       const input = { log_date: "2025-01-02", nutrition_status: "confirmed", ...entry };

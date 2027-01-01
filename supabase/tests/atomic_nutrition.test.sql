@@ -31,6 +31,25 @@ BEGIN
 
   req := gen_random_uuid();
   meal := '{"calories":350,"protein":20,"fat":6,"carbs":54,"note":"昼"}';
+  PERFORM public.save_daily_nutrition_once(d+1,meal,'replace',req,null);
+  IF public.save_daily_nutrition_once(d+1,meal,'replace',req,null) <> 'already_applied'
+    THEN RAISE EXCEPTION 'plan replay not deduplicated'; END IF;
+  SELECT nutrition_revision INTO STRICT rev FROM daily_logs WHERE log_date=d+1;
+  PERFORM public.save_daily_nutrition_once(d+1,meal,'append',gen_random_uuid(),rev);
+  SELECT * INTO STRICT r FROM daily_logs WHERE log_date=d+1;
+  IF r.weight IS NOT NULL OR r.calories IS DISTINCT FROM 700 OR r.nutrition_status IS DISTINCT FROM 'draft'
+    THEN RAISE EXCEPTION 'plan became actual'; END IF;
+  -- 日付到来後も入力中のまま。体重測定と食事確定を別々に行える。
+  UPDATE daily_logs SET log_date=d-4 WHERE log_date=d+1;
+  PERFORM public.save_daily_log_partial(d-4,'{"weight":71}');
+  SELECT * INTO STRICT r FROM daily_logs WHERE log_date=d-4;
+  IF r.nutrition_status IS DISTINCT FROM 'draft' THEN RAISE EXCEPTION 'unexpected confirmation'; END IF;
+  PERFORM public.save_daily_nutrition_once(d-4,'{"nutrition_status":"confirmed"}','status',gen_random_uuid(),r.nutrition_revision);
+  SELECT * INTO STRICT r FROM daily_logs WHERE log_date=d-4;
+  IF (r.weight,r.calories,r.nutrition_status) IS DISTINCT FROM (71,700,'confirmed'::text)
+    THEN RAISE EXCEPTION 'confirmation failed'; END IF;
+
+  req := gen_random_uuid();
   PERFORM public.save_daily_log_with_status(d,
     '{"weight":70,"calories":420,"protein":22,"fat":8,"carbs":65,"nutrition_status":"confirmed"}');
   SELECT nutrition_revision INTO STRICT rev FROM daily_logs WHERE log_date=d;

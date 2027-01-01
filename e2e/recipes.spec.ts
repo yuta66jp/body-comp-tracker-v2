@@ -57,7 +57,9 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await expect(dialog.getByRole("button", { name: "保存", exact: true })).toBeInViewport({ ratio: 1 });
     await dialog.getByLabel("日付", { exact: true }).fill(date);
     const weight = dialog.getByLabel("体重 (kg)", { exact: true });
-    await weight.fill("70");
+    await expect(weight).toBeDisabled();
+    const note = dialog.getByLabel("メモ", { exact: true });
+    await note.fill("予定");
     const confirm = page.getByRole("dialog", { name: "未保存の入力の確認" });
     for (const requestClose of [
       () => page.mouse.click(5, 5),
@@ -70,8 +72,8 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
       await expect(confirm.getByRole("button", { name: "破棄して閉じる" })).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(confirm).toHaveCount(0);
-      await expect(weight).toBeFocused();
-      await expect(weight).toHaveValue("70");
+      await expect(note).toBeFocused();
+      await expect(note).toHaveValue("予定");
     }
     await dialog.getByRole("button", { name: "食品を追加", exact: true }).click();
     await dialog.getByRole("tab", { name: "料理", exact: true }).click();
@@ -98,9 +100,9 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await dialog.screenshot({ path: testInfo.outputPath(`cart-${width}.png`) });
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    const { data: log, error } = await client.from("daily_logs").select("calories,protein,fat,carbs").eq("log_date", date).single();
+    const { data: log, error } = await client.from("daily_logs").select("calories,protein,fat,carbs,weight,nutrition_status").eq("log_date", date).single();
     expect(error).toBeNull();
-    expect(log).toEqual({ calories: 400, protein: 80, fat: 4, carbs: 0 });
+    expect(log).toEqual({ calories: 400, protein: 80, fat: 4, carbs: 0, weight: null, nutrition_status: "draft" });
     await page.goto("/foods");
     await page.getByRole("tab", { name: "料理" }).click();
     await page.getByRole("button", { name: `${copiedName}の操作`, exact: true }).click();
@@ -108,7 +110,7 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await page.getByLabel(`${foodName}の使用量`, { exact: true }).fill("300");
     await page.getByRole("button", { name: "料理を保存" }).click();
     await expect(page.getByText("料理を保存しました", { exact: true })).toBeVisible();
-    const { data: unchanged } = await client.from("daily_logs").select("calories,protein,fat,carbs").eq("log_date", date).single();
+    const { data: unchanged } = await client.from("daily_logs").select("calories,protein,fat,carbs,weight,nutrition_status").eq("log_date", date).single();
     expect(unchanged).toEqual(log);
     await page.goto("/");
     await page.getByRole("button", { name: /体重・体調|今日の体重を記録/ }).click();
@@ -132,7 +134,7 @@ for (const [label, width, height, date] of [["PC", 1280, 900, "2098-01-01"], ["�
     await dialog.getByLabel("メモ", { exact: true }).fill("食事合計を保持");
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    const { data: afterUndo } = await client.from("daily_logs").select("calories,protein,fat,carbs,note").eq("log_date", date).single();
+    const { data: afterUndo } = await client.from("daily_logs").select("calories,protein,fat,carbs,weight,nutrition_status,note").eq("log_date", date).single();
     expect(afterUndo).toEqual({ ...log, note: "食事合計を保持" });
 
     for (const action of ["追記して保存", "食事を置き換えて保存"]) {

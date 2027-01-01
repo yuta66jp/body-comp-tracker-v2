@@ -40,7 +40,25 @@ BEGIN
     RAISE EXCEPTION 'clear or rollback failed';
   END IF;
 
-  PERFORM public.save_daily_log_partial(d+1, '{"weight":70,"calories":420}');
+  BEGIN
+    PERFORM public.save_daily_log_partial(d+1, '{"weight":70,"calories":420}');
+    RAISE EXCEPTION 'future weight accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'future_weight' THEN RAISE; END IF;
+  END;
+  PERFORM public.save_daily_log_partial(d+1, '{"calories":420}');
+  BEGIN
+    UPDATE daily_logs SET weight=71 WHERE log_date=d+1;
+    RAISE EXCEPTION 'future weight update accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'future_weight' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.save_daily_log_partial(d+2, '{"note":"test"}');
+    RAISE EXCEPTION 'future empty log accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'new_log_requires_weight' THEN RAISE; END IF;
+  END;
   BEGIN
     PERFORM public.save_daily_log_with_status(d+1, '{"nutrition_status":"confirmed"}');
     RAISE EXCEPTION 'confirmed future meal';

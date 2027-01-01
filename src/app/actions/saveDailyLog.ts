@@ -80,6 +80,11 @@ export async function saveDailyLog(
     return { ok: false, message: "日付の形式が正しくありません" };
   }
 
+  const future = input.log_date > toJstDateStr();
+  if (future && input.weight != null) {
+    return { ok: false, reason: "invalid", message: "体重は当日以降に入力してください。" };
+  }
+
   const op = input.nutritionOperation;
   if (op !== undefined) {
     const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -102,7 +107,7 @@ export async function saveDailyLog(
     if (input.calories === null || input.calories === 0) {
       return { ok: false, message: "食事を記録してから確定してください" };
     }
-    if (input.nutrition_status === "confirmed" && input.log_date > toJstDateStr()) {
+    if (input.nutrition_status === "confirmed" && future) {
       return { ok: false, message: "未来日の食事は確定できません" };
     }
   }
@@ -181,6 +186,12 @@ export async function saveDailyLog(
     }
     if (saveError.message === "season_plan_start_log_required") {
       return { ok: false, message: "増量計画開始日の体重は空にできません。先に設定で開始日を変更してください。" };
+    }
+    if (saveError.message === "future_weight") {
+      return { ok: false, reason: "invalid", message: "体重は当日以降に入力してください。" };
+    }
+    if (saveError.message === "new_log_requires_weight" && future) {
+      return { ok: false, message: "未来日の食事予定を保存できませんでした。食事内容と保存先を確認してください。" };
     }
     if (saveError.message === "new_log_requires_weight") {
       return { ok: false, message: "新しい日付を作成するには体重の入力が必要です" };

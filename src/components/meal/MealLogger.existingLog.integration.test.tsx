@@ -508,13 +508,32 @@ describe("食事の確定", () => {
     mockDay.data = null;
     render(<MealLogger sidebar />);
     edit("日付", "2099-01-01");
-    edit("体重 (kg)", "70");
+    expect(screen.getByLabelText("体重 (kg)")).toBeDisabled();
+    edit("メモ", "昼");
+    expect(button("保存")).toBeDisabled();
     fireEvent.click(button("食品を追加"));
     fireEvent.click(button("テスト食品を追加"));
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByText(/予定として保存/)).toBeVisible();
     fireEvent.click(button("保存"));
-    await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({ nutrition_status: "draft" })));
+    await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({
+      nutrition_status: "draft", calories: 342, weight: undefined,
+      nutritionOperation: expect.objectContaining({ expectedRevision: null }),
+    })));
+  });
+
+  it("未来日の既存体重に触れず食事だけを追記する", async () => {
+    mockList.data = [{ ...existing, log_date: "2099-01-01", nutrition_status: "draft",
+      nutrition_revision: "12270000-0000-0000-0000-000000000001" }];
+    render(<MealLogger sidebar initialDate="2099-01-01" foodEntry />);
+    expect(screen.getByText(/登録済みの体重は変更しません/)).toBeVisible();
+    expect(screen.getByLabelText("体重 (kg)")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "体重を削除予定にする" })).toBeNull();
+    fireEvent.click(button("テスト食品を追加"));
+    fireEvent.click(button("追記して保存"));
+    await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({
+      nutrition_status: "draft", weight: undefined, nutritionOperation: expect.objectContaining({ mode: "append" }),
+    })));
   });
 });
 it("単日取得が空のときだけ体重を要求し、移動後にも食事とメモを残す", async () => {
