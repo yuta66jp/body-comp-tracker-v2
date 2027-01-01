@@ -1,3 +1,4 @@
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import { ChevronDown } from "lucide-react";
 import type { DataQualityReport, AnomalyEntry } from "@/lib/utils/calcDataQuality";
 
@@ -44,7 +45,7 @@ export function DataQualityBadge({ report }: { report: DataQualityReport }) {
         {!!pendingMeals.length && (
           <li>
             入力中の食事は減点せず、週の食事平均から除外します。<br />
-            {pendingMeals.map(meal => `${meal.date}（${meal.calories.toLocaleString("ja-JP")} kcal）`).join("、")}
+            {pendingMeals.map(meal => `${meal.date}（${formatNutrient(meal.calories, 0)} kcal）`).join("、")}
           </li>
         )}
       </ul>

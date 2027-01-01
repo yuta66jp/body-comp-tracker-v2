@@ -299,7 +299,7 @@ it("体重だけの週も測定回数を確認でき、前期間が未測定な�
   toggleDetails();
   expect(screen.getByText("平均体重").parentElement).toHaveTextContent("未測定 → 70.0 kg（1日） 変化率は比較できません");
 });
-it("4項目の表示平均どうしで比較し、PCとスマホの比較軸・ゼロ・詳細を同期する", async () => {
+it("4項目を丸め前の平均で比較し、PCとスマホの比較軸・詳細を同期する", async () => {
   mockTargets = { ...mockTargets, calories: 2200, protein: 160, fat: 60, carbs: 255 };
   mockRows = [
     { ...row("2026-12-22", 2000), protein: 141, fat: 62, carbs: 219 },
@@ -308,11 +308,11 @@ it("4項目の表示平均どうしで比較し、PCとスマホの比較軸・�
   render(await MacroPage());
   const summaries = screen.getAllByRole("group", { name: /の1日平均$/ });
   expect(summaries).toHaveLength(4);
-  ["−172 kcal", "−20 g", "+4 g", "−36 g"].forEach((v, i) => expect(summaries[i]).toHaveTextContent("目標差" + v));
+  ["−172 kcal", "−20 g", "+4.3 g", "−35.8 g"].forEach((v, i) => expect(summaries[i]).toHaveTextContent("目標差" + v));
   previousComparison();
   toggleDetails();
   toggleDetails();
-  ["+28 kcal", "−1 g", "+2 g", "0 g"].forEach((v, i) => expect(summaries[i]).toHaveTextContent("前7日比" + v));
+  ["+28 kcal", "−1 g", "+2.3 g", "+0.3 g"].forEach((v, i) => expect(summaries[i]).toHaveTextContent("前7日比" + v));
   const mobile = screen.getByRole("combobox", { name: "平均の比較対象" });
   expect(mobile).toHaveValue("前7日比");
   fireEvent.change(mobile, { target: { value: "目標差" } });

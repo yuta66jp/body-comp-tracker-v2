@@ -1,7 +1,9 @@
 /** @jest-environment jsdom */
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { calcDailyMacro } from "@/lib/utils/calcMacro";
+import { MacroKpiCards } from "./MacroKpiCards";
+import { MacroDayDetail } from "./MacroDayDetail";
+import { calcDailyMacro, calcMacroKpi, calcMacroDiff } from "@/lib/utils/calcMacro";
 import { filterMacroDays } from "./macroDayFilter";
 import { MacroDailyTable } from "./MacroDailyTable";
 
@@ -66,4 +68,29 @@ it.each(["ok", "error"] as const)("目標なし（%s）では目標未満だけ�
   expect(screen.getByRole("option", { name: "タンパク質が目標未満" })).toBeDisabled();
   expect(screen.getByRole("option", { name: "入力中" })).toBeEnabled();
   expect(screen.getByText(/絞り込みは使えません/)).toHaveTextContent(kind === "ok" ? "未設定" : "取得できない");
+});
+
+it("日別と平均は最後に丸め、目標差と前週差は元の摂取量から表示する", () => {
+  const targets = { ...props.targets, calories: 21, protein: 1 };
+  const intake = { ...row, calories: 20.8, protein: 0.8, fat: 0.000001, carbs: 0 };
+  const kpi = calcMacroKpi([intake, { ...intake, log_date: "2026-12-22", calories: 20.45, protein: 0.751 }], intake.log_date);
+  const data = calcDailyMacro([intake], 1, intake.log_date);
+  render(<>
+    <MacroKpiCards kpi={kpi} targets={targets} days={data} diff={calcMacroDiff(kpi.weekly, targets)} emptyReason="" />
+    <MacroDailyTable {...props} days={data} targets={targets} />
+    <MacroDayDetail day={data[0]!} targets={targets} metric="protein" first last move={jest.fn()} close={jest.fn()} />
+  </>);
+  const energy = screen.getByRole("group", { name: "カロリーの1日平均" });
+  const protein = screen.getByRole("group", { name: "タンパク質の1日平均" });
+  expect(energy).toHaveTextContent("21 kcal");
+  expect(energy).toHaveTextContent("−(<1) kcal");
+  expect(protein).toHaveTextContent("0.8 g");
+  expect(protein).toHaveTextContent("−0.2 g");
+  expect(screen.getByRole("table")).toHaveTextContent("P 0.8 gF <0.1 gC 0 g");
+  expect(screen.getByRole("region", { name: "選択日の栄養内訳" })).toHaveTextContent("目標差 −0.2 g");
+  fireEvent.click(screen.getByRole("button", { name: "前7日比" }));
+  expect(energy).toHaveTextContent("+(<1) kcal");
+  expect(protein).toHaveTextContent("+(<0.1) g");
+  fireEvent.change(screen.getByRole("combobox", { name: "平均の比較対象" }), { target: { value: "目標差" } });
+  expect(protein).toHaveTextContent("−0.2 g");
 });

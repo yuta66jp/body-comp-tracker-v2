@@ -15,6 +15,7 @@
  *   - generateFindings で「チートデイ後の水分増加の可能性」を注記
  */
 
+import { averageNutrition, formatNutrient } from "@/lib/utils/nutritionPrecision";
 import type { DashboardDailyLog } from "@/lib/supabase/types";
 import type { GoogleHealthDailyMetricForDisplay } from "@/lib/googleHealth/displayMetrics";
 import type { ReadinessMetrics } from "./calcReadiness";
@@ -280,7 +281,7 @@ function qualityWarnings(anomalies: DataQualityReport["period7"]["anomalies"]) {
     const details = groups.get(entry.type) ?? [];
     details.push(entry.type === "weight_jump"
       ? entry.detail.replace("前日比", "前回比")
-      : `${entry.date}　${entry.value.toLocaleString("ja-JP")} kcal`);
+      : `${entry.date}　${formatNutrient(entry.value, 0)} kcal`);
     groups.set(entry.type, details);
   }
   return Array.from(groups, ([type, details]) => ({
@@ -333,7 +334,7 @@ function generateFindings(
 
   // ── 2. カロリーバランス ──
   if (nutrition.avgCalories !== null) {
-    const calStr = fmt0(nutrition.avgCalories);
+    const calStr = formatNutrient(nutrition.avgCalories, 0);
     if (tdee.avgEstimated !== null && tdee.balancePerDay !== null) {
       const tdeeStr = fmt0(tdee.avgEstimated);
       const bal = tdee.balancePerDay;
@@ -362,7 +363,7 @@ function generateFindings(
 
   // ── 3. タンパク質 / 脂質 ──
   if (nutrition.avgProtein !== null) {
-    const pStr = fmt0(nutrition.avgProtein);
+    const pStr = formatNutrient(nutrition.avgProtein, 1);
     if (nutrition.proteinGPerKgBw !== null) {
       const gPerKg = nutrition.proteinGPerKgBw.toFixed(2);
       if (
@@ -663,10 +664,7 @@ export function calcWeeklyReview(
   function fieldAvg(
     field: keyof Pick<DashboardDailyLog, "calories" | "protein" | "fat" | "carbs">
   ): number | null {
-    const vals = nutritionLogs
-      .filter((l) => l[field] !== null)
-      .map((l) => l[field] as number);
-    return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    return averageNutrition(nutritionLogs.map(l => l[field]));
   }
 
   const avgCalories = fieldAvg("calories");

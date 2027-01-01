@@ -36,6 +36,7 @@
  * 直前ログ（欠損日跨ぎあり）との差分を表示する。
  */
 
+import { formatNutrient, signedNutrient } from "@/lib/utils/nutritionPrecision";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { LogEditorLauncher } from "./DashboardControls";
 import { DayPicker } from "react-day-picker";
@@ -219,13 +220,13 @@ function CalendarDayCell({ day, modifiers }: DayProps) {
         {isRecordedCalories(data?.log.calories) && (
           <div className="mt-0.5 flex items-baseline gap-0.5 leading-none flex-wrap">
             <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span className="min-[420px]:hidden">{data.log.calories}</span>
-              <span className="hidden min-[420px]:inline">{data.log.calories.toLocaleString("ja-JP")}</span>
+              <span className="min-[420px]:hidden">{formatNutrient(data.log.calories, 0).replaceAll(",", "")}</span>
+              <span className="hidden min-[420px]:inline">{formatNutrient(data.log.calories, 0)}</span>
             </span>
             <span className="hidden text-xs text-slate-600 sm:inline dark:text-slate-300">kcal</span>
             {data?.calDelta != null && (
               <span className="hidden text-xs font-medium leading-none text-slate-600 sm:inline dark:text-slate-300">
-                ({data.calDelta > 0 ? "+" : ""}{data.calDelta})
+                ({signedNutrient(data.calDelta, 0)})
               </span>
             )}
           </div>
@@ -393,7 +394,7 @@ function DayDetailPanel({
           <div className="grid gap-1 px-3 py-2.5 sm:grid-cols-2">
             <DetailRow label="体重" value={data.log.weight === null ? "未測定" : data.log.weight.toFixed(1) + " kg"} />
             <DetailRow label="食事" value={[
-              isRecordedCalories(data.log.calories) && data.log.calories.toLocaleString("ja-JP") + " kcal",
+              isRecordedCalories(data.log.calories) && formatNutrient(data.log.calories, 0) + " kcal",
               nutritionStateLabels[getNutritionState(data.log, today)],
             ].filter(Boolean).join(" ・ ")} />
           </div>
@@ -401,7 +402,7 @@ function DayDetailPanel({
             <p className="px-3 py-2 text-xs text-slate-600 sm:hidden dark:text-slate-300">
               前回比　{[
                 data.weightDelta !== null && `体重 ${data.weightDelta > 0 ? "+" : ""}${data.weightDelta.toFixed(1)} kg`,
-                data.calDelta !== null && `食事 ${data.calDelta > 0 ? "+" : ""}${data.calDelta} kcal`,
+                data.calDelta !== null && `食事 ${signedNutrient(data.calDelta, 0)} kcal`,
               ].filter(Boolean).join(" ・ ")}
             </p>
           )}

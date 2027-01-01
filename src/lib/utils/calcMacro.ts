@@ -1,3 +1,4 @@
+import { addDecimal, averageNutrition, sumProducts } from "@/lib/utils/nutritionPrecision";
 import type { MacroDailyLog } from "@/lib/supabase/types";
 import type { Season } from "@/lib/domain/season";
 import { addDaysStr, dateRangeStr } from "./date";
@@ -32,14 +33,14 @@ export interface PfcKcalRatio {
 
 /**
  * 実績 - 目標 の差分を返す。どちらかが null なら null。
- * calories: kcal (整数), protein/fat/carbs: g (整数)
+ * 平均・目標ともに丸めず、表示時にだけ桁をそろえる。
  */
 export function calcMacroDiff(
   actual: MacroPeriodStats,
   targets: MacroTargets
 ): MacroDiff {
   const d = (a: number | null, t: number | null) =>
-    a !== null && t !== null ? Math.round(a) - t : null;
+    a !== null && t !== null ? addDecimal(a, -t) : null;
   return {
     calories: d(actual.avgCalories, targets.calories),
     protein:  d(actual.avgProtein,  targets.protein),
@@ -51,11 +52,11 @@ export function calcMacroDiff(
 /** 最大剰余法で端数の大きい順に配る。同率なら P → F → C の順。 */
 export function roundPfcPercentages(p: number, f: number, c: number): [number, number, number] | null {
   const amounts = [p, f, c];
-  const total = p + f + c;
+  const total = sumProducts([[p], [f], [c]]);
   if (total <= 0 || !Number.isFinite(total) || amounts.some((value) => value < 0)) return null;
 
   const percentages = amounts.map((value) => Math.floor(value * 100 / total));
-  const order = amounts.map((value, i) => ({ i, remainder: value * 100 - percentages[i]! * total }))
+  const order = amounts.map((value, i) => ({ i, remainder: sumProducts([[value, 100], [-percentages[i]!, total]]) }))
     .sort((a, b) => b.remainder - a.remainder);
   const remaining = 100 - percentages.reduce((sum, value) => sum + value, 0);
   for (const { i } of order.slice(0, remaining)) percentages[i]!++;
@@ -74,19 +75,20 @@ export function calcPfcKcalRatio(stats: MacroPeriodStats): PfcKcalRatio | null {
 }
 
 export function pfcEnergyShare(p: number | null, f: number | null, c: number | null, days = 1): PfcKcalRatio | null {
-  if (p === null || f === null || c === null) return null;
-  const pKcal = p * 4;
-  const fKcal = f * 9;
-  const cKcal = c * 4;
-  const total = pKcal + fKcal + cKcal;
+  if (p === null || f === null || c === null || !Number.isInteger(days) || days < 1) return null;
+  const pKcal = sumProducts([[p, 4]]);
+  const fKcal = sumProducts([[f, 9]]);
+  const cKcal = sumProducts([[c, 4]]);
+  const total = sumProducts([[pKcal], [fKcal], [cKcal]]);
   const percentages = roundPfcPercentages(pKcal, fKcal, cKcal);
   if (!percentages) return null;
   const [proteinPct, fatPct, carbsPct] = percentages;
+  const daily = (amount: number) => days === 1 ? amount : sumProducts([[amount]], undefined, days);
   return {
-    proteinKcal: Math.round(pKcal / days),
-    fatKcal:     Math.round(fKcal / days),
-    carbsKcal:   Math.round(cKcal / days),
-    totalKcal:   Math.round(total / days),
+    proteinKcal: daily(pKcal),
+    fatKcal:     daily(fKcal),
+    carbsKcal:   daily(cKcal),
+    totalKcal:   daily(total),
     proteinPct,
     fatPct,
     carbsPct,
@@ -126,10 +128,10 @@ function avg(vals: (number | null)[]): number | null {
 function periodStats(logs: MacroDailyLog[]): MacroPeriodStats {
   const nutritionLogs = logs.filter((log) => isRecordedCalories(log.calories));
   return {
-    avgCalories: avg(nutritionLogs.map((d) => d.calories)),
-    avgProtein: avg(nutritionLogs.map((d) => d.protein)),
-    avgFat: avg(nutritionLogs.map((d) => d.fat)),
-    avgCarbs: avg(nutritionLogs.map((d) => d.carbs)),
+    avgCalories: averageNutrition(nutritionLogs.map((d) => d.calories)),
+    avgProtein: averageNutrition(nutritionLogs.map((d) => d.protein)),
+    avgFat: averageNutrition(nutritionLogs.map((d) => d.fat)),
+    avgCarbs: averageNutrition(nutritionLogs.map((d) => d.carbs)),
     days: nutritionLogs.length,
   };
 }
@@ -160,7 +162,7 @@ export interface MacroWeek extends MacroPeriodStats {
 
 export function weeklyPfc(logs: Pick<MacroDailyLog, "protein" | "fat" | "carbs">[]) {
   const complete = logs.filter(d => pfcEnergyShare(d.protein, d.fat, d.carbs) !== null);
-  const sum = (key: "protein" | "fat" | "carbs") => complete.reduce((s, d) => s + d[key]!, 0);
+  const sum = (key: "protein" | "fat" | "carbs") => sumProducts(complete.map(d => [d[key]!]));
   return {
     pfcDays: complete.length,
     pfcRatio: complete.length ? pfcEnergyShare(sum("protein"), sum("fat"), sum("carbs"), complete.length) : null,

@@ -1,5 +1,6 @@
 "use client";
 
+import { addDecimal, formatNutrient, signedNutrient } from "@/lib/utils/nutritionPrecision";
 import { useId } from "react";
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { dayFilters, type DayFilter } from "./macroDayFilter";
@@ -7,7 +8,7 @@ import type { MacroTargetResult } from "@/lib/queries/settings";
 import type { MacroDay } from "@/lib/utils/calcMacro";
 import { nutritionStateLabels } from "@/lib/utils/nutritionRecord";
 import { dayLabel } from "./MacroDayDetail";
-import { macroMetrics, signedAmount } from "./macroMetrics";
+import { macroMetrics } from "./macroMetrics";
 
 interface Props {
   days: MacroDay[];
@@ -82,7 +83,7 @@ export function MacroDailyTable({ days, weekLabel, targets, filter, onFilter, op
                   {rows.map(day => {
                     const active = day.fullDate === selected;
                     const delta = day.calories !== null && targets.calories !== null && !day.draft
-                      ? day.calories - targets.calories : null;
+                      ? addDecimal(day.calories, -targets.calories) : null;
                     return (
                       <tr key={day.fullDate} className={`relative grid grid-cols-3 items-center gap-x-1 gap-y-1 border-t border-slate-100 py-2 md:table-row dark:border-slate-700 ${active
                         ? "bg-blue-50 dark:bg-blue-950" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}>
@@ -98,15 +99,15 @@ export function MacroDailyTable({ days, weekLabel, targets, filter, onFilter, op
                           {day.draft ? "（週平均の対象外）" : day.excluded ? `（${day.excluded}）` : ""}
                         </td>
                         <td className="col-start-3 row-start-1 text-right font-semibold [overflow-wrap:anywhere]">
-                          {day.calories === null ? "—" : <>{day.calories.toLocaleString("ja-JP")} <small>kcal</small></>}
+                          {day.calories === null ? "—" : <>{formatNutrient(day.calories, 0)} <small>kcal</small></>}
                         </td>
-                        <td className="col-start-3 row-start-2 text-right text-xs text-slate-600 dark:text-slate-300">
-                          {delta === null ? "—" : <><span className="sr-only">目標差 </span>{signedAmount(delta)} kcal</>}
+                        <td className="col-start-3 row-start-2 text-right text-xs [overflow-wrap:anywhere] text-slate-600 dark:text-slate-300">
+                          {delta === null ? "—" : <><span className="sr-only">目標差 </span>{signedNutrient(delta, 0)} kcal</>}
                         </td>
                         {macroMetrics.slice(1).map(m => (
-                          <td key={m.key} className="row-start-3 text-xs md:text-sm">
+                          <td key={m.key} className="row-start-3 text-xs [overflow-wrap:anywhere] md:text-sm">
                             <span className="text-slate-500 md:hidden dark:text-slate-400">{m.key[0]?.toUpperCase()} </span>
-                            {day[m.key] === null ? "—" : <>{day[m.key]?.toLocaleString("ja-JP")}<span className="md:hidden"> g</span></>}
+                            {day[m.key] === null ? "—" : <>{formatNutrient(day[m.key], m.digits)}<span className="md:hidden"> g</span></>}
                           </td>
                         ))}
                       </tr>

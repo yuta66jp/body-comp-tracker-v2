@@ -10,6 +10,7 @@
  * #360 で追加。condition 系所見にも流用可能。
  */
 
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import { isBalanced } from "./energyBalance";
 import type { WeeklyReviewData } from "./calcWeeklyReview";
 import { DAY_TAG_LABELS } from "./dayTags";
@@ -268,7 +269,7 @@ export function deriveWeeklyInsightItems(
 
       let detail =
         tdee.avgEstimated !== null
-          ? `摂取 ${fmt0(nutrition.avgCalories)} kcal / 推定TDEE ${fmt0(tdee.avgEstimated)} kcal（14日平均）`
+          ? `摂取 ${formatNutrient(nutrition.avgCalories, 0)} kcal / 推定TDEE ${fmt0(tdee.avgEstimated)} kcal（14日平均）`
           : undefined;
       if (!isCut && bal > 100 && bulkPlanPace?.state === "over_pace") {
         detail = detail
@@ -280,7 +281,7 @@ export function deriveWeeklyInsightItems(
     } else {
       items.push({
         status: "neutral",
-        title: `平均摂取 ${fmt0(nutrition.avgCalories)} kcal`,
+        title: `平均摂取 ${formatNutrient(nutrition.avgCalories, 0)} kcal`,
         detail: "推定TDEE 未取得のためバランス算出不可",
       });
     }
@@ -288,7 +289,7 @@ export function deriveWeeklyInsightItems(
 
   // ── 3. タンパク質 ────────────────────────────────────────────────────────
   if (nutrition.avgProtein !== null && nutrition.proteinGPerKgBw !== null) {
-    const g = fmt0(nutrition.avgProtein);
+    const g = formatNutrient(nutrition.avgProtein, 1);
     const gPerKg = nutrition.proteinGPerKgBw.toFixed(2);
     const inRange =
       nutrition.proteinGPerKgBw >= WEEKLY_REVIEW_PROTEIN_G_PER_KG_BW_RANGE.min &&
@@ -307,7 +308,7 @@ export function deriveWeeklyInsightItems(
   // ── 4. 脂質 ───────────────────────────────────────────────────────────────
   if (nutrition.fatCaloriesRatioPct !== null) {
     const fatPct = nutrition.fatCaloriesRatioPct.toFixed(0);
-    const avgFatText = nutrition.avgFat !== null ? `（平均 ${fmt0(nutrition.avgFat)} g/日）` : "";
+    const avgFatText = nutrition.avgFat !== null ? `（平均 ${formatNutrient(nutrition.avgFat, 1)} g/日）` : "";
     const inRange =
       nutrition.fatCaloriesRatioPct >= WEEKLY_REVIEW_FAT_CALORIES_RATIO_RANGE.min &&
       nutrition.fatCaloriesRatioPct <= WEEKLY_REVIEW_FAT_CALORIES_RATIO_RANGE.max;

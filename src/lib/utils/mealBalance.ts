@@ -1,3 +1,4 @@
+import { addDecimal, formatNutrient } from "@/lib/utils/nutritionPrecision";
 import type { AppSettings } from "@/lib/domain/settings";
 import { isRecordedCalories, type NutritionFields } from "./nutritionRecord";
 
@@ -10,10 +11,10 @@ export function mealGoals(settings: AppSettings): MealGoals {
 
 export function mealBalance(goals: MealGoals | null, meal: NutritionFields | null) {
   function metric(target: number | null | undefined, total: number | null | undefined, unit: string) {
-    const label = (value: number) => `${value.toLocaleString("ja-JP")} ${unit}`;
+    const label = (value: number) => `${formatNutrient(value, unit === "kcal" ? 0 : 1)} ${unit}`;
     const knownTarget = target != null && Number.isFinite(target);
     const knownTotal = isRecordedCalories(meal?.calories) && total != null && Number.isFinite(total);
-    const remaining = knownTarget && knownTotal ? Math.round((target - total) * 1000) / 1000 : null;
+    const remaining = knownTarget && knownTotal ? addDecimal(target, -total) : null;
     const ratio = knownTotal && knownTarget && target > 0 ? Math.min(total / target, 1) : null;
     const missing = !goals ? "取得失敗" : !knownTarget ? "未設定" : !isRecordedCalories(meal?.calories) ? "未入力" : "不明";
     return {

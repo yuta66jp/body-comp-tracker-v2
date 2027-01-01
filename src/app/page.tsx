@@ -2,6 +2,7 @@
 // 設定ページ (settings/page.tsx) と同じ revalidate = 0 とすることで判定一致を保証する。
 export const revalidate = 0;
 
+import { averageNutrition } from "@/lib/utils/nutritionPrecision";
 import Link from "next/link";
 import { tdeeAsOf, invalidTdeeNotice } from "@/lib/utils/calcTdee";
 import { homeBalanceNote } from "@/lib/utils/tdeeStatus";
@@ -66,7 +67,7 @@ function buildMonthStats(logs: DashboardDailyLog[], today: string, months = 3): 
         month,
         avgWeight: avg(entries.map((d) => d.weight)),
         nutritionDays: withNutrition.length,
-        avgCalories: avg(withNutrition.map((d) => d.calories)),
+        avgCalories: averageNutrition(withNutrition.map((d) => d.calories)),
         avgProtein: avg(withNutrition.map((d) => d.protein)),
         startWeight: withWeight[0]?.weight ?? null,
         endWeight: withWeight[withWeight.length - 1]?.weight ?? null,

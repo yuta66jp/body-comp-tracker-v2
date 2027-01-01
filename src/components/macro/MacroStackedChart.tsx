@@ -1,5 +1,6 @@
 "use client";
 
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import { useId } from "react";
 import { BarChart, Bar, ResponsiveContainer, YAxis, type BarShapeProps } from "recharts";
 import { pfcEnergyShare, type MacroDay, type MacroTargets } from "@/lib/utils/calcMacro";
@@ -77,7 +78,7 @@ export function MacroStackedChart({ data, metric, targets, bulkStart, selected, 
 
   return (
     <div className="mt-3 text-xs text-slate-600 dark:text-slate-300">
-      <div role="group" aria-label={`${title}（${unit}）の日別推移`} className="relative ml-10 mt-4 md:mt-5">
+      <div role="group" aria-label={`${title}（${unit}）の日別推移`} className={`relative mt-4 md:mt-5 ${top >= 10000 ? "ml-14" : "ml-10"}`}>
         <div aria-hidden className="relative h-[128px] md:h-[clamp(155px,14vw,210px)]">
           {ticks.map(t => (
             <div key={t} className="absolute inset-x-0 border-t border-slate-200 dark:border-slate-700" style={{ bottom: 100 * t / top + "%" }}>
@@ -108,7 +109,11 @@ export function MacroStackedChart({ data, metric, targets, bulkStart, selected, 
           )}
         </div>
         <div className="absolute inset-0 flex">
-          {points.map(({ day, state }, i) => {
+          {points.map((point, i) => {
+            const { day, state, value } = point;
+            const description = value === null ? state : ratio
+              ? pfcSeries.map(({ label }) => `${label} ${point[label]}%`).join("、")
+              : `${title} ${formatNutrient(value, unit === "g" ? 1 : 0)} ${unit}`;
             const picked = selected === day.fullDate;
             const tick = count === 7 || longTicks.has(i);
             return (
@@ -117,6 +122,8 @@ export function MacroStackedChart({ data, metric, targets, bulkStart, selected, 
                   id={`macro-bar-${day.fullDate}`}
                   type="button"
                   aria-label={`${dayLabel(day)}の内訳・${nutritionStateLabels[day.state]}`}
+                  title={description}
+                  aria-describedby={`${pattern}-amount-${i}`}
                   aria-pressed={picked}
                   tabIndex={picked || (!selected && i === count - 1) ? 0 : -1}
                   className="absolute inset-x-0 top-0 -bottom-6 z-10 cursor-pointer touch-pan-y rounded-sm focus-visible:outline-2 focus-visible:outline-blue-600 aria-pressed:bg-blue-500/10 aria-pressed:ring-2 aria-pressed:ring-blue-600 dark:aria-pressed:ring-blue-300"
@@ -132,6 +139,7 @@ export function MacroStackedChart({ data, metric, targets, bulkStart, selected, 
                     }
                   }}
                 />
+                <span hidden id={`${pattern}-amount-${i}`}>{description}</span>
                 {state !== "実績" && <span aria-hidden className="mb-1 text-[10px] font-bold">{state === "未記録" ? "―" : state === "内訳なし" ? "◇" : "○"}</span>}
                 {day.excluded && <span aria-hidden className="absolute -top-3 text-[9px]">×</span>}
                 {tick && <span aria-hidden className={`absolute top-full mt-1.5 whitespace-nowrap text-[11px] tabular-nums ${count > 7 && i === 0 ? "left-0" : count > 7 && i === count - 1 ? "right-0" : ""}`}>
@@ -144,7 +152,7 @@ export function MacroStackedChart({ data, metric, targets, bulkStart, selected, 
       </div>
       <div className="mt-8 flex flex-wrap items-center justify-center gap-x-3 md:mt-9 md:gap-x-4 gap-y-1.5">
         {ratio && pfcSeries.map(s => <span key={s.key} className="inline-flex items-center gap-1"><i aria-hidden className={`size-2 rounded-full ${s.color}`} />{s.label}</span>)}
-        {target !== null && <span className="inline-flex items-center gap-1.5"><i aria-hidden className="w-5 border-t-2 border-dashed" />目標 {target.toLocaleString("ja-JP")} {unit}</span>}
+        {target !== null && <span className="inline-flex items-center gap-1.5"><i aria-hidden className="w-5 border-t-2 border-dashed" />目標 {formatNutrient(target, unit === "g" ? 1 : 0)} {unit}</span>}
         {points.some(p => p.day.draft) && <span className="inline-flex items-center gap-1"><i aria-hidden className={`size-3 rounded-sm ${hatch}`} />入力中</span>}
         {has("未記録") && <span>― 未記録</span>}
         {has("内訳なし") && <span>◇ 内訳なし</span>}

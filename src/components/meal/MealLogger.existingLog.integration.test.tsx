@@ -668,7 +668,8 @@ describe("保存済みの食事への追記", () => {
       expect(saveDailyLog).not.toHaveBeenCalled();
       return;
     }
-    expect(summary()).toHaveTextContent("保存後99,999不明0.0000011.1234561");
+    expect(summary()).toHaveTextContent("保存後99,999不明<0.11.1");
+    expect(screen.getByTitle("1.1234561")).toHaveTextContent("1.1");
     fireEvent.click(button("追記して保存"));
     await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({
       calories: 0.0002, protein: 0.4, fat: 0.000001, carbs: 0.123456,

@@ -20,6 +20,7 @@
  *       モバイルでも所見を表示するよう変更（以前は lg+ のみ）。
  */
 
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import {
   ClipboardList,
   TrendingDown,
@@ -126,9 +127,6 @@ function calcRangeStatus(value: number, min: number, max: number): NutritionRang
 
 function fmt1(v: number | null): string {
   return v !== null ? v.toFixed(1) : "—";
-}
-function fmt0(v: number | null): string {
-  return v !== null ? Math.round(v).toLocaleString() : "—";
 }
 function fmtSigned1(v: number | null): string {
   if (v === null) return "—";
@@ -302,12 +300,12 @@ export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailabili
               {mealDaysLabel(nutrition.daysLogged, nutrition.mealDays)}
             </p>
             <div className="space-y-0.5">
-              <StatRow label="カロリー" value={fmt0(nutrition.avgCalories)} unit="kcal" />
+              <StatRow label="カロリー" value={formatNutrient(nutrition.avgCalories, 0)} unit="kcal" />
               <StatRow
                 label="タンパク質"
                 value={nutrition.proteinGPerKgBw !== null ? nutrition.proteinGPerKgBw.toFixed(2) : "—"}
                 unit="g/kg BW"
-                sub={nutrition.avgProtein !== null ? `(${fmt0(nutrition.avgProtein)}g)` : undefined}
+                sub={nutrition.avgProtein !== null ? `(${formatNutrient(nutrition.avgProtein, 1)}g)` : undefined}
               />
               {nutrition.proteinGPerKgBw !== null && (() => {
                 const status = calcRangeStatus(
@@ -328,7 +326,7 @@ export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailabili
               <StatRow
                 label="脂質"
                 value={nutrition.fatCaloriesRatioPct !== null ? `${nutrition.fatCaloriesRatioPct.toFixed(0)}%` : "—"}
-                sub={nutrition.avgFat !== null ? `(${fmt0(nutrition.avgFat)}g)` : undefined}
+                sub={nutrition.avgFat !== null ? `(${formatNutrient(nutrition.avgFat, 1)}g)` : undefined}
               />
               {nutrition.pfcDays !== undefined && (
                 <p className="text-xs text-slate-600 dark:text-slate-300">

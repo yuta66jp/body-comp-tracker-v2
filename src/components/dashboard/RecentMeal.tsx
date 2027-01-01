@@ -1,3 +1,4 @@
+import { addDecimal, formatNutrient, signedNutrient } from "@/lib/utils/nutritionPrecision";
 import type { DashboardDailyLog } from "@/lib/supabase/types";
 import { getNutritionState, nutritionStateLabels, nutritionUsage } from "@/lib/utils/nutritionRecord";
 
@@ -15,16 +16,16 @@ export function RecentMeal({ log, ascending, today }: Props) {
   const difference = previous && nutritionUsage(state).weekly &&
     nutritionUsage(getNutritionState(previous, today)).weekly &&
     log.calories != null && previous.calories != null
-    ? Math.round(log.calories - previous.calories) : null;
+    ? addDecimal(log.calories, -previous.calories) : null;
 
   return (
     <div className="text-xs text-slate-600 dark:text-slate-300">
-      {state !== "missing" && <span className="tabular-nums">{log.calories?.toLocaleString("ja-JP")} kcal</span>}
+      {state !== "missing" && <span className="tabular-nums">{formatNutrient(log.calories, 0)} kcal</span>}
       <div className={state === "draft" ? "text-blue-700 dark:text-blue-300" : undefined}>
         {nutritionStateLabels[state]}
       </div>
       {previous && difference !== null && (
-        <div>前回比（{previous.log_date}）<wbr />{difference > 0 ? "+" : ""}{difference} kcal</div>
+        <div>前回比（{previous.log_date}）<wbr />{signedNutrient(difference, 0)} kcal</div>
       )}
     </div>
   );

@@ -43,7 +43,7 @@ describe("calcMacroKpi", () => {
     expect(weekly).toMatchObject({
       samples: { calories: 5, protein: 4, fat: 4, carbs: 4 }, mealDays: { confirmed: 4, legacy: 1, draft: 1 },
       pfcDays: 4, avgCalories: 2028.2, avgProtein: 140, avgFat: 64.25, avgCarbs: 219.25, avgWeight: 72, weightDays: 7,
-      pfcRatio: { totalKcal: 2015, proteinPct: 28, fatPct: 29, carbsPct: 43 },
+      pfcRatio: { totalKcal: 2015.25, proteinPct: 28, fatPct: 29, carbsPct: 43 },
     });
     rows[6]!.calories = 2000;
     expect(calcMacroKpi(rows, "2026-12-30").weekly).toEqual(weekly);
@@ -350,4 +350,21 @@ describe("calcPfcKcalRatio", () => {
     expect(ratio).not.toBeNull();
     expect(ratio!.proteinPct + ratio!.fatPct + ratio!.carbsPct).toBe(100);
   });
+});
+
+it("月またぎも対象の実績だけを平均し、十進の端数と微量の熱量比を保つ", () => {
+  const intake = { calories: 20.8, protein: 0.1, fat: 0, carbs: 0.02, nutrition_status: "confirmed" as const };
+  const { weekly } = calcMacroKpi([
+    makeLog("2026-12-30", intake),
+    makeLog("2026-12-31", intake),
+    makeLog("2027-01-01", intake),
+    makeLog("2027-01-02", { ...intake, calories: 21.2, protein: null }),
+    makeLog("2027-01-03", { nutrition_status: "draft" }),
+    makeLog("2027-01-04", { calories: null }),
+    makeLog("2027-01-05", { nutrition_status: "draft" }),
+  ], "2027-01-04");
+  expect(weekly.samples).toEqual({ calories: 4, protein: 3, fat: 4, carbs: 4 });
+  expect(weekly.pfcRatio).toMatchObject({ totalKcal: 0.48, proteinPct: 83, fatPct: 0, carbsPct: 17 });
+  expect(calcMacroDiff(weekly, { calories: 21, protein: 0.1, fat: 0, carbs: 0.01 }))
+    .toEqual({ calories: -0.1, protein: 0, fat: 0, carbs: 0.01 });
 });

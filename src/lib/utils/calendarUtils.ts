@@ -10,6 +10,7 @@
  *   カロリー差分: 同じく直前にカロリー記録があるエントリとの差分。
  */
 
+import { addDecimal } from "@/lib/utils/nutritionPrecision";
 import type { DashboardDailyLog } from "@/lib/supabase/types";
 import type { GoogleHealthDailyMetricForDisplay } from "@/lib/googleHealth/displayMetrics";
 import { metricMinutesToHours } from "@/lib/googleHealth/displayMetrics";
@@ -182,7 +183,7 @@ export function buildCalendarDayMap(
       const idx = withCals.findIndex((d) => d.log_date === log.log_date);
       if (idx > 0 && nutritionUsage(getNutritionState(log, today)).weekly &&
           nutritionUsage(getNutritionState(withCals[idx - 1]!, today)).weekly) {
-        calDelta = Math.round(log.calories - withCals[idx - 1]!.calories!);
+        calDelta = addDecimal(log.calories, -withCals[idx - 1]!.calories!);
       }
     }
 

@@ -3,7 +3,7 @@ import type { FoodMaster } from "@/lib/supabase/types";
 
 // 数量・100あたりの栄養量・食数の積を、入力の十進桁を保ったまま合算する。
 // Number に戻す前に桁をそろえ、計算順による差や 0.5 境界の誤差を防ぐ。
-export function sumProducts(terms: number[][], digits?: number): number {
+export function sumProducts(terms: number[][], digits?: number, divisor = 1): number {
   const ten = BigInt(10);
   let total = BigInt(0);
   let scale = 0;
@@ -21,10 +21,15 @@ export function sumProducts(terms: number[][], digits?: number): number {
     total = total * ten ** BigInt(nextScale - scale) + value * ten ** BigInt(nextScale - places);
     scale = nextScale;
   }
+  if (divisor > 1) {
+    // 0.3 / 3 のような平均も、Number 化は除算の後。循環小数は倍精度の有効桁に余裕を持たせる。
+    total = total * ten ** BigInt(20) / BigInt(divisor);
+    scale += 20;
+  }
   if (digits !== undefined && scale > digits) {
-    const divisor = ten ** BigInt(scale - digits);
-    const half = divisor / BigInt(2);
-    total = (total + (total < 0 ? -half : half)) / divisor;
+    const step = ten ** BigInt(scale - digits);
+    const half = step / BigInt(2);
+    total = (total + (total < 0 ? -half : half)) / step;
     scale = digits;
   }
   return Number(`${total}e-${scale}`);
@@ -32,6 +37,11 @@ export function sumProducts(terms: number[][], digits?: number): number {
 
 export function addDecimal(a: number, b: number): number {
   return sumProducts([[a], [b]]);
+}
+
+export function averageNutrition(values: (number | null)[]): number | null {
+  const present = values.filter(v => v !== null);
+  return present.length ? sumProducts(present.map(v => [v]), undefined, present.length) : null;
 }
 
 export type NutritionPortion = {
@@ -64,4 +74,10 @@ export function formatNutrient(value: number | null | undefined, digits: 0 | 1 |
   const magnitude = formats[digits]!.format(atBoundary ? boundary : amount);
   const text = value !== 0 && magnitude === "0" ? "<" + [1, 0.1, 0.01][digits] : magnitude;
   return value < 0 ? "−" + text : text;
+}
+
+export function signedNutrient(value: number, digits: 0 | 1): string {
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  const amount = formatNutrient(Math.abs(value), digits);
+  return sign + (amount.startsWith("<") ? `(${amount})` : amount);
 }

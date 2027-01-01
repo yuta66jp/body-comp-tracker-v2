@@ -1,7 +1,8 @@
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import type { MacroTargetResult } from "@/lib/queries/settings";
 import type { MacroDay, MacroKpiData, MacroWeek } from "@/lib/utils/calcMacro";
 import { mealDaysLabel } from "@/lib/utils/nutritionRecord";
-import { displayedAverage, macroMetrics } from "./macroMetrics";
+import { macroMetrics } from "./macroMetrics";
 
 interface Props {
   kpi: MacroKpiData;
@@ -53,13 +54,13 @@ export function MacroDetails({ kpi, targets, days }: Props) {
           {macroMetrics.map(metric => {
             const { key, label, unit } = metric;
             const target = targets[key];
-            const previous = displayedAverage(prevWeekly, metric);
+            const previous = prevWeekly[metric.average];
             return (
               <tr key={key} className="border-t border-slate-200 dark:border-slate-700">
                 <th className="py-2 text-left font-medium" scope="row">{label}</th>
                 <td>{weekly.samples[key]}日</td>
-                <td>{target === null ? (targets.kind === "error" ? "取得不可" : "未設定") : `${target.toLocaleString("ja-JP")} ${unit}`}</td>
-                <td>{previous === null ? "—" : `${previous.toLocaleString("ja-JP")} ${unit}`}</td>
+                <td>{target === null ? (targets.kind === "error" ? "取得不可" : "未設定") : `${formatNutrient(target, metric.digits)} ${unit}`}</td>
+                <td>{previous === null ? "—" : `${formatNutrient(previous, metric.digits)} ${unit}`}</td>
               </tr>
             );
           })}
@@ -69,7 +70,7 @@ export function MacroDetails({ kpi, targets, days }: Props) {
       <p>
         PFCの熱量比は3項目が揃う日が対象です。タンパク質・脂質・炭水化物をそれぞれ4・9・4 kcal/gで換算し、合計を100%とします。
         {weekly.pfcRatio
-          ? `対象${weekly.pfcDays}日、PFC由来は平均${weekly.pfcRatio.totalKcal.toLocaleString("ja-JP")} kcal/日です。記録カロリーと異なる場合があります。`
+          ? `対象${weekly.pfcDays}日、PFC由来は平均${formatNutrient(weekly.pfcRatio.totalKcal, 0)} kcal/日です。記録カロリーと異なる場合があります。`
           : "対象0日のため算出できません。"}
       </p>
       <p className="border-t border-slate-200 pt-2 tabular-nums dark:border-slate-700">

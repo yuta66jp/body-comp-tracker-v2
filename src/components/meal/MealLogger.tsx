@@ -13,6 +13,7 @@ import { afterMeal, MealPreview, type MealMode } from "./MealPreview";
 import { saveDailyLog, type SaveDailyLogInput } from "@/app/actions/saveDailyLog";
 import { FoodPicker } from "./FoodPicker";
 import { emptyTempFood, TempFoodForm } from "./TempFoodForm";
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import { Cart, addRecipeToCart, prepareCartTotals, isValidRecipeCartItem, mergeCartFoods, validGrams } from "./Cart";
 import type { CartItem, TempFoodItem } from "./Cart";
 import type { Recipe } from "@/lib/recipes";
@@ -106,10 +107,10 @@ export function hasDailyLogForDate(
 
 function nutritionSummary(log: Pick<DailyLog, "calories" | "protein" | "fat" | "carbs">) {
   return [
-    log.calories != null && `${log.calories.toLocaleString("ja-JP")} kcal`,
-    log.protein != null && `P ${log.protein}g`,
-    log.fat != null && `F ${log.fat}g`,
-    log.carbs != null && `C ${log.carbs}g`,
+    log.calories != null && `${formatNutrient(log.calories, 0)} kcal`,
+    log.protein != null && `P ${formatNutrient(log.protein, 1)}g`,
+    log.fat != null && `F ${formatNutrient(log.fat, 1)}g`,
+    log.carbs != null && `C ${formatNutrient(log.carbs, 1)}g`,
   ].filter(Boolean).join(" / ");
 }
 
@@ -880,7 +881,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
         invalidCart ? <p className="text-xs text-rose-600 dark:text-rose-300">数量・合計を確認してください。</p> :
         <button type="button" className="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-2 rounded-lg bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200"
           onClick={() => document.getElementById("meal-preview")?.scrollIntoView({ block: "center" })}>
-          <span>{mode === "append" ? "追記後" : saved ? "置換後" : "保存後"} {after.calories?.toLocaleString("ja-JP")} kcal</span>
+          <span>{mode === "append" ? "追記後" : saved ? "置換後" : "保存後"} {formatNutrient(after.calories, 0)} kcal</span>
           {projected && projected.remaining !== null && <span>{projected.text}</span>}
           <span className="underline">内訳</span>
         </button>

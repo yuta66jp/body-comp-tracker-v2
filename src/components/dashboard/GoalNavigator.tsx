@@ -13,6 +13,7 @@
  *   - 残り日数 / 残り週数 / 大会日付は KpiCards 側に集約
  */
 
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import {
   TrendingDown,
   TrendingUp,
@@ -470,7 +471,7 @@ export function GoalNavigator({
               <p className="text-sm font-semibold">{below ?? "現状維持"}</p>
               <p className="text-xs text-slate-500">{!below && "7日平均が目標体重の範囲内です。"}追加の減量調整はありません。</p>
               {avgCalories !== null && avgCalories > 0 && (
-                <MetricRow label="平均摂取" value={`${Math.round(avgCalories).toLocaleString()} kcal/日`} />
+                <MetricRow label="平均摂取" value={`${formatNutrient(avgCalories, 0)} kcal/日`} />
               )}
             </>
           ) : missingGoal ? (
@@ -491,7 +492,7 @@ export function GoalNavigator({
                   {intakePeriod && (
                     <p>{intakePeriod.label}<br />{mealDaysLabel(intakePeriod.days, intakePeriod.mealDays)}</p>
                   )}
-                  <p>平均 {Math.round(avgCalories).toLocaleString()} kcal/日 ・ 補正 {fmtKcal(kcalCorrection || 0)}</p>
+                  <p>平均 {formatNutrient(avgCalories, 0)} kcal/日 ・ 補正 {fmtKcal(kcalCorrection || 0)}</p>
                   <p>設定中の目標には自動反映されません。</p>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import { useContext } from "react";
 import { ChevronDown } from "lucide-react";
 import { LogEditorLauncher } from "./DashboardControls";
@@ -21,7 +22,7 @@ interface RecentLogsCardsProps {
 }
 
 function grams(value: number | null) {
-  return value == null ? "不明" : value.toLocaleString("ja-JP") + " g";
+  return value == null ? "不明" : formatNutrient(value, 1) + " g";
 }
 
 // 一覧と日別詳細は全画面幅で同じ要素を使い、画面幅を変えても選択を保つ。
@@ -49,7 +50,7 @@ export function RecentLogsCards({ rows, ascending, today, googleHealthMetrics = 
                 </time>
                 <span className="row-span-2 font-semibold sm:row-auto">{log.weight?.toFixed(1)} kg</span>
                 <span className="text-right font-medium sm:text-left">
-                  {state !== "missing" ? log.calories?.toLocaleString("ja-JP") + " kcal" : "—"}
+                  {state !== "missing" ? formatNutrient(log.calories, 0) + " kcal" : "—"}
                 </span>
                 <span className={`col-start-3 row-start-2 text-right text-xs sm:col-auto sm:row-auto sm:text-left ${state === "draft" ? "text-blue-700 dark:text-blue-300" : "text-slate-600 dark:text-slate-300"}`}>
                   {nutritionStateLabels[state]}

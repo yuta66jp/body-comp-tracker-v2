@@ -1,3 +1,4 @@
+import { formatNutrient } from "@/lib/utils/nutritionPrecision";
 import Link from "next/link";
 import { ChevronRight, CircleCheck, Pencil, Plus, Scale } from "lucide-react";
 import type { MouseEvent } from "react";
@@ -94,7 +95,7 @@ export function TodayMealCard({ today, goals, onOpen }: Props) {
                       ) : (
                         <>
                           <span>{over ? "超過" : energy.remaining === 0 ? "達成" : "残り"}</span>
-                          <strong className={`block text-[clamp(1.125rem,6.3vw,1.75rem)] font-bold tracking-tight tabular-nums ${over ? "text-amber-700 dark:text-amber-300" : "text-slate-900 dark:text-white"}`}>{Math.abs(energy.remaining).toLocaleString("ja-JP")}</strong>
+                          <strong className={`block text-[clamp(1.125rem,6.3vw,1.75rem)] font-bold tracking-tight tabular-nums ${over ? "text-amber-700 dark:text-amber-300" : "text-slate-900 dark:text-white"}`}>{formatNutrient(Math.abs(energy.remaining), 0)}</strong>
                           <span>kcal</span>
                         </>
                       )}
