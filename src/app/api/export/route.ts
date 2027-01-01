@@ -8,6 +8,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import { foodUnit } from "@/lib/foodNutrition";
 import { fetchAllPages } from "@/lib/queries/fetchAllPages";
 import { isValidDateParam } from "@/lib/utils/date";
 
@@ -68,7 +69,7 @@ function toCSV(rows: Record<string, unknown>[], columns: string[]): string {
         const val = row[col];
         if (val === null || val === undefined) return "";
         const str = String(val);
-        return str.includes(",") || str.includes('"') || str.includes("\n")
+        return str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r")
           ? `"${str.replace(/"/g, '""')}"`
           : str;
       })
@@ -167,11 +168,28 @@ export async function GET(req: NextRequest) {
   }
 
   if (table === "food_master") {
-    const { data, error } = await supabase.from("food_master").select("*").order("name");
+    const { data, error } = await fetchAllPages((from, to) =>
+      supabase.from("food_master").select("*", { count: "exact" }).order("name").range(from, to)
+    );
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-    const columns = ["name", "calories", "protein", "fat", "carbs", "category"];
-    const csv = toCSV((data ?? []) as Record<string, unknown>[], columns);
+    const columns = [
+      "name", "calories", "protein", "fat", "carbs", "category",
+      "unit", "source_kind", "source_name", "source_edition", "source_food_number", "source_url",
+      "source_checked_at", "source_note", "label_amount", "label_unit", "label_calories", "label_protein", "label_fat", "label_carbs",
+    ];
+    const rows = data.map(food => {
+      const source = food.nutrition_source;
+      const label = source?.label;
+      return {
+        ...food, unit: foodUnit(food),
+        source_kind: source?.kind, source_name: source?.name, source_edition: source?.edition,
+        source_food_number: source?.foodNumber, source_url: source?.url, source_checked_at: source?.checkedAt,
+        source_note: source?.note, label_amount: label?.amount, label_unit: label?.unit,
+        label_calories: label?.calories, label_protein: label?.protein, label_fat: label?.fat, label_carbs: label?.carbs,
+      };
+    });
+    const csv = toCSV(rows, columns);
 
     return new NextResponse(csv, {
       headers: {

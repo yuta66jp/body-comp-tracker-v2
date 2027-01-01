@@ -338,3 +338,41 @@ describe("GET /api/export — daily_logs + Google Health CSV", () => {
     expect(googleHealthQuery.lte).toHaveBeenCalledWith("metric_date", "2026-04-30");
   });
 });
+
+describe("GET /api/export — 食品CSV", () => {
+  it("既存6列を維持し、旧g・容量表示・独自分類・出典を丸めずに全ページ出力する", async () => {
+    const query = makeChainableQuery({ data: [], error: null });
+    query.range.mockResolvedValueOnce({ data: [
+      { name: "A", calories: 1234.56789, protein: 0, fat: null, carbs: 0.001, category: null, user_id: "private" },
+      { name: 'B,"飲料"', calories: 47.5, protein: 3.6, fat: 1.45, carbs: 4.95, category: "独自,分類", unit: "mL",
+        nutrition_source: { kind: "package", name: 'ラベル"改"', edition: "A\rB", checkedAt: "2026-09-05", note: "上段\n下段",
+          label: { amount: 200, unit: "mL", calories: 95, protein: 7.2, fat: 2.9, carbs: 9.9 } } },
+    ], count: 3, error: null }).mockResolvedValueOnce({ data: [
+      { name: "C", calories: 20, protein: 1, fat: 0.12, carbs: 4, unit: "g", category: "Vegetables",
+        nutrition_source: { kind: "mext", name: "成分表", edition: "八訂", foodNumber: "06264", url: "https://example.org/06264" } },
+    ], count: 3, error: null });
+    mockCreateClient.mockReturnValue({ from: () => query });
+    const res = await GET(makeRequest({ table: "food_master" }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Disposition")).toContain("food_master.csv");
+    expect(query.order).toHaveBeenCalledWith("name");
+    expect(query.range).toHaveBeenNthCalledWith(2, 2, 1001);
+    expect(await res.text()).toBe([
+      "name,calories,protein,fat,carbs,category,unit,source_kind,source_name,source_edition,source_food_number,source_url," +
+        "source_checked_at,source_note,label_amount,label_unit,label_calories,label_protein,label_fat,label_carbs",
+      "A,1234.56789,0,,0.001,,g" + ",".repeat(13),
+      '"B,""飲料""",47.5,3.6,1.45,4.95,"独自,分類",mL,package,"ラベル""改""","A\rB",,,2026-09-05,"上段\n下段",200,mL,95,7.2,2.9,9.9',
+      "C,20,1,0.12,4,Vegetables,g,mext,成分表,八訂,06264,https://example.org/06264" + ",".repeat(8),
+    ].join("\n"));
+  });
+
+  it("食品の取得が途中で失敗したら欠落したCSVを返さない", async () => {
+    const query = makeChainableQuery({ data: [], error: null });
+    query.range.mockResolvedValueOnce({ data: [{ name: "A" }], count: 2, error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "offline" } });
+    mockCreateClient.mockReturnValue({ from: () => query });
+    const res = await GET(makeRequest({ table: "food_master" }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "offline" });
+  });
+});

@@ -179,6 +179,11 @@ try {
     checkGroup(["e2e/forecast-accuracy.spec.ts"], 6, { E2E_FORECAST_SCORE_FAILURE: "once" });
     console.log("Forecast tests: 6 passed, 0 skipped");
   }
+  // 新しい食品と食事予定を作るため、初期の食品件数や記録に依存する確認を終えてから実行する。
+  if (recipes) {
+    checkGroup(["e2e/meal-units.spec.ts"], 2);
+    console.log("Meal unit tests: 2 passed, 0 skipped");
+  }
 } finally {
   // 毎回生成した専用 project_id の一時環境に限定する。
   cli("stop", "--project-id", projectId, "--no-backup");

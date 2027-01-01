@@ -1,10 +1,10 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { insertFood, updateFood } from "@/app/actions/foods";
+import { insertFood, updateFood, deleteFood } from "@/app/actions/foods";
 import { RECIPE_FOOD } from "@/test/recipeFixtures";
 import { FoodTable } from "./FoodTable";
 
-jest.mock("@/app/actions/foods", () => ({ insertFood: jest.fn(), updateFood: jest.fn() }));
+jest.mock("@/app/actions/foods", () => ({ insertFood: jest.fn(), updateFood: jest.fn(), deleteFood: jest.fn() }));
 jest.mock("@/lib/foodNutrition", () => ({ ...jest.requireActual("@/lib/foodNutrition"), VOLUME_ENABLED: true }));
 
 const label = { amount: 200, unit: "mL", calories: 95, protein: 7.2, fat: 2.9, carbs: 9.9 } as const;
@@ -124,4 +124,66 @@ it("複製中の単位切り替えは確認後に入力値をクリアし、元�
   expect(screen.getByLabelText("1包装の内容量 (g)")).toHaveValue(null);
   expect(screen.getByLabelText("kcal")).toHaveValue(null);
   expect(updateFood).not.toHaveBeenCalled();
+});
+
+const custom = { ...RECIPE_FOOD, name: "食品A", category: "独自,分類" };
+const labeled = {
+  ...milk, category: "飲料", fat: 1.4500000000000002,
+  nutrition_source: { ...milk.nutrition_source, name: "商品表示", checkedAt: "2026-01-20" },
+};
+
+it("出典付きの複製では名称や分量に応じて再確認し、元の単位・表示量・栄養値と確認日を維持する", async () => {
+  render(<FoodTable initialFoods={[labeled]} />);
+  click("低脂肪乳の操作");
+  click("低脂肪乳を複製");
+  click("保存");
+  expect(insertFood).not.toHaveBeenCalled();
+  const review = screen.getByRole("checkbox", { name: /複製先/ });
+  expect(review).toHaveFocus();
+  fireEvent.click(review);
+  fill("1包装の内容量 (mL)", "300");
+  expect(review).not.toBeChecked();
+  fireEvent.click(review);
+  fill("食品名", "低脂肪乳B");
+  expect(review).not.toBeChecked();
+  fill("1包装の内容量 (mL)", "200");
+  fireEvent.click(review);
+  click("保存");
+  await screen.findByText("✓ 保存しました");
+  expect(insertFood).toHaveBeenCalledWith({
+    name: "低脂肪乳B", unit: "mL", calories: 47.5, protein: 3.6, fat: labeled.fat, carbs: 4.95, category: "飲料",
+    nutrition_source: labeled.nutrition_source,
+  });
+  expect(updateFood).not.toHaveBeenCalled();
+});
+
+it("出典がない旧形式の複製は再確認を求めず、独自分類と栄養値を保持する", async () => {
+  render(<FoodTable initialFoods={[custom]} />);
+  click("食品Aの操作");
+  click("食品Aを複製");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  click("保存");
+  await screen.findByText("✓ 保存しました");
+  expect(insertFood).toHaveBeenCalledWith({
+    name: "食品A（コピー）", calories: 113, protein: 23.3, fat: 1.9, carbs: 0,
+    category: "独自,分類", unit: "g", nutrition_source: null,
+  });
+});
+
+it.each([
+  { food: custom, unit: "g", source: null },
+  { food: labeled, unit: "mL", source: labeled.nutrition_source },
+])("削除を取り消すときに$unitの基準量・分類・出典を含む全項目を復元する", async ({ food, unit, source }) => {
+  jest.mocked(deleteFood).mockResolvedValueOnce({ error: null });
+  render(<FoodTable initialFoods={[food]} />);
+  click(food.name + "の操作");
+  click(food.name + "を削除");
+  click("削除");
+  fireEvent.click(await screen.findByText("元に戻す"));
+  expect(await screen.findByLabelText(food.name + "の詳細")).toBeVisible();
+  const { name, calories, protein, fat, carbs, category } = food;
+  expect(insertFood).toHaveBeenCalledWith({ name, calories, protein, fat, carbs, category, unit, nutrition_source: source });
+  click(food.name + "の詳細");
+  expect(screen.getByRole("dialog")).toHaveTextContent("100" + unit + "あたり");
+  if (source) expect(screen.getByRole("dialog")).toHaveTextContent("商品表示");
 });

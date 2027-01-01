@@ -31,8 +31,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Invalid resource" }, { status: 400 });
   }
 
+  // 単位未対応のタブでmLをgとして扱わない。旧データだけなら従来の取得を許可する。
+  const legacy = request.nextUrl.searchParams.get("units") !== "1";
+  const reload = () => NextResponse.json({ error: "単位に対応した画面を再読み込みしてください。" }, { status: 409 });
+
   if (resource === "recipe_master") {
     const result = await fetchRecipes();
+    if (legacy && result.kind === "ok" && result.data.some(row => row.ingredients.some(item => item.unit === "mL"))) return reload();
     return result.kind === "ok"
       ? NextResponse.json({ data: result.data })
       : NextResponse.json({ error: result.message }, { status: 500 });
@@ -70,6 +75,7 @@ export async function GET(request: NextRequest) {
       .select("*")
       .order("name", { ascending: true });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (legacy && data?.some(food => food.unit === "mL")) return reload();
     return NextResponse.json({ data: data ?? [] });
   }
 
@@ -79,6 +85,9 @@ export async function GET(request: NextRequest) {
       .select("name, recipe")
       .order("name", { ascending: true });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (legacy && data?.some(row => Array.isArray(row.recipe) && row.recipe.some(item =>
+      item && typeof item === "object" && "unit" in item && item.unit === "mL"
+    ))) return reload();
     return NextResponse.json({ data: data ?? [] });
   }
 

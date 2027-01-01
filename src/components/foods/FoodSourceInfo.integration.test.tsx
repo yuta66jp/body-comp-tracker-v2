@@ -86,7 +86,7 @@ it("栄養値変更後は更新した出典を再確認し、さらに数値を�
   }), food);
 });
 
-it("出典変更の破棄で元の表示を保持し、明示的な解除と複製では引き継がない", async () => {
+it("出典変更の破棄で元の表示を保持し、複製で出典を外しても元の食品の情報は変わらない", async () => {
   render(<FoodTable initialFoods={[food]} />);
   edit();
   toggle();
@@ -97,9 +97,11 @@ it("出典変更の破棄で元の表示を保持し、明示的な解除と複�
   click(food.name + "の操作");
   click(food.name + "を複製");
   toggle();
-  expect(screen.getByLabelText("出典の種類")).toHaveValue("unset");
-  click("キャンセル");
-  click("破棄して閉じる");
+  expect(screen.getByLabelText("食品番号（5桁）")).toHaveValue("06264");
+  click("出典を解除");
+  click("保存");
+  await screen.findByText("✓ 保存しました");
+  expect(insertFood).toHaveBeenCalledWith(expect.objectContaining({ name: food.name + "（コピー）", nutrition_source: null }));
   edit();
   toggle();
   expect(screen.getByLabelText("食品番号（5桁）")).toHaveValue("06264");

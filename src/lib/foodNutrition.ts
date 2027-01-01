@@ -1,7 +1,7 @@
 export type FoodUnit = "g" | "mL";
 
-// 全ての読み書き経路が単位に対応するまで新しい容量入力を閉じる。
-export const VOLUME_ENABLED: boolean = false;
+// 既存のmLを読み取れる状態のまま、容量入力と保存だけを停止できる。
+export const VOLUME_ENABLED: boolean = true;
 
 export function foodUnit(food: { unit?: FoodUnit }): FoodUnit {
   return food.unit ?? "g";

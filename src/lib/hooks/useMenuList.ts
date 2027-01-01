@@ -11,7 +11,7 @@ export interface MenuEntry {
 
 async function fetchMenuList(): Promise<MenuEntry[]> {
   const data = await fetchClientData<Array<{ name: string; recipe: unknown }>>(
-    "/api/client-data?resource=menu_master",
+    "/api/client-data?resource=menu_master&units=1",
   );
   return ((data as Array<{ name: string; recipe: unknown }>) ?? []).map((row) => ({
     name: row.name,
