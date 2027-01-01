@@ -13,7 +13,7 @@ export function goalPace(metrics: ReadinessMetrics, goal: number | null, isCut: 
   const requiredRateKg2W = !insufficient && !reached && remainingKg !== null && days !== null && days >= PACE_CALC_MIN_DAYS
     ? (-remainingKg / days) * 14
     : null;
-  const status = calcGoalStatus(metrics.weekly_rate_kg_per_2weeks, requiredRateKg2W, insufficient ? null : remainingKg, days);
+  const status = calcGoalStatus(isCut && metrics.trendEvidence?.continuous === false ? null : metrics.weekly_rate_kg_per_2weeks, requiredRateKg2W, insufficient ? null : remainingKg, days);
   const below = reached && remainingKg !== null && !inGoalBand(remainingKg)
     ? `7日平均は目標を${Math.abs(remainingKg).toFixed(1)} kg下回っています` : null;
   return { refWeight, remainingKg, reached, below, requiredRateKg2W, status };

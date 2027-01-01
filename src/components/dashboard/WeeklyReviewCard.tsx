@@ -271,6 +271,9 @@ export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailabili
               {isCut && (() => {
                 const bwRate = weight.bwRatePctPerWeek;
                 if (bwRate === null) return null;
+                if (data.stagnation.level === "achieved") {
+                  return <StatRow label="%BW/週" value={`${bwRate.toFixed(2)}%`} />;
+                }
                 const status = calcBwRateStatus(bwRate);
                 const cfg = BW_RATE_STATUS_CONFIG[status];
                 return (

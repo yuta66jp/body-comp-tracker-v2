@@ -636,7 +636,8 @@ export function calcWeeklyReview(
       ? metrics.weight_7d_avg - metrics.weight_change_7d
       : null;
 
-  const trendKgPerWeek = metrics.weekly_rate_kg;
+  const trendKgPerWeek = phase === "Cut" && metrics.trendEvidence?.continuous === false
+    ? null : metrics.weekly_rate_kg;
   const avgWeight = metrics.weight_7d_avg;
   // %BW/週: 14日線形回帰ベース。正=減量方向。avg > 0 でなければ算出しない
   const bwRatePctPerWeek =
@@ -799,7 +800,7 @@ export function calcWeeklyReview(
   // ── Stagnation ──
   const stagnation = calcStagnation(
     metrics.weight_change_7d,
-    metrics.weekly_rate_kg,
+    trendKgPerWeek,
     phase ?? undefined
   );
 

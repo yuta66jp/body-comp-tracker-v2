@@ -156,6 +156,8 @@ describe("Cutの目標達成ナビの摂取量", () => {
     logs[1]!.weight = weight;
     const { nav } = renderPanels({ logs, phase: "Cut", goal: 72, deadline: "2026-06-13" });
     expect(nav.getByText(/測定2日.*保留/)).toBeVisible();
+    expect(screen.getByTestId("weekly")).not.toHaveTextContent(/増加傾向|速すぎ|順調に減量/);
+    expect(nav.queryByText("必要ペース以上")).toBeNull();
     expect(nav.queryByText(/推奨調整|調整後の試算|kcal.*推奨/)).toBeNull();
   });
 

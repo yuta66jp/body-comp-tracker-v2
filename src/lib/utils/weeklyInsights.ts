@@ -393,7 +393,7 @@ export function deriveWeeklyInsightItems(
 
     const hasCheatOrRefeed = specialDays.cheatDays + specialDays.refeedDays > 0;
     const detail =
-      hasCheatOrRefeed && stagnation.level === "suspected"
+      phase && hasCheatOrRefeed && stagnation.level === "suspected"
         ? "一時的な水分増加が停滞に見えている可能性あり"
         : "体重変動の一因として参考にしてください";
 
