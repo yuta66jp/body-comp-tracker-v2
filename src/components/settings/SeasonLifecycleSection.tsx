@@ -22,7 +22,7 @@ import { buildMonthlyGoalPlan } from "@/lib/utils/monthlyGoalPlan";
 import { addDaysStr } from "@/lib/utils/date";
 import { previewSeasonGoalChange } from "@/lib/utils/seasonMonthlyPlan";
 import {
-  MAX_BULK_MONTHLY_GAIN_KG,
+  bulkLimitMessage,
   validateBulkMonthlyPlanLimit,
 } from "@/lib/utils/bulkWeeklyPlanPace";
 
@@ -61,10 +61,6 @@ function formatWeight(weight: number | null): string {
 function errorsToMap(result: SeasonLifecycleResult): FieldErrors {
   if (result.ok || !result.fieldErrors) return {};
   return Object.fromEntries(result.fieldErrors.map((error) => [error.field, error.message]));
-}
-
-function bulkLimitMessage(months: string[]): string {
-  return `月+${MAX_BULK_MONTHLY_GAIN_KG.toFixed(1)} kg（端数月は日数按分）の上限を超えています: ${months.join("、")}`;
 }
 
 export function SeasonLifecycleSection({
@@ -293,7 +289,7 @@ export function SeasonLifecycleSection({
     }
     if (startBulkViolations.length > 0) {
       setFieldErrors({
-        targetWeight: bulkLimitMessage(startBulkViolations.map((violation) => violation.month)),
+        targetWeight: bulkLimitMessage(startBulkViolations),
       });
       return;
     }
@@ -339,7 +335,7 @@ export function SeasonLifecycleSection({
     }
     if (goalBulkViolations.length > 0) {
       setFieldErrors({
-        targetWeight: bulkLimitMessage(goalBulkViolations.map((violation) => violation.month)),
+        targetWeight: bulkLimitMessage(goalBulkViolations),
       });
       return;
     }
@@ -456,7 +452,7 @@ export function SeasonLifecycleSection({
               <p className="text-xs text-slate-500 sm:col-span-2 lg:col-span-5">開始体重: <strong>{formatWeight(startWeight)}</strong>（{startInput.phase === "Bulk" ? "開始日当日の記録が必要です" : "開始日時点の最新記録"}）</p>
               {startBulkViolations.length > 0 && (
                 <p className="text-xs text-rose-600 sm:col-span-2 lg:col-span-5">
-                  {bulkLimitMessage(startBulkViolations.map((violation) => violation.month))}
+                  {bulkLimitMessage(startBulkViolations)}
                 </p>
               )}
               <div className="flex gap-2 sm:col-span-2 lg:col-span-5">
@@ -545,7 +541,7 @@ export function SeasonLifecycleSection({
               </div>
               {goalBulkViolations.length > 0 && (
                 <p className="mt-3 text-xs text-rose-600">
-                  {bulkLimitMessage(goalBulkViolations.map((violation) => violation.month))}
+                  {bulkLimitMessage(goalBulkViolations)}
                 </p>
               )}
               <div className="mt-4 flex gap-2"><button type="button" disabled={busy} onClick={confirmGoal} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">変更内容を確認</button><button type="button" onClick={() => changeMode(null)} className="rounded-xl px-4 py-2 text-sm text-slate-500">キャンセル</button></div>

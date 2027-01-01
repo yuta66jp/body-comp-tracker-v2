@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import type { Season } from "@/lib/domain/season";
 import { parseSeasonPlanStartInput } from "@/lib/schemas/seasonLifecycleSchema";
 import { previewSeasonGoalChange } from "@/lib/utils/seasonMonthlyPlan";
-import { MAX_BULK_MONTHLY_GAIN_KG, validateBulkMonthlyPlanLimit } from "@/lib/utils/bulkWeeklyPlanPace";
+import { bulkLimitMessage, validateBulkMonthlyPlanLimit } from "@/lib/utils/bulkWeeklyPlanPace";
 
 interface SeasonPlanStartEditorProps {
   season: Season;
@@ -76,7 +76,7 @@ export function SeasonPlanStartEditor({ season, weightLogs, today, busy, onSave,
           {!validDate && <p className="mt-3 text-xs text-rose-600">シーズン開始日から今日・最終目標日までの範囲で選択してください。</p>}
           {weight === null && <p className="mt-3 text-xs text-rose-600">体重を記録した日を選択してください。</p>}
           {validDate && weight !== null && !preview && <p className="mt-3 text-xs text-rose-600">月別目標を再計算できません。シーズン設定を確認してください。</p>}
-          {violations.length > 0 && <p className="mt-3 text-xs text-rose-600">月+{MAX_BULK_MONTHLY_GAIN_KG.toFixed(1)} kg（端数月は日数按分）の上限を超えています: {violations.map((item) => item.month).join("、")}</p>}
+          {violations.length > 0 && <p className="mt-3 text-xs text-rose-600">{bulkLimitMessage(violations)}</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" disabled={busy || !canSave} onClick={() => setConfirming(true)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">変更内容を確認</button>
             <button type="button" disabled={busy} onClick={onCancel} className="rounded-xl px-4 py-2 text-sm text-slate-500">キャンセル</button>

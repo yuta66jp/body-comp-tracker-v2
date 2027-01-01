@@ -23,7 +23,8 @@ import type { Json } from "@/lib/supabase/types";
 import { addDaysStr, toJstDateStr } from "@/lib/utils/date";
 import { buildSeasonMonthlyPlanSnapshot } from "@/lib/utils/seasonMonthlyPlan";
 import {
-  MAX_BULK_MONTHLY_GAIN_KG,
+  type BulkMonthlyGainLimitViolation,
+  bulkLimitMessage,
   validateBulkMonthlyPlanLimit,
 } from "@/lib/utils/bulkWeeklyPlanPace";
 
@@ -117,11 +118,11 @@ interface SnapshotSeasonRow {
 
 function bulkLimitValidationResult(
   field: "targetWeight" | "overrides" | "planStartDate",
-  months: string[]
+  violations: BulkMonthlyGainLimitViolation[]
 ): SeasonLifecycleResult {
   return validationError([{
     field,
-    message: `月+${MAX_BULK_MONTHLY_GAIN_KG.toFixed(1)} kg（端数月は日数按分）の上限を超えています: ${months.join("、")}`,
+    message: bulkLimitMessage(violations),
   }]);
 }
 
@@ -194,7 +195,7 @@ async function validateActiveBulkPlan(
     overrides: input.overrides ?? parseOverrides(season.monthly_plan_overrides),
   });
   return violations.length > 0
-    ? bulkLimitValidationResult(input.field, violations.map((violation) => violation.month))
+    ? bulkLimitValidationResult(input.field, violations)
     : null;
 }
 
@@ -320,10 +321,7 @@ export async function startOrSwitchSeason(
       targetWeight: parsed.data.targetWeight,
     });
     if (violations.length > 0) {
-      return bulkLimitValidationResult(
-        "targetWeight",
-        violations.map((violation) => violation.month)
-      );
+      return bulkLimitValidationResult("targetWeight", violations);
     }
   }
   let previousPlanSnapshot: Json | null = null;

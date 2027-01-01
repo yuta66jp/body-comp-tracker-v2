@@ -147,6 +147,16 @@ describe("season lifecycle actions", () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
+  it("Bulkの初月の丸めで後続月に再配分できる目標を保存する", async () => {
+    mockPlanStartLogMaybeSingle.mockResolvedValueOnce({ data: { weight: 80 }, error: null });
+    await expect(startOrSwitchSeason({
+      expectedActiveSeasonId: null, expectedActiveSeasonUpdatedAt: null,
+      phase: "Bulk", name: "2026_Bulk", startDate: "2026-01-14",
+      targetDate: "2026-02-28", targetWeight: "81.5",
+    })).resolves.toEqual({ ok: true });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+  });
+
   it("Bulk開始時に月+1kg上限を超える目標はRPC前に拒否する", async () => {
     const result = await startOrSwitchSeason({
       expectedActiveSeasonId: null,
