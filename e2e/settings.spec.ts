@@ -18,8 +18,22 @@ async function recordMonthlyGoalCounts(page: Page, label: string, error: unknown
     const badges = tables.flatMap(table => [...table.querySelectorAll("span")])
       .filter(span => span.textContent?.trim() === "今月");
     const inputs = rows.flatMap(row => [...row.querySelectorAll('input[type="number"]')]);
+    const panel = document.getElementById("panel-season");
+    const controls = [...document.querySelectorAll("button")].filter(el => el.textContent?.includes("手動設定をすべて解除"));
+    const parents: Element[] = [];
+    for (let el: Element | null = tables[0] ?? null; el; el = el.parentElement) parents.push(el);
+    const blocked = parents.find(el => getComputedStyle(el).display === "none");
+    const visible = (el: Element | null) => Number(!!el?.checkVisibility({ visibilityProperty: true }));
     return [tables, rows, badges, inputs].flatMap(items => [
       items.length, items.filter(el => el.checkVisibility({ visibilityProperty: true })).length,
+    ]).concat([
+      Number(location.pathname === "/settings"), Number(location.hash === "#settings-season"), visible(document.querySelector("#menu-season")),
+      Number(document.querySelector("#menu-season")?.getAttribute("aria-current") === "page"), visible(panel),
+      visible(controls[0] ?? null), parents.indexOf(blocked!) + 1, Number(blocked?.classList.contains("hidden") ?? false),
+      Number(blocked?.matches("main") ?? false), Number(blocked?.matches("fieldset") ?? false), Number(blocked === panel),
+      Number(blocked instanceof HTMLElement && blocked.style.display === "none"),
+      document.querySelectorAll("main").length, [...document.querySelectorAll("main")].filter(visible).length,
+      Number(!!tables[0]?.closest("[hidden]")), Number(document.hidden), Number(innerWidth >= 768),
     ]);
   }, label);
   const [year, month] = toJstDateStr().split("-").map(Number);
@@ -161,6 +175,17 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
   const before = await read();
   expect(before.monthly_plan_overrides).toEqual([]);
   await page.setViewportSize({ width: 1024, height: 768 });
+  const net = [0, 0, 0, 0, 0, 0];
+  page.on("request", req => {
+    if (req.method() === "PATCH") net[0]!++;
+    if (req.headers().rsc) net[1]!++;
+  });
+  page.on("requestfinished", req => {
+    if (req.method() === "PATCH") net[2]!++;
+    if (req.headers().rsc) net[3]!++;
+  });
+  page.on("pageerror", () => net[4]!++);
+  page.on("framenavigated", () => net[5]!++);
   // #1314 の切り分け専用。各試行で設定ページを開き直し、最初の失敗で終了する。
   for (let i = 0; i < 12; i++) {
     await page.goto("/settings#settings-season");
@@ -181,6 +206,7 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
     try {
       await expect(table.getByText("今月", { exact: true })).toHaveCount(1);
     } catch (error) {
+      test.info().annotations.push({type:"monthly-goal-network",description:net.join(" ")});
       await recordMonthlyGoalCounts(page, label, error).catch(() => {});
       throw error;
     }
@@ -218,6 +244,7 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
   try {
     await expect(table.getByText("今月", { exact: true })).toHaveCount(1);
   } catch (error) {
+    test.info().annotations.push({type:"monthly-goal-network",description:net.join(" ")});
     await recordMonthlyGoalCounts(page, label, error).catch(() => {});
     throw error;
   }

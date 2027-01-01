@@ -148,9 +148,11 @@ try {
                 const line = result.error?.location?.line;
                 if (Number.isInteger(line)) console.error(`${spec.file}:${line} check failed`);
                 const counts = result.annotations?.find(a => a.type === "monthly-goal-counts")?.description;
-                if (typeof counts === "string" && /^(?:-1|\d+) [01](?: \d+){8}$/.test(counts)) {
+                if (typeof counts === "string" && /^(?:-1|\d+) [01](?: \d+){25}$/.test(counts)) {
                   console.error("Monthly goal: received sameMonth table/visible row/visible badge/visible input/visible", counts);
                 }
+                const net = result.annotations?.find(a => a.type === "monthly-goal-network")?.description;
+                if (typeof net === "string" && /^\d+(?: \d+){5}$/.test(net)) console.error("Monthly goal: network", net);
               }
             }
           }
