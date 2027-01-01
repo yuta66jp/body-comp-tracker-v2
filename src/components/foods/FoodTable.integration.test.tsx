@@ -407,11 +407,15 @@ it("包装換算と破棄の確認を繰り返しても、登録する値は100g
   expect(screen.getByLabelText("kcal")).toHaveValue(180);
   fireEvent.click(screen.getByText("保存"));
   await screen.findByText("✓ 保存しました");
-  expect(mockInsertFood).toHaveBeenCalledWith({ name: "包装A", category: "主食", unit: "g", nutrition_source: null, calories: 120, protein: 10, fat: 4, carbs: 11 });
+  expect(mockInsertFood).toHaveBeenCalledWith({
+    name: "包装A", category: "主食", unit: "g", calories: 120, protein: 10, fat: 4, carbs: 11,
+    nutrition_source: { kind: "unset", label: { unit: "g", amount: 150, calories: 180, protein: 15, fat: 6, carbs: 16.5 } },
+  });
   fireEvent.click(screen.getByLabelText("包装Aの操作"));
   fireEvent.click(screen.getByLabelText("包装Aを編集"));
-  expect(screen.getByLabelText("kcal")).toHaveValue(120);
-  fireEvent.click(screen.getByText("1包装あたり"));
+  expect(screen.getByLabelText("1包装の内容量 (g)")).toHaveValue(150);
+  expect(screen.getByLabelText("kcal")).toHaveValue(180);
+  fireEvent.click(screen.getByText("100gあたり"));
   fireEvent.click(screen.getByText("切り替える"));
   expect(screen.getByLabelText("kcal")).toHaveValue(null);
   expect(screen.getByLabelText("食品名")).toHaveValue("包装A");

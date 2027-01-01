@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { categoryLabel, categoryOptions, foodCategory } from "@/lib/foodCategories";
-import { foodUnit, type FoodSource } from "@/lib/foodNutrition";
+import { foodUnit, VOLUME_ENABLED, type FoodSource, type FoodUnit } from "@/lib/foodNutrition";
 import { FoodSourceFields, validSourceUrl } from "./FoodSourceInfo";
 import type { FoodMaster } from "@/lib/supabase/types";
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
@@ -39,8 +39,10 @@ export interface FoodDraft {
 }
 
 function fields(food?: FoodMaster): NewFood {
-  return food ? { name: food.name, category: food.category ?? "", calories: String(food.calories ?? ""),
-    protein: String(food.protein ?? ""), fat: String(food.fat ?? ""), carbs: String(food.carbs ?? "") } : EMPTY_FOOD;
+  if (!food) return EMPTY_FOOD;
+  const raw = food.nutrition_source?.label ?? food;
+  return { name: food.name, category: food.category ?? "", calories: String(raw.calories ?? ""),
+    protein: String(raw.protein ?? ""), fat: String(raw.fat ?? ""), carbs: String(raw.carbs ?? "") };
 }
 
 interface EditorProps {
@@ -64,13 +66,20 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const [packaged, setPackaged] = useState(false);
-  const [weight, setWeight] = useState("");
-  const [switching, setSwitching] = useState(false);
-  const conversion = convertFood(form, packaged ? weight : undefined);
-  const changed = !!original && !!conversion.values && NUTRIENT_KEYS.some(key => original[key] !== conversion.values[key]);
-  const review = changed && initialSource && initialSource.kind !== "unset" && source
-    ? JSON.stringify([source, conversion.values]) : "";
+  const initialLabel = (original ?? copy)?.nutrition_source?.label;
+  const initialUnit = foodUnit(original ?? copy ?? {});
+  const [unit, setUnit] = useState(initialUnit);
+  const [packaged, setPackaged] = useState(!!initialLabel);
+  const [weight, setWeight] = useState(String(initialLabel?.amount ?? ""));
+  const [switching, setSwitching] = useState<"basis" | FoodUnit | null>(null);
+  const conversion = convertFood(form, packaged ? weight : undefined, unit);
+  const label = conversion.label;
+  const sameLabel = initialLabel && label && initialLabel.amount === label.amount && initialLabel.unit === label.unit
+    && NUTRIENT_KEYS.every(key => initialLabel[key] === label[key]);
+  const changed = !!original && !!conversion.values && !sameLabel && NUTRIENT_KEYS.some(key => original[key] !== conversion.values[key]);
+  const labelChanged = !sameLabel && !!(initialLabel || label);
+  const review = conversion.values && (changed || labelChanged) && initialSource && initialSource.kind !== "unset" && source
+    ? JSON.stringify([source, conversion.values, label]) : "";
   const [confirmUpdate, setConfirmUpdate] = useState(false);
   const [newCategoryMode, setNewCategoryMode] = useState(false);
   const categories = categoryOptions(foods, true);
@@ -78,15 +87,25 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
   let newCategory = "__NEW__";
   while (categories.some(item => item.label === newCategory)) newCategory += "_";
   const references = original ? usedBy(menus, original.name) : [];
-  const dirty = source !== initialSource || !!weight || (Object.keys(form) as (keyof NewFood)[]).some(key =>
-    form[key] !== (nested && key === "name" ? draft.name : initial[key]));
+  const dirty = source !== initialSource || unit !== initialUnit || weight !== String(initialLabel?.amount ?? "")
+    || (Object.keys(form) as (keyof NewFood)[]).some(key =>
+      form[key] !== (nested && key === "name" ? draft.name : initial[key]));
   const guard = useDraftGuard(dirty, isSaving, onClose);
 
-  function switchBasis() {
+  function requestSwitch(next: "basis" | FoodUnit) {
+    if (weight || NUTRIENT_KEYS.some(key => form[key]) || (next !== "basis" && source)) setSwitching(next);
+    else switchBasis(next);
+  }
+
+  function switchBasis(next: "basis" | FoodUnit) {
     setForm({ ...EMPTY_FOOD, name: form.name, category: form.category });
-    setPackaged(!packaged);
+    if (next === "basis") setPackaged(!packaged);
+    else {
+      setUnit(next);
+      setSource(null);
+    }
     setWeight("");
-    setSwitching(false);
+    setSwitching(null);
     setInvalid("");
     setError(null);
   }
@@ -109,7 +128,11 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
     }
 
     if (!conversion.values) return report(conversion.field, conversion.error);
-    const parsedNums = conversion.values;
+    const parsedNums = { ...conversion.values };
+    // 分類・出典のみを編集したとき、再計算による浮動小数点の差まで書き戻さない。
+    if (original && sameLabel) {
+      for (const key of NUTRIENT_KEYS) parsedNums[key] = original[key] ?? parsedNums[key];
+    }
     if (source?.foodNumber && !/^\d{5}$/.test(source.foodNumber)) {
       return report("source-foodNumber", "食品番号は半角数字5桁で入力してください。");
     }
@@ -124,15 +147,14 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
 
     setInvalid("");
     setIsSaving(true);
-    const nutritionSource: FoodSource | null = !changed && initialSource?.label
-      ? { kind: "unset", ...source, label: initialSource.label }
-      : source ? { ...source } : null;
-    if (changed && nutritionSource) delete nutritionSource.label;
+    const nutritionSource: FoodSource | null = label ? { kind: "unset", ...source, label }
+      : source && (source.kind !== "unset" || !source.label) ? { ...source } : null;
+    if (!label && nutritionSource) delete nutritionSource.label;
     const payload = {
       name: original?.name ?? form.name.trim(),
       ...parsedNums,
       category: form.category.trim() || null,
-      unit: foodUnit(original ?? copy ?? {}),
+      unit,
       nutrition_source: nutritionSource,
     };
     const result = await (original ? updateFood(original.name, payload, original) : insertFood(payload))
@@ -146,8 +168,9 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
     <FoodsDialog title={original ? "単品を編集" : copy ? "単品を複製" : "単品を新規登録"} busy={isSaving}
       onClose={() => guard.request()} confirm={guard.dialog || (switching && (
         <ConfirmDialog label="栄養表示の基準を変更" cancelLabel="キャンセル" confirmLabel="切り替える"
-          message={(packaged ? "内容量と栄養値" : "栄養値") + "をクリアします。食品名とカテゴリは残ります。"}
-          onCancel={() => setSwitching(false)} onConfirm={switchBasis} />
+          message={(switching !== "basis" ? "単位を変更すると表示量・栄養値・出典" : packaged ? "内容量と栄養値" : "栄養値")
+            + "をクリアします。食品名とカテゴリは残ります。"}
+          onCancel={() => setSwitching(null)} onConfirm={() => switchBasis(switching)} />
       )) || (confirmUpdate && (
         <ConfirmDialog label="栄養値の変更を確認" cancelLabel="編集に戻る" confirmLabel="変更を保存"
           message={"使用中のセット " + references?.length + "件の栄養値に反映されます。登録済みの料理・過去の食事記録は変わりません。"}
@@ -215,25 +238,35 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
           </div>
         </div>
         <h3 className="mb-2 mt-5 font-semibold">栄養表示の基準</h3>
+        {VOLUME_ENABLED && <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+          <label htmlFor="food-unit">基準単位</label>
+          <select id="food-unit" disabled={!!original} value={unit}
+            onChange={event => requestSwitch(event.target.value as FoodUnit)}
+            className="rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-600 dark:bg-slate-800">
+            <option value="g">g（重量）</option>
+            <option value="mL">mL（容量）</option>
+          </select>
+          {original && <p>単位を変える場合は「複製」から別名で登録してください。</p>}
+        </div>}
         <div role="group" aria-label="栄養表示の基準" className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-          {["100gあたり", "1包装あたり"].map((text, i) => (
+          {["100" + unit + "あたり", "1包装あたり"].map((text, i) => (
             <button type="button" key={text} aria-pressed={packaged === (i === 1)}
               className="min-h-11 flex-1 rounded-lg aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-blue-700 aria-pressed:shadow-sm dark:aria-pressed:bg-slate-700 dark:aria-pressed:text-blue-200"
               onClick={() => {
                 if (packaged === (i === 1)) return;
-                if (weight || NUTRIENT_KEYS.some(key => form[key])) setSwitching(true);
-                else switchBasis();
+                requestSwitch("basis");
               }}>{text}</button>
           ))}
         </div>
         {packaged && <div className="mt-3">
-          <label htmlFor="food-weight" className="mb-1 block text-xs">1包装の内容量 (g)</label>
+          <label htmlFor="food-weight" className="mb-1 block text-xs">1包装の内容量 ({unit})</label>
+          <p className="mb-1 text-xs">1食分などの表示も、その量と栄養値を入力できます。</p>
           <input id="food-weight" required type="number" min="0" step="any" inputMode="decimal"
             value={weight} onChange={e => setWeight(e.target.value)}
             aria-invalid={invalid === "weight"} aria-describedby={invalid === "weight" ? "food-error" : undefined}
             className="w-full rounded-xl border border-slate-200 px-3 dark:border-slate-600 dark:bg-slate-800" />
         </div>}
-        <h3 className="mb-2 mt-4 font-semibold">{packaged ? "1包装" : "100g"}あたりの栄養値</h3>
+        <h3 className="mb-2 mt-4 font-semibold">{packaged ? "表示量" : "100" + unit}あたりの栄養値</h3>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {NUTRIENT_KEYS.map(field => (
             <div key={field}>
@@ -248,15 +281,17 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
           ))}
         </div>
         {packaged ? <div aria-live="polite" className="mt-4 space-y-1 rounded-xl bg-blue-50 p-3 text-sm text-blue-950 dark:bg-blue-950 dark:text-blue-100">
-          <h3 className="font-semibold">100g換算・保存する値</h3>
+          <h3 className="font-semibold">100{unit}換算・保存する値</h3>
           {conversion.values ? <p>{displayNutrient(conversion.values.calories)} kcal ・ P {displayNutrient(conversion.values.protein)}g F {displayNutrient(conversion.values.fat)}g C {displayNutrient(conversion.values.carbs)}g</p>
-            : <p>内容量（g）とすべての栄養値を入力してください。mLのみの表示は換算できません。</p>}
+            : <p>表示量（{unit}）とすべての栄養値を入力してください。{!VOLUME_ENABLED && "mLのみの表示は換算できません。"}</p>}
+          {conversion.values && NUTRIENT_KEYS.some(key => Number(conversion.values[key].toFixed(2)) !== conversion.values[key]) &&
+            <p className="text-xs">小数は表示用に丸めています。保存には換算した値をそのまま使います。</p>}
         </div> : <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
           {conversion.values ? "PFCからの参考値　" + Math.round(conversion.values.protein * 4 + conversion.values.fat * 9 + conversion.values.carbs * 4) + " kcal" : "栄養表示が0の項目は「0」を入力してください。"}
         </p>}
         <FoodSourceFields source={source} change={setSource} invalid={invalid} />
         {review && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-          <p>栄養値が変わりました。出典・補足情報を確認し、必要に応じて更新または解除してください。</p>
+          <p>栄養表示が変わりました。出典・補足情報を確認し、必要に応じて更新または解除してください。</p>
           <label className="flex min-h-11 items-center gap-2">
             <input type="checkbox" id="food-review" checked={reviewed === review}
               onChange={event => setReviewed(event.target.checked ? review : "")}

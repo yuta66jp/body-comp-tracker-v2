@@ -135,7 +135,7 @@ export function useCatalog<T extends Item>(items: T[], kind: Kind, values: (item
             )))}
           </select>
           <span className="ml-auto text-right text-xs text-slate-600 dark:text-slate-300">
-            {!active && <span className="hidden md:inline">{count}件　</span>}{kind === "単品" ? "100gあたり" : kind === "料理" ? "1食あたり" : "1セット合計"}
+            {!active && <span className="hidden md:inline">{count}件　</span>}{kind === "単品" ? "基準量あたり" : kind === "料理" ? "1食あたり" : "1セット合計"}
           </span>
         </div>
         {active && <div className="flex flex-wrap items-center gap-3 text-sm">
