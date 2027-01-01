@@ -114,18 +114,20 @@ Python は対象ごとに空の仮想環境を作り、`pip check` 後の全パ�
 | `e2e/recipes.spec.ts` | PC・スマートフォンの2画面幅で料理の登録・編集・日次合計を検証 |
 | `e2e/foods.spec.ts` | 食品DBの一覧・表示件数・入力・再読込後の栄養値・食事入力への反映を確認する6件 |
 | `e2e/tdee.spec.ts` | 一時DBに `e2e/tdee-fixture.sql` の架空の推定結果を投入し、TDEEの閲覧操作と3画面の集計を確認する2件 |
+| `e2e/export.spec.ts` | 予測の確認後に一時DBへ架空データを追加し、ログイン前後の日次・食品・予測CSVを確認する1件 |
 
 ### 手元での確認
 
 [隔離実行の前提](README.md#sqle2e-の隔離実行) に従い、通常環境の設定ファイルや認証情報を持たない新しいチェックアウトを使う。
 一時DB・専用ユーザー・合成データはランナーが用意する。スモーク11件は常に実行する。
-`E2E_WRITE_TESTS=true` で SQL 全件と保存・閲覧5件、TDEE 2件、`E2E_RECIPE_TESTS=true` で料理2件と食品DB 6件をそれぞれ追加できる。
+`E2E_WRITE_TESTS=true` で SQL 全件と保存・閲覧5件、TDEE 2件、設定4件、予測6件、CSV 1件を追加できる。
+`E2E_RECIPE_TESTS=true` で料理2件、食品DB 6件、単位2件を追加できる。
 フラグ未設定時や小文字の `true` 以外の値では、該当する追加テストを実行しない。
 
 | コマンド | 目的 | 成功の確認 |
 |---|---|---|
 | `node e2e/run-smoke.mjs` | 画面確認のみ | 11件成功、スキップなし |
-| `E2E_WRITE_TESTS=true E2E_RECIPE_TESTS=true node e2e/run-smoke.mjs` | SQL と画面・保存・料理・TDEE・食品DBの全件 | SQL 全件と E2E 26件成功、スキップや再試行での成功なし、終了コード0 |
+| `E2E_WRITE_TESTS=true E2E_RECIPE_TESTS=true node e2e/run-smoke.mjs` | CSV を含む全件 | SQL 全件と E2E 39件成功、スキップや再試行での成功なし、終了コード0 |
 | `cd ml-pipeline && python -m pytest test_import_history.py -q` | CI の履歴取り込み単体テストを再現 | 全件成功 |
 
 終了時は失敗時もジョブ専用のプロジェクトを停止する。コンテナ・ボリュームが残るとテストは失敗する。
