@@ -650,6 +650,32 @@ describe("保存済みの食事への追記", () => {
   };
   const summary = () => screen.getByRole("region", { name: "保存後の見込み" });
 
+  it.each([
+    ["0.0003", false], ["0.0002001", true], ["0.0000004", false],
+  ] as const)("保存用に整えた今回分 %s kcal だけを追記し、上限と微量を判定する", async (calories, valid) => {
+    mockList.data = [{ ...initial, calories: 99998.9998, protein: null, fat: 0, carbs: 1.0000001 }];
+    render(<MealLogger sidebar foodEntry />);
+    fireEvent.click(screen.getByRole("tab", { name: "一時" }));
+    fireEvent.change(screen.getByLabelText(/^食品名/), { target: { value: "微量" } });
+    edit("カロリー (kcal)", calories);
+    edit("たんぱく質 (g)", "0.4");
+    edit("脂質 (g)", "0.000001");
+    edit("炭水化物 (g)", "0.123456");
+    fireEvent.click(button("一時食品として追加"));
+    if (!valid) {
+      expect(button("追記して保存")).toBeDisabled();
+      expect(screen.getByRole("alert")).toHaveTextContent(calories === "0.0003" ? "上限" : "小数6桁で0");
+      expect(saveDailyLog).not.toHaveBeenCalled();
+      return;
+    }
+    expect(summary()).toHaveTextContent("保存後99,999不明0.0000011.1234561");
+    fireEvent.click(button("追記して保存"));
+    await waitFor(() => expect(saveDailyLog).toHaveBeenCalledWith(expect.objectContaining({
+      calories: 0.0002, protein: 0.4, fat: 0.000001, carbs: 0.123456,
+      nutritionOperation: expect.objectContaining({ mode: "append" }),
+    })));
+  });
+
   it("数量とモードを反映し、追記では今回分だけを確定状態と一緒に送る", async () => {
     add();
     expect(button("この日に追記")).toHaveAttribute("aria-pressed", "true");

@@ -816,6 +816,15 @@ describe("食事の日合計に一度だけ追記", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/macro");
   });
 
+  it.each(["replace", "append"] as const)("正の微量とゼロを丸めず送信する（%s）", async mode => {
+    rpc.mockResolvedValueOnce({ data: "applied" });
+    const nutrition = { calories: 0.0002, protein: 0.4, fat: 0, carbs: 0.123456 };
+    expect(await saveDailyLog({ ...meal, ...nutrition, nutritionOperation: { ...nutritionOperation, mode } })).toEqual({ ok: true });
+    expect(rpc).toHaveBeenCalledWith("save_daily_nutrition_once", expect.objectContaining({
+      p_mode: mode, p_fields: { ...nutrition, note: "昼" },
+    }));
+  });
+
   it("競合、保存結果不明、検証エラーを区別する", async () => {
     rpc.mockResolvedValueOnce({ error: { message: "nutrition_conflict" }, status: 400 })
       .mockRejectedValueOnce(new Error("offline"))
