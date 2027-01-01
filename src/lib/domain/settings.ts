@@ -28,6 +28,8 @@ export interface AppSettings {
   targetWeight: number | null;
   /** 目標カロリー (kcal/day) — settingsSchema: target_calories_kcal */
   goalCalories: number | null;
+  /** 栄養だけで参照する旧設定。現行の目標として自動採用しない。 */
+  legacyGoalCalories?: number | null;
   /** 目標タンパク質 (g/day) */
   proteinTarget: number | null;
   /** 目標脂質 (g/day) */
@@ -92,6 +94,7 @@ export function mapToAppSettings(rows: SettingsRow[]): AppSettings {
     // 数値系 — value_num を参照
     targetWeight:   getNum("goal_weight"),
     goalCalories:   getNum("target_calories_kcal"),
+    legacyGoalCalories: getNum("goal_calories"),
     proteinTarget:  getNum("target_protein_g"),
     fatTarget:      getNum("target_fat_g"),
     carbsTarget:    getNum("target_carbs_g"),

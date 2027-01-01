@@ -187,6 +187,7 @@ it.each([["current", 2200, "-200"], ["legacy", 1800, "+200"]] as const)(
     toggleList();
     expect(screen.getByRole("table", { name: "日別の栄養" })).toHaveTextContent("目標差 " + diff.replace("-", "−") + " kcal");
     expect(Boolean(screen.queryByText(/旧設定の目標/))).toBe(calorieSource === "legacy");
+    if (calorieSource === "legacy") expect(screen.getByText(/旧設定の目標/)).toHaveTextContent("1,800 kcal）は栄養ページのみ");
     expect(screen.getByText(/目標未設定/)).toBeVisible();
   }
 );

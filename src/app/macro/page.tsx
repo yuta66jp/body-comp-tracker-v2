@@ -55,7 +55,7 @@ export default async function MacroPage({ searchParams }: {
             <StatusNotice status="caution">目標を取得できませんでした。実績は引き続き確認できます。</StatusNotice>
           )}
           {targets.calorieSource === "legacy" && (
-            <p className="text-sm text-slate-600 dark:text-slate-300">カロリーは旧設定の目標を使用しています。</p>
+            <p className="text-sm text-slate-600 dark:text-slate-300">旧設定の目標（{targets.calories?.toLocaleString("ja-JP")} kcal）は栄養ページのみで使用中です。</p>
           )}
           {kpi && (
             <MacroKpiCards

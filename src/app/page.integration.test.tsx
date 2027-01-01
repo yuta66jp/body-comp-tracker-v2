@@ -120,6 +120,21 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
     expect(screen.getByText("-650 kcal/日")).toBeVisible();
   });
 
+  it("旧カロリー目標のみなら適用先を案内し、現行値を取得すると案内が消える", async () => {
+    const legacy = { key: "goal_calories", value_num: 2150, value_str: null };
+    const old = mapToAppSettings([legacy]);
+    expect(old.goalCalories).toBeNull();
+    jest.mocked(fetchSettings).mockResolvedValue({ kind: "ok", data: old });
+    const view = render(await DashboardPage());
+    expect(screen.getByText(/旧目標の2,150 kcalは栄養ページのみ/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /摂取目標の設定/ })).toHaveAttribute("href", "/settings#settings-macro");
+    jest.mocked(fetchSettings).mockResolvedValue({ kind: "ok", data: mapToAppSettings([
+      legacy, { key: "target_calories_kcal", value_num: 2200, value_str: null },
+    ]) });
+    view.rerender(await DashboardPage());
+    expect(screen.queryByText(/旧目標/)).toBeNull();
+  });
+
   it("栄養分析と同様に期間外の記録と未来の予定を含めず7暦日で集計する", async () => {
     jest.setSystemTime(new Date("2026-12-29T14:59:59Z"));
     jest.mocked(fetchSeasons).mockResolvedValue({ kind: "ok", data: [] });
