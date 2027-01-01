@@ -10,6 +10,7 @@ import type { FoodMaster } from "@/lib/supabase/types";
 import type { CartItem } from "./Cart";
 
 interface FoodPickerProps {
+  cartItems: CartItem[];
   onAdd: (food: FoodMaster) => void;
   onAddSet: (items: CartItem[]) => void;
   tempForm: ReactNode;
@@ -18,13 +19,18 @@ interface FoodPickerProps {
 
 type Tab = "single" | "recipe" | "set" | "temp";
 
-export function FoodPicker({ onAdd, onAddSet, tempForm, onAddRecipe }: FoodPickerProps) {
-  const { data: foods = [], isLoading, isValidating, error: foodError } = useFoodList();
+export function FoodPicker({ cartItems, onAdd, onAddSet, tempForm, onAddRecipe }: FoodPickerProps) {
+  const { data: foods = [], isLoading, isValidating, error: foodError, mutate } = useFoodList();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("single");
   const [category, setCategory] = useState<string>("すべて");
   // 追加済み一時フィードバック: food.name → true の Set（1.2秒後に自動解除）
   const [recentlyAdded, setRecentlyAdded] = useState<Set<string>>(new Set());
+
+  // カートから外した場合や保存を終えた場合は、すぐに改めて追加できる。
+  const pending = new Set(cartItems.flatMap(item =>
+    item.kind === "regular" && recentlyAdded.has(item.food.name) ? [item.food.name] : []
+  ));
 
   const handleAdd = (food: FoodMaster) => {
     onAdd(food);
@@ -43,8 +49,10 @@ export function FoodPicker({ onAdd, onAddSet, tempForm, onAddRecipe }: FoodPicke
     const cats = Array.from(
       new Set(foods.map((f) => f.category).filter((c): c is string => !!c))
     ).sort();
+    // 再取得後に対象カテゴリがなくなっても「すべて」に戻せるようにする。
+    if (category !== "すべて" && !cats.includes(category)) cats.push(category);
     return ["すべて", ...cats];
-  }, [foods]);
+  }, [foods, category]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -115,6 +123,7 @@ export function FoodPicker({ onAdd, onAddSet, tempForm, onAddRecipe }: FoodPicke
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
             <input
               type="text"
+              aria-label="食品名で検索"
               placeholder="食品名で検索..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -143,10 +152,20 @@ export function FoodPicker({ onAdd, onAddSet, tempForm, onAddRecipe }: FoodPicke
           )}
 
           {/* 食品リスト */}
-          {isLoading ? (
-            <p className="py-4 text-center text-sm text-slate-400 dark:text-slate-500">読み込み中...</p>
+          {foodError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm text-rose-700 dark:text-rose-300">
+              食品一覧を取得できませんでした。
+              <button type="button" disabled={isValidating} onClick={() => void mutate()}
+                className="min-h-11 px-2 font-medium underline disabled:opacity-60">
+                {isValidating ? "再試行中..." : "再試行"}
+              </button>
+            </div>
+          ) : isLoading ? (
+            <p role="status" className="py-4 text-center text-sm text-slate-500 dark:text-slate-400">食品一覧を読み込み中...</p>
           ) : filtered.length === 0 ? (
-            <p className="py-4 text-center text-sm text-slate-400 dark:text-slate-500">該当なし</p>
+            <p role="status" className="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
+              {foods.length === 0 ? "食品が未登録です。食品データベースから登録できます。" : "該当なし"}
+            </p>
           ) : (
             <ul className="max-h-56 overflow-y-auto rounded-xl border border-slate-100 bg-white dark:border-slate-700 dark:bg-slate-900">
               {filtered.map((food) => (
@@ -161,15 +180,16 @@ export function FoodPicker({ onAdd, onAddSet, tempForm, onAddRecipe }: FoodPicke
                     </p>
                   </div>
                   <button
+                    disabled={pending.has(food.name)}
                     onClick={() => handleAdd(food)}
                     className={`ml-3 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-white transition-colors ${
-                      recentlyAdded.has(food.name)
+                      pending.has(food.name)
                         ? "bg-green-500"
                         : "bg-blue-500 hover:bg-blue-600"
                     }`}
-                    aria-label={recentlyAdded.has(food.name) ? `${food.name}を追加済み` : `${food.name}を追加`}
+                    aria-label={pending.has(food.name) ? `${food.name}を追加済み` : `${food.name}を追加`}
                   >
-                    {recentlyAdded.has(food.name) ? <Check size={14} /> : <Plus size={14} />}
+                    {pending.has(food.name) ? <Check size={14} /> : <Plus size={14} />}
                   </button>
                 </li>
               ))}

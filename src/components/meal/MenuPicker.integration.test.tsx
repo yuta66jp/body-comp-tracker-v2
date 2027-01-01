@@ -15,7 +15,7 @@ jest.mock("@/lib/hooks/useMenuList", () => ({
 
 function open() {
   const onAddSet = jest.fn();
-  const ui = <FoodPicker onAdd={jest.fn()} onAddSet={onAddSet} tempForm={null} onAddRecipe={jest.fn()} />;
+  const ui = <FoodPicker cartItems={[]} onAdd={jest.fn()} onAddSet={onAddSet} tempForm={null} onAddRecipe={jest.fn()} />;
   render(ui);
   fireEvent.click(screen.getByRole("tab", { name: "セット" }));
   return { onAddSet };
