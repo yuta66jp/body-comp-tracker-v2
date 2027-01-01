@@ -5,6 +5,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import DashboardPage from "./page";
 import { fetchCareerLogsForDashboard, fetchDashboardDailyLogs, fetchDashboardPredictions } from "@/lib/queries/dailyLogs";
 import { getCurrentUser } from "@/lib/supabase/server";
+import { fetchEnrichedLogs } from "@/lib/queries/analytics";
 import { getGoogleHealthStatusForUser } from "@/lib/googleHealth/status";
 import { fetchSeasons } from "@/lib/queries/seasons";
 import { fetchSettings } from "@/lib/queries/settings";
@@ -100,6 +101,24 @@ describe("DashboardPageの認証・予測表示・週次品質集計", () => {
   });
 
   afterEach(() => { jest.useRealTimers(); });
+
+  it("前日までの集計は対象日と待機理由を表示し、当日分取得後のみ収支を示す", async () => {
+    jest.mocked(fetchSeasons).mockResolvedValue({ kind: "ok", data: [] });
+    const estimate = (log_date: string) => jest.mocked(fetchEnrichedLogs).mockResolvedValueOnce({
+      availability: { status: "fresh", lastUpdatedDate: "2026-08-30", staleDays: null },
+      rows: [{ log_date, weight_sma7: 70, tdee_estimated: 2650, avg_tdee_14d: 2650 }],
+      updatedAt: "2026-08-30T01:00:00Z",
+    });
+    estimate("2026-08-29");
+    const view = render(await DashboardPage());
+    fireEvent.click(screen.getByText("直近7日", { selector: "summary span" }));
+    expect(screen.getByText(/8\/29 時点の推定結果です。本日分は集計待ち/)).toBeVisible();
+    expect(screen.queryByText("-650 kcal/日")).toBeNull();
+    estimate("2026-08-30");
+    view.rerender(await DashboardPage());
+    expect(screen.getByText("8/30 時点の推定です。")).toBeVisible();
+    expect(screen.getByText("-650 kcal/日")).toBeVisible();
+  });
 
   it("栄養分析と同様に期間外の記録と未来の予定を含めず7暦日で集計する", async () => {
     jest.setSystemTime(new Date("2026-12-29T14:59:59Z"));

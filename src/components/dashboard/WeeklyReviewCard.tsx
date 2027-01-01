@@ -51,6 +51,7 @@ interface Props {
   balancePhase?: CurrentPhase | null;
   /** enriched_logs の新鮮さ（エネルギーバランス欄に補助注記を表示） */
   enrichedAvailability?: AnalyticsAvailability;
+  balanceNote?: string;
   qualityMode?: "all" | "season" | "shared";
 }
 
@@ -190,7 +191,7 @@ function StatRow({
 
 // ─── メインコンポーネント ────────────────────────────────────────────────────
 
-export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailability, qualityMode = "all" }: Props) {
+export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailability, balanceNote, qualityMode = "all" }: Props) {
   const isCut = phase !== "Bulk";
   const bulkPlanPace = isCut ? null : data.bulkPlanPace ?? null;
   const stCfg = getBulkPacePresentation(bulkPlanPace);
@@ -370,7 +371,9 @@ export function WeeklyReviewCard({ data, phase, balancePhase, enrichedAvailabili
                 valueColor={balanceColor}
               />
             </div>
-            {enrichedAvailability && enrichedAvailability.status !== "fresh" && (
+            {balanceNote ? (
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{balanceNote}</p>
+            ) : enrichedAvailability && enrichedAvailability.status !== "fresh" && (
               <div className="mt-1">
                 <AnalyticsStatusNote
                   availability={enrichedAvailability}

@@ -8,7 +8,7 @@ export function shortDate(day: string, today: string) {
 export function tdeeStatus(status: AnalyticsStatus, date: string | null, today: string, previous: boolean) {
   const when = date ? shortDate(date, today) : null;
   const reference = when ? `${when} 時点の推定結果です。` : "";
-  const balance = previous ? "前回の収支を表示しています。" : "";
+  const balance = previous ? "この時点の摂取量と収支を表示しています。" : "";
   if (status === "error") {
     return { label: "取得失敗", message: "推定データを取得できませんでした。", result: "取得に失敗しました。再試行してください。" };
   }
@@ -16,7 +16,11 @@ export function tdeeStatus(status: AnalyticsStatus, date: string | null, today: 
     return { label: "反映状況不明", message: "最新の記録が反映されたか確認できません。" + reference + balance,
       result: "最新の反映状況を確認できません。" };
   }
-  if (status === "stale" || (status === "fresh" && date && date < today)) {
+  if (status === "fresh" && date && date < today) {
+    return { label: "集計待ち", message: reference + "本日分は集計待ちです。" + balance,
+      result: "保存済みの結果を再取得しました。本日分は集計待ちです。" };
+  }
+  if (status === "stale") {
     return { label: "再計算待ち", message: reference + "最新の記録は次回の計算で反映されます。" + balance,
       result: "新しい計算結果はまだありません。" };
   }
@@ -24,6 +28,18 @@ export function tdeeStatus(status: AnalyticsStatus, date: string | null, today: 
     return { label: "計算前", message: "初回の推定結果を待っています。", result: "計算結果はまだありません。" };
   }
   return { label: when + " 更新済み", message: "", result: "保存済みの結果で表示を更新しました。" };
+}
+
+/** ホームの収支は今日が基準。前回の結果とは組み合わせない。 */
+export function homeBalanceNote(
+  status: AnalyticsStatus, date: string | null, today: string, avg14: number | null, intake: number | null,
+) {
+  if (status === "error" || status === "unavailable") return "";
+  const { message } = tdeeStatus(status, date, today, false);
+  if (message || !date) return message;
+  const reference = shortDate(date, today) + " 時点の推定";
+  if (avg14 === null) return shortDate(date, today) + " 時点で推定消費量の14日平均を確認できません。";
+  return reference + (intake === null ? "です。摂取量の集計対象日がありません。" : "です。");
 }
 
 interface PageState {

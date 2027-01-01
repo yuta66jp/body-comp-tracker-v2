@@ -119,6 +119,7 @@ export default async function TdeePage() {
       {status.message && (
         <StatusNotice status={status.error ? "error" : "caution"} className="mb-3">
           {status.message}
+          {!status.error && "「表示を更新」は保存済みの結果を読み直します。"}
         </StatusNotice>
       )}
       {estimate.invalid && <StatusNotice status="caution" className="mb-3">{invalidTdeeNotice}</StatusNotice>}
