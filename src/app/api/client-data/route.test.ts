@@ -67,6 +67,20 @@ describe("GET /api/client-data", () => {
     expect(await response.json()).toEqual(status === 200 ? { data: [TEST_RECIPE] } : { error: "取得失敗" });
   });
 
+  it.each(["food_master", "menu_master", "recipe_master"])("旧画面にはmLを含む%sを渡さない", async resource => {
+    mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
+    const drink = { name: "飲料", unit: "mL" };
+    const rows = resource === "menu_master" ? [{ name: "セット", recipe: [drink] }] : [drink];
+    mockCreateClient.mockResolvedValue({ from: () => ({ select: () => ({ order: () => queryResult(rows) }) }) });
+    (fetchRecipes as jest.Mock).mockResolvedValue({ kind: "ok", data: [{ ...TEST_RECIPE, ingredients: [drink] }] });
+    const legacy = await GET(makeRequest({ resource }));
+    expect(legacy.status).toBe(409);
+    expect(await legacy.json()).not.toHaveProperty("data");
+    const current = await GET(makeRequest({ resource, units: "1" }));
+    expect(current.status).toBe(200);
+    expect(JSON.stringify((await current.json()).data)).toContain("mL");
+  });
+
   it("fetches recent daily logs through the server Supabase client", async () => {
     mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
     const limit = jest.fn().mockReturnValue(queryResult([{ log_date: "2026-04-26", calories: 420, nutrition_status: "draft" }]));

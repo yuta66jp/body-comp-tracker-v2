@@ -223,7 +223,7 @@ Next.js をビルド・起動する。E2E 用の GitHub Secrets や常設のク�
 |---|---|---|
 | `npm run e2e:smoke` | 通常のローカル開発で未認証のログイン画面を確認する | 1件成功、認証済み10件はスキップ |
 | `node e2e/run-smoke.mjs` | CI と同じ隔離環境でログインから食品の表示まで確認する | `11 passed, 0 skipped`、終了コード0 |
-| `E2E_WRITE_TESTS=true E2E_RECIPE_TESTS=true node e2e/run-smoke.mjs` | PR と同じ SQL・画面・保存・料理・TDEE・食品DBテストを実行する | SQL 全件と E2E 26件が成功し、`Isolated DB cleanup verified.` が表示される |
+| `E2E_WRITE_TESTS=true E2E_RECIPE_TESTS=true node e2e/run-smoke.mjs` | PR と同じ SQL・画面・保存・料理・TDEE・食品DB・設定・予測・単位のテストを実行する | SQL 全件と E2E 38件が成功し、`Isolated DB cleanup verified.` が表示される |
 
 全件実行には Node.js 24、Docker、Supabase CLI 2.75.0、Google Chrome が必要。
 通常の環境設定を持ち込まない新規チェックアウトで `npm ci` を実行し、依存関係の導入が成功してから開始する。
