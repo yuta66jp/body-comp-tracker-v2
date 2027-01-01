@@ -1,3 +1,4 @@
+import { addDecimal } from "@/lib/utils/nutritionPrecision";
 import type { DailyLog } from "@/lib/supabase/types";
 
 export type MealTotal = Pick<DailyLog, "calories" | "protein" | "fat" | "carbs">;
@@ -6,7 +7,7 @@ export type MealMode = "append" | "replace";
 export function afterMeal(saved: MealTotal | null, current: MealTotal, mode: MealMode): MealTotal {
   if (!saved || mode === "replace") return current;
   function add(a: number | null, b: number | null) {
-    return a === null || b === null ? null : Math.round((a + b) * 1000) / 1000;
+    return a === null || b === null ? null : addDecimal(a, b);
   }
   return {
     calories: add(saved.calories, current.calories),
@@ -26,7 +27,7 @@ export function MealPreview({ saved, current, after, mode }: {
     <tr className={accent ? "bg-blue-50 font-bold text-blue-800 dark:bg-blue-950/70 dark:text-blue-200" : "border-b border-slate-100 dark:border-slate-700"}>
       <th scope="row" className="py-2 pl-2 text-left font-medium">{label}</th>
       {(["calories", "protein", "fat", "carbs"] as const).map(k =>
-        <td key={k} className="py-2 pr-1.5">{total[k]?.toLocaleString("ja-JP") ?? "不明"}</td>
+        <td key={k} className="py-2 pr-1.5 break-all">{total[k]?.toLocaleString("ja-JP", { maximumFractionDigits: 20 }) ?? "不明"}</td>
       )}
     </tr>
   );
