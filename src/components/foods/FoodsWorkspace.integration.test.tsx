@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { RECIPE_FOOD, RECIPE_INGREDIENT, TEST_RECIPE } from "@/test/recipeFixtures";
 import { saveRecipe } from "@/app/actions/recipes";
@@ -208,11 +208,13 @@ it("IME確定や単品の中断・失敗で料理を送信せず、登録後は�
   click("材料を追加");
   fill("使用量 (g)", "55");
   fill("追加する材料", "ヨーグルト");
+  fill("材料のカテゴリ", ":肉");
   click("この名前で単品を登録");
   fireEvent.click(screen.getAllByRole("button", { name: "キャンセル" }).at(-1)!);
   expect(input).toHaveValue("ヨーグルト");
   fireEvent.focus(input);
   click("この名前で単品を登録");
+  fill("カテゴリ", "卵・乳製品");
   fill("kcal", "120");
   fill("P (g)", "10");
   fill("F (g)", "4");
@@ -221,9 +223,12 @@ it("IME確定や単品の中断・失敗で料理を送信せず、登録後は�
   await screen.findByText("保存の失敗");
   expect(screen.getByLabelText("食品名")).toHaveValue("ヨーグルト");
   click("保存");
-  await screen.findByText(/未追加・合計に含まれません/);
+  await waitFor(() => expect(screen.queryByLabelText("食品名")).toBeNull());
+  expect(screen.getByText(/未追加・合計に含まれません/)).toBeVisible();
   expect(input).toHaveValue("ヨーグルト");
   expect(screen.getByLabelText("使用量 (g)")).toHaveValue(55);
+  expect(screen.getByLabelText("材料のカテゴリ")).toHaveValue("");
+  expect(within(screen.getByLabelText("材料のカテゴリ")).getByRole("option", { name: "卵・乳製品" })).toHaveValue(":Egg / Dairy");
   expect(screen.getByLabelText("料理名")).toHaveValue("夕食");
   expect(screen.getByLabelText("メモ（任意）")).toHaveValue("そのまま");
   expect(screen.getByText("材料 1品")).toBeVisible();
@@ -254,10 +259,45 @@ it("セットの置き換え中に登録した食品は元の30gで確定を待�
     fireEvent.change(screen.getByLabelText(name), { target: { value: "10" } });
   }
   fireEvent.click(screen.getAllByRole("button", { name: "保存" }).at(-1)!);
-  await waitFor(() => expect(input).toHaveValue("新商品"));
+  await waitFor(() => expect(screen.queryByLabelText("食品名")).toBeNull());
+  expect(input).toHaveValue("新商品");
   expect(screen.getByLabelText("セットに追加する分量 (g)")).toHaveValue(30);
   expect(screen.getByText("計 — kcal")).toBeVisible();
   expect(updateMenu).not.toHaveBeenCalled();
   click("置き換える");
   expect(screen.getByText("計 3 kcal")).toBeVisible();
+});
+
+it.each([
+  ["セット", "セットに追加する食品", "セットに追加する分量 (g)", "セットに食品を追加"],
+  ["料理", "追加する材料", "使用量 (g)", "材料を追加"],
+])("%sの材料を別名・検索で探し、解除・取消後に候補を選び直して追加する", (kind, label, amount, add) => {
+  const foods = ["Vegetables", "野菜・きのこ・海藻", "すべて", null].map((category, i) =>
+    ({ ...RECIPE_FOOD, category, name: "かぶ A" + i }));
+  render(<SWRConfig value={{ provider: () => new Map(), revalidateOnMount: false }}>
+    <FoodsWorkspace {...props} foods={{ kind: "ok", data: foods }} />
+  </SWRConfig>);
+  fireEvent.click(tab(kind));
+  click(kind + "を登録");
+  const input = screen.getByLabelText(label);
+  const filter = screen.getByLabelText("材料のカテゴリ");
+  const select = (value: string) => fireEvent.change(filter, { target: { value } });
+  fireEvent.change(screen.getByLabelText(amount), { target: { value: "85" } });
+  select(":Vegetables");
+  fireEvent.change(input, { target: { value: "ａ　カブ" } });
+  expect(screen.getAllByRole("option", { name: /かぶ .*kcal/ })).toHaveLength(2);
+  expect(screen.getByLabelText(amount)).toHaveValue(85);
+  fireEvent.change(input, { target: { value: "A2" } });
+  click("絞り込みを解除");
+  expect(input).toHaveValue("A2");
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(input).toHaveValue("かぶ A2");
+  click("選択を取り消す");
+  expect(input).toHaveFocus();
+  select(":すべて");
+  fireEvent.click(input);
+  fireEvent.click(screen.getByRole("option", { name: /かぶ A2 .*kcal/ }));
+  click(add);
+  expect(input).toHaveValue("");
+  expect(within(screen.getByRole("dialog")).getByText("かぶ A2")).toBeVisible();
 });

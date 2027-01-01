@@ -1,20 +1,20 @@
 "use client";
 
 import { useContext, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { categoryFilter, categoryLabel, categoryOptions } from "@/lib/foodCategories";
 import type { FoodMaster } from "@/lib/supabase/types";
 import { matchesName } from "./useCatalog";
 import { displayNutrient } from "./foodConversion";
 import { RegisterIngredient } from "./FoodsControls";
 
 export interface IngredientPickerHandle {
-  focus: () => void;
+  focus: (options?: { clearCategory?: boolean }) => void;
   focusAfterCancel: () => void;
 }
 
 interface PickerProps {
   label: string;
   foods: FoodMaster[];
-  category?: string;
   selected: string;
   query: string;
   onQuery: (query: string) => void;
@@ -23,20 +23,26 @@ interface PickerProps {
   input: RefObject<IngredientPickerHandle | null>;
 }
 
-export function IngredientPicker({ label, foods, category, selected, query, onQuery, onSelect, amount, input }: PickerProps) {
+export function IngredientPicker({ label, foods, selected, query, onQuery, onSelect, amount, input }: PickerProps) {
   const register = useContext(RegisterIngredient);
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   const [index, setIndex] = useState(0);
   const field = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
+  const [category, setCategory] = useState("");
+  const categories = categoryOptions(foods);
+  if (category && !categories.some(cat => categoryFilter(cat.id) === category)) setCategory("");
   const matches = foods.filter(food => matchesName(food.name, query));
-  const rows = category ? matches.filter(food => food.category === category) : matches;
+  const rows = category ? matches.filter(food => categoryFilter(food.category) === category) : matches;
   const active = Math.min(index, rows.length - 1);
   const open = expanded && !selected;
 
   useImperativeHandle(input, () => ({
-    focus: () => field.current?.focus(),
+    focus(options) {
+      if (options?.clearCategory) setCategory("");
+      field.current?.focus();
+    },
     focusAfterCancel() {
       field.current?.focus();
       // 全候補が開くと、次に押すボタンがフォーカス移動時にずれる。
@@ -57,7 +63,20 @@ export function IngredientPicker({ label, foods, category, selected, query, onQu
     setExpanded(false);
   }
 
-  return (
+  function changeCategory(value: string) {
+    setCategory(value);
+    setIndex(0);
+    onSelect("");
+  }
+
+  return <>
+    {categories.length > 0 && (
+      <select aria-label="材料のカテゴリ" value={category} onChange={event => changeCategory(event.target.value)}
+        className="col-span-full min-h-11 max-w-full justify-self-start rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-600 dark:bg-slate-800">
+        <option value="">すべて</option>
+        {categories.map(cat => <option key={cat.id} value={categoryFilter(cat.id)}>{categoryLabel(cat)}</option>)}
+      </select>
+    )}
     <div className="col-span-full min-w-0 space-y-1 sm:col-span-1" onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
     }}>
@@ -98,13 +117,15 @@ export function IngredientPicker({ label, foods, category, selected, query, onQu
           ))}
         </div>
         {!rows.length && <div className="p-2 text-xs">
-          {matches.length ? "他のカテゴリに候補があります。絞り込みを解除してください。" : "該当する単品がありません。"}
+          {matches.length ? "他のカテゴリに候補があります。" : "該当する単品がありません。"}
+          {category && <button type="button" className="block min-h-11 underline" onMouseDown={event => event.preventDefault()}
+            onClick={() => { changeCategory(""); field.current?.focus(); }}>絞り込みを解除</button>}
           {!matches.length && query.trim() && register && (
             <button type="button" className="block min-h-11 font-medium text-blue-700 underline dark:text-blue-300"
-              onMouseDown={event => event.preventDefault()} onClick={() => register(query.trim(), select)}>この名前で単品を登録</button>
+              onMouseDown={event => event.preventDefault()} onClick={() => register(query.trim(), name => { setCategory(""); select(name); })}>この名前で単品を登録</button>
           )}
         </div>}
       </div>}
     </div>
-  );
+  </>;
 }
