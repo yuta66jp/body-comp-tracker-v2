@@ -130,6 +130,14 @@ describe("ホームの期間別の判定", () => {
 });
 
 describe("Cutの目標達成ナビの摂取量", () => {
+  it.each([75.2, 74])("2日だけの測定で75 kgから%s kgになっても提案しない", weight => {
+    const logs = makeLogs(0).slice(-2);
+    logs[1]!.weight = weight;
+    const { nav } = renderPanels({ logs, phase: "Cut", goal: 72, deadline: "2026-06-13" });
+    expect(nav.getByText(/測定2日.*保留/)).toBeVisible();
+    expect(nav.queryByText(/推奨調整|調整後の試算|kcal.*推奨/)).toBeNull();
+  });
+
   function renderCut(days: number, goalWeight: number, avgCalories: number | null) {
     const contestDate = `2026-04-${14 + days}`;
     const logs = makeLogs(0).map(log => ({ ...log, weight: 70, calories: avgCalories }));

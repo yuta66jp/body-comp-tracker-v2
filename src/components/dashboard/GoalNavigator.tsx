@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import type { ReadinessMetrics } from "@/lib/utils/calcReadiness";
 import { goalPace } from "./homeProgress";
-import { calcKcalCorrection, PACE_CALC_MIN_DAYS } from "@/lib/utils/calcReadiness";
+import { intakeProposal, PACE_CALC_MIN_DAYS } from "@/lib/utils/calcReadiness";
 import { GOAL_TOLERANCE, type MonthlyGoalProgress } from "@/lib/utils/calcMonthlyGoalProgress";
 import type { BulkWeeklyPlanPace } from "@/lib/utils/bulkWeeklyPlanPace";
 import { bulkPaceRecordNote, formatBulkChange, getBulkPacePresentation } from "./bulkPacePresentation";
@@ -183,12 +183,9 @@ function Divider() {
 /** 調整提案の理由を一行で生成 */
 function buildReasonLabel(
   paceGap: number | null,
-  kcalCorrection: number | null,
+  kcalCorrection: number,
   isCut: boolean
 ): string {
-  if (kcalCorrection === null) {
-    return "データ不足のため、推奨調整は参考値として扱ってください";
-  }
   if (Math.abs(kcalCorrection) < 50) {
     return "現状ペースが必要ペースを満たしているため、現状維持を推奨";
   }
@@ -254,12 +251,11 @@ export function GoalNavigator({
       ? actualRateKg2W - requiredRateKg2W
       : null;
 
-  // ── kcal 補正 (calcKcalCorrection は kg/週ベース引数を期待するため週次換算して渡す) ──
-  const actualRateKgWeek = metrics.weekly_rate_kg;
   const requiredRateKgWeek =
     requiredRateKg2W !== null ? requiredRateKg2W / 2 : null;
   // Bulkの前週比は記録日平均の差であり、固定7日間の傾きとしてkcal換算しない。
-  const kcalCorrection = isCut && !reached ? calcKcalCorrection(actualRateKgWeek, requiredRateKgWeek) : null;
+  const { correction: kcalCorrection, intake: recommendedIntake, reason } =
+    intakeProposal(metrics, requiredRateKgWeek, avgCalories);
 
   const deadlineLabel = isCut ? "大会日" : "目標日";
 
@@ -292,10 +288,6 @@ export function GoalNavigator({
   const showIntake = isCut && !reached && !["deadline_today", "deadline_ended", "no_contest"].includes(status);
   const configured = goalCalories === undefined ? "取得失敗"
     : goalCalories !== null && goalCalories > 0 ? `${goalCalories.toLocaleString("ja-JP")} kcal/日` : "未設定";
-  const recommendedIntake =
-    avgCalories !== null && kcalCorrection !== null
-      ? Math.round(avgCalories + kcalCorrection)
-      : null;
 
   return (
     <div className={`rounded-2xl border border-slate-200 bg-white overflow-hidden dark:border-slate-700 dark:bg-slate-900 dark:shadow-none`}>
@@ -478,17 +470,11 @@ export function GoalNavigator({
                 <MetricRow label="平均摂取" value={`${Math.round(avgCalories).toLocaleString()} kcal/日`} />
               )}
             </>
-          ) : recommendedIntake !== null && recommendedIntake <= 0 ? (
-            <p className="text-sm leading-relaxed text-amber-700 dark:text-amber-400">
-              現在の条件では摂取量を試算できません。大会日と目標体重を見直してください。
-            </p>
-          ) : avgCalories === null && kcalCorrection !== null ? (
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              集計対象の食事がありません。摂取カロリーを記録して一日分を確定すると、試算を表示します。
-            </p>
+          ) : missingGoal ? (
+            <p className="text-xs text-slate-600 dark:text-slate-300">目標体重が未設定です</p>
+          ) : kcalCorrection === null || recommendedIntake === null || avgCalories === null ? (
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{reason}</p>
           ) : (
-          <>
-          {kcalCorrection !== null && recommendedIntake !== null && avgCalories !== null && (
             <>
               <MetricRow
                 label="推奨調整"
@@ -506,24 +492,10 @@ export function GoalNavigator({
                   <p>設定中の目標には自動反映されません。</p>
                 </div>
               </div>
+              <p className="mt-auto pt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                {buildReasonLabel(paceGap, kcalCorrection, isCut)}
+              </p>
             </>
-          )}
-          {kcalCorrection === null && !missingGoal && (
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              ペースを計算できるようになると試算を表示します
-            </p>
-          )}
-          {missingGoal && (
-            <p className="text-xs text-slate-600 dark:text-slate-300">目標体重が未設定です</p>
-          )}
-
-          {/* 理由の一行説明 */}
-          <div className="mt-auto pt-2">
-            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              {buildReasonLabel(paceGap, kcalCorrection, isCut)}
-            </p>
-          </div>
-          </>
           )}
         </div>
       </div>

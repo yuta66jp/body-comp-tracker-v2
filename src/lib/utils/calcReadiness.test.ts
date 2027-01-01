@@ -10,6 +10,7 @@
  */
 
 import {
+  intakeProposal,
   calcReadiness,
   calcRequiredPacePerTwoWeeks,
   calcActualPacePerTwoWeeks,
@@ -18,6 +19,19 @@ import {
   PACE_CALC_MIN_DAYS,
 } from "./calcReadiness";
 import type { DailyLog } from "@/lib/supabase/types";
+
+it("調整は両週に7日以上の測定があり、中断・大きな補正がない場合のみ", () => {
+  const check = (days: number[], rate = 0, avg = 2000) => intakeProposal(calcReadiness(
+    days.map(d => makeDailyLog("2026-04-" + String(d).padStart(2, "0"), 75)), {}, "2026-04-14"), rate, avg);
+  const regular = [7, 8, 9, 10, 11, 12, 14];
+  expect(check(regular, -0.39).intake).toBe(1600);
+  expect(check(regular, -0.44).intake).toBeNull();
+  expect(check(regular, 0.54, 3000).intake).toBeNull();
+  expect(check(regular, 0, Infinity).intake).toBeNull();
+  expect(check(regular.slice(1)).intake).toBeNull();
+  expect(check([1, 2, 3, 4, 5, 6, 7, 14]).intake).toBeNull();
+  expect(check([1, 2, 3, 4, 5, 6, 7, 8]).intake).toBeNull();
+});
 
 // ─── テスト用ヘルパー ──────────────────────────────────────────────────────────
 
