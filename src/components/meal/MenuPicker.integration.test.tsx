@@ -93,7 +93,7 @@ it("同名の分量は丸める前に合算し、0 kcalの食品は欠落とし�
   ]);
   const result = resolveMenu([{ name: "A", amount: 1.1 }, { name: "A", amount: 1.1 }, { name: "B", amount: 100 }], map);
   expect(result.items).toHaveLength(2);
-  expect(result.totals).toEqual({ calories: 1, protein: 1, fat: 0, carbs: 0 });
+  expect(result.totals).toEqual({ calories: 0.726, protein: 1.022, fat: 0, carbs: 0 });
   expect(resolveMenu([{ name: "B", amount: 10 }], map).totals?.calories).toBe(0);
   expect(resolveMenu([], map).totals).toBeNull();
 });

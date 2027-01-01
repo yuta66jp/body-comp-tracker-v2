@@ -3,14 +3,14 @@ import { RECIPE_FOOD, RECIPE_INGREDIENT, TEST_RECIPE } from "@/test/recipeFixtur
 import type { Tables } from "@/lib/supabase/types";
 
 describe("料理の栄養計算とスナップショット", () => {
-  it("材料の合計と食数の乗算が終わるまで丸めない", () => {
+  it("材料合計・食数適用後も料理の端数を保持する", () => {
     const items = [
       { ...RECIPE_INGREDIENT, grams: 0.4, calories: 100, protein: 100, fat: 100, carbs: 100 },
       { ...RECIPE_INGREDIENT, name: "other", grams: 0.4, calories: 100, protein: 100, fat: 100, carbs: 100 },
     ];
-    expect(calcRecipeNutrition(items, 1, true)).toEqual({ calories: 1, protein: 1, fat: 1, carbs: 1 });
-    expect(calcRecipeNutrition(items, 0.5, true)).toEqual({ calories: 0, protein: 0, fat: 0, carbs: 0 });
-    expect(calcRecipeNutrition(items, 1.5, true)).toEqual({ calories: 1, protein: 1, fat: 1, carbs: 1 });
+    expect(calcRecipeNutrition(items, 1)).toEqual({ calories: 0.8, protein: 0.8, fat: 0.8, carbs: 0.8 });
+    expect(calcRecipeNutrition(items, 0.5)).toEqual({ calories: 0.4, protein: 0.4, fat: 0.4, carbs: 0.4 });
+    expect(calcRecipeNutrition(items, 1.5)).toEqual({ calories: 1.2, protein: 1.2, fat: 1.2, carbs: 1.2 });
   });
 
   it("食品の後日の変更が選択済み材料に伝播しない", () => {
@@ -18,7 +18,7 @@ describe("料理の栄養計算とスナップショット", () => {
     const ingredient = ingredientFromFood(food, 150)!;
     food.calories = 999;
     expect(ingredient).toEqual(RECIPE_INGREDIENT);
-    expect(calcRecipeNutrition([ingredient], 1.5, true)).toEqual({ calories: 254, protein: 52, fat: 4, carbs: 0 });
+    expect(calcRecipeNutrition([ingredient], 1.5)).toEqual({ calories: 254.25, protein: 52.425, fat: 4.275, carbs: 0 });
   });
 
   it.each(["", " ", "0", "-1", "NaN", "Infinity", "1e999", "2g"])("不正な量 %s を拒否する", (value) => {

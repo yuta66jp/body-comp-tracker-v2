@@ -30,3 +30,10 @@ it("容量入力で元の表示量と100mLあたりの未丸めの値を区別�
   expect(convertFood(raw, "155", "mL").values?.fat).toBe(290 / 155);
   expect(convertFood(raw, undefined, "mL").label).toBeUndefined();
 });
+
+it("元の値を変えずに100mL換算の四捨五入境界だけを補正する", () => {
+  const values = convertFood({ ...input, protein: "1.15" }, "1000", "mL").values!;
+  expect(displayNutrient(values.protein)).toBe("0.12");
+  expect(values.protein).toBe(1.15 * 100 / 1000);
+  expect(displayNutrient(0.11499999999999996)).toBe("0.11");
+});
