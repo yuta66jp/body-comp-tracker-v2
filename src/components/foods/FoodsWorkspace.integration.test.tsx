@@ -138,7 +138,7 @@ it("使用中の単品の栄養値は確認後にセットにだけ反映する"
   click("保存");
   click("変更を保存");
   await screen.findByText("✓ 保存しました");
-  expect(updateFood).toHaveBeenCalledWith("A", expect.objectContaining({ name: "A", calories: 200 }));
+  expect(updateFood).toHaveBeenCalledWith("A", expect.objectContaining({ name: "A", calories: 200 }), single);
   fireEvent.click(tab("セット"));
   expect(screen.getByRole("cell", { name: "270" })).toBeVisible();
   fireEvent.click(tab("料理"));
@@ -158,7 +158,7 @@ it("使用先不明の栄養値更新を保留し、カテゴリだけなら確�
   fireEvent.change(screen.getByLabelText("カテゴリ"), { target: { value: "" } });
   click("保存");
   await screen.findByText("✓ 保存しました");
-  expect(updateFood).toHaveBeenCalledWith("鶏むね肉", expect.objectContaining({ category: null }));
+  expect(updateFood).toHaveBeenCalledWith("鶏むね肉", expect.objectContaining({ category: null }), RECIPE_FOOD);
 });
 
 it.each([
@@ -215,6 +215,9 @@ it("IME確定や単品の中断・失敗で料理を送信せず、登録後は�
   fireEvent.focus(input);
   click("この名前で単品を登録");
   fill("カテゴリ", "卵・乳製品");
+  fireEvent.click(screen.getByText("出典・補足情報（任意）"));
+  fill("出典の種類", "package");
+  fill("出典名", "商品ラベル");
   fill("kcal", "120");
   fill("P (g)", "10");
   fill("F (g)", "4");
@@ -239,7 +242,8 @@ it("IME確定や単品の中断・失敗で料理を送信せず、登録後は�
   click("キャンセル");
   click("破棄して閉じる");
   fireEvent.click(tab("単品"));
-  expect(screen.getByLabelText("ヨーグルトの詳細")).toBeVisible();
+  click("ヨーグルトの詳細");
+  expect(screen.getByRole("dialog")).toHaveTextContent("商品ラベル");
 });
 
 it("セットの置き換え中に登録した食品は元の30gで確定を待つ", async () => {

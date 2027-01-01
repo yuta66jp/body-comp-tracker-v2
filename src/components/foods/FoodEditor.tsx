@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { categoryLabel, categoryOptions, foodCategory } from "@/lib/foodCategories";
+import { foodUnit, type FoodSource } from "@/lib/foodNutrition";
+import { FoodSourceFields, validSourceUrl } from "./FoodSourceInfo";
 import type { FoodMaster } from "@/lib/supabase/types";
 import type { MenuEntry } from "@/lib/hooks/useMenuList";
 import { NUTRIENT_KEYS } from "@/lib/recipes";
@@ -56,6 +58,9 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
   const [form, setForm] = useState<NewFood>(() => copy
     ? { ...fields(copy), name: copy.name + "（コピー）" }
     : { ...initial, name: draft.name ?? initial.name });
+  const initialSource = original?.nutrition_source ?? null;
+  const [source, setSource] = useState<FoodSource | null>(initialSource);
+  const [reviewed, setReviewed] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -63,6 +68,9 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
   const [weight, setWeight] = useState("");
   const [switching, setSwitching] = useState(false);
   const conversion = convertFood(form, packaged ? weight : undefined);
+  const changed = !!original && !!conversion.values && NUTRIENT_KEYS.some(key => original[key] !== conversion.values[key]);
+  const review = changed && initialSource && initialSource.kind !== "unset" && source
+    ? JSON.stringify([source, conversion.values]) : "";
   const [confirmUpdate, setConfirmUpdate] = useState(false);
   const [newCategoryMode, setNewCategoryMode] = useState(false);
   const categories = categoryOptions(foods, true);
@@ -70,7 +78,7 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
   let newCategory = "__NEW__";
   while (categories.some(item => item.label === newCategory)) newCategory += "_";
   const references = original ? usedBy(menus, original.name) : [];
-  const dirty = !!weight || (Object.keys(form) as (keyof NewFood)[]).some(key =>
+  const dirty = source !== initialSource || !!weight || (Object.keys(form) as (keyof NewFood)[]).some(key =>
     form[key] !== (nested && key === "name" ? draft.name : initial[key]));
   const guard = useDraftGuard(dirty, isSaving, onClose);
 
@@ -86,7 +94,10 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
   function report(field: string, message: string) {
     setInvalid(field);
     setError(message);
-    document.getElementById("food-" + field)?.focus();
+    const input = document.getElementById("food-" + field);
+    const details = input?.closest("details");
+    if (details) details.open = true;
+    input?.focus();
   }
 
   async function handleAdd(confirmed = false) {
@@ -99,19 +110,32 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
 
     if (!conversion.values) return report(conversion.field, conversion.error);
     const parsedNums = conversion.values;
-    if (original && NUTRIENT_KEYS.some(key => original[key] !== parsedNums[key])) {
+    if (source?.foodNumber && !/^\d{5}$/.test(source.foodNumber)) {
+      return report("source-foodNumber", "食品番号は半角数字5桁で入力してください。");
+    }
+    if (source?.url && !validSourceUrl(source.url)) {
+      return report("source-url", "参照URLはhttpまたはhttpsで始まるURLを入力してください。");
+    }
+    if (review && review !== reviewed) return report("review", "変更した栄養値の出典を再確認するか、出典を解除してください。");
+    if (changed) {
       if (!references) return setError("使用先を確認できません。セットの一覧を再取得してください。");
       if (references.length && !confirmed) return setConfirmUpdate(true);
     }
 
     setInvalid("");
     setIsSaving(true);
+    const nutritionSource: FoodSource | null = !changed && initialSource?.label
+      ? { kind: "unset", ...source, label: initialSource.label }
+      : source ? { ...source } : null;
+    if (changed && nutritionSource) delete nutritionSource.label;
     const payload = {
       name: original?.name ?? form.name.trim(),
       ...parsedNums,
       category: form.category.trim() || null,
+      unit: foodUnit(original ?? copy ?? {}),
+      nutrition_source: nutritionSource,
     };
-    const result = await (original ? updateFood(original.name, payload) : insertFood(payload))
+    const result = await (original ? updateFood(original.name, payload, original) : insertFood(payload))
       .catch(() => ({ error: "食品を保存できませんでした。再試行してください。" }));
     setIsSaving(false);
     if (result.error) return setError(result.error);
@@ -135,6 +159,7 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
       </>}>
       <fieldset disabled={isSaving} onKeyDown={guard.onKeyDown} className="min-w-0">
         {nested && <p className="mb-3 text-xs">登録した単品は、元の料理・セットの編集を取り消しても残ります。戻ってから材料に追加してください。</p>}
+        {copy?.nutrition_source && copy.nutrition_source.kind !== "unset" && <p className="mb-3 text-xs">複製では元の食品の出典や確認日を引き継ぎません。</p>}
         {original && <p className="mb-3 text-xs">名前は固定です。別の商品として残す場合は「複製」を使ってください。
           {references ? "使用中のセット " + references.length + "件" : "使用先を確認できません。"}</p>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -229,6 +254,16 @@ export function FoodEditor({ draft, nested, foods, menus, onClose, onSaved }: Ed
         </div> : <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
           {conversion.values ? "PFCからの参考値　" + Math.round(conversion.values.protein * 4 + conversion.values.fat * 9 + conversion.values.carbs * 4) + " kcal" : "栄養表示が0の項目は「0」を入力してください。"}
         </p>}
+        <FoodSourceFields source={source} change={setSource} invalid={invalid} />
+        {review && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <p>栄養値が変わりました。出典・補足情報を確認し、必要に応じて更新または解除してください。</p>
+          <label className="flex min-h-11 items-center gap-2">
+            <input type="checkbox" id="food-review" checked={reviewed === review}
+              onChange={event => setReviewed(event.target.checked ? review : "")}
+              aria-invalid={invalid === "review"} aria-describedby={invalid === "review" ? "food-error" : undefined} />
+            変更後の栄養値の出典を確認しました
+          </label>
+        </div>}
         {error && <p id="food-error" role="alert" className="mt-2 text-sm text-rose-600">{error}</p>}
       </fieldset>
     </FoodsDialog>
