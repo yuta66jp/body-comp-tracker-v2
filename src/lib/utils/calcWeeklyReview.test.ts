@@ -160,7 +160,17 @@ describe("calcWeeklyReview", () => {
 
     expect(result.nutrition.avgProtein).toBe(140);
     expect(result.nutrition.proteinGPerKgBw).toBeCloseTo(2.0, 2);
-    expect(result.nutrition.fatCaloriesRatioPct).toBeCloseTo(22.5, 1);
+    expect(result.nutrition.fatCaloriesRatioPct).toBe(24);
+  });
+
+  it("PFCの欠測で脂質の熱量比を歪めず、カロリーの記録日は残す", () => {
+    const review = (fat: number | null) => calcWeeklyReview([
+      makeLog("2026-04-01", { calories: 1800, protein: 135, fat, carbs: 202.5 }),
+      makeLog("2026-04-02", { calories: 800, protein: null, fat: null, carbs: null }),
+    ], makeMetrics(), makeQualityReport(), { today: "2026-04-02" }).nutrition;
+    expect(review(50)).toMatchObject({ daysLogged: 2, avgCalories: 1300, pfcDays: 1, fatCaloriesRatioPct: 25 });
+    expect(review(0)).toMatchObject({ pfcDays: 1, fatCaloriesRatioPct: 0 });
+    expect(review(null)).toMatchObject({ pfcDays: 0, fatCaloriesRatioPct: null });
   });
 
   it("0 kcal は未記録として週平均と記録日数から除外する", () => {

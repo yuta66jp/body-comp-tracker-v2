@@ -158,17 +158,23 @@ export interface MacroWeek extends MacroPeriodStats {
   avgWeight: number | null;
 }
 
+export function weeklyPfc(logs: Pick<MacroDailyLog, "protein" | "fat" | "carbs">[]) {
+  const complete = logs.filter(d => pfcEnergyShare(d.protein, d.fat, d.carbs) !== null);
+  const sum = (key: "protein" | "fat" | "carbs") => complete.reduce((s, d) => s + d[key]!, 0);
+  return {
+    pfcDays: complete.length,
+    pfcRatio: complete.length ? pfcEnergyShare(sum("protein"), sum("fat"), sum("carbs"), complete.length) : null,
+  };
+}
+
 function weeklyStats(logs: MacroDailyLog[], today: string): MacroWeek {
   const { nutritionLogs, mealDays } = weeklyNutrition(logs, today);
-  const complete = nutritionLogs.filter(d => pfcEnergyShare(d.protein, d.fat, d.carbs) !== null);
-  const sum = (key: "protein" | "fat" | "carbs") => complete.reduce((s, d) => s + d[key]!, 0);
   const count = (key: keyof MacroTargets) => nutritionLogs.filter(d => d[key] !== null).length;
   const weights = logs.map(d => d.weight).filter(w => w !== null);
   return {
     ...periodStats(nutritionLogs), mealDays,
     samples: { calories: nutritionLogs.length, protein: count("protein"), fat: count("fat"), carbs: count("carbs") },
-    pfcDays: complete.length,
-    pfcRatio: complete.length ? pfcEnergyShare(sum("protein"), sum("fat"), sum("carbs"), complete.length) : null,
+    ...weeklyPfc(nutritionLogs),
     weightDays: weights.length,
     avgWeight: avg(weights),
   };

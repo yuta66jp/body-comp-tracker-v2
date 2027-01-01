@@ -28,6 +28,7 @@ import {
 } from "./weeklyNutritionRanges";
 import { isBalanced } from "./energyBalance";
 import { calcEnergyBalance } from "./calcTdee";
+import { weeklyPfc } from "./calcMacro";
 import { weeklyNutrition, type MealDays } from "./nutritionRecord";
 
 // ─── 公開型 ─────────────────────────────────────────────────────────────────
@@ -68,11 +69,12 @@ export interface WeeklyNutrition {
   /** 確定と旧記録の合計日数 */
   daysLogged: number;
   mealDays?: MealDays;
-  /** タンパク質エネルギー比 (%) = avgProtein × 4 / avgCalories × 100 */
+  pfcDays?: number;
+  /** PFCが揃った日の換算熱量に対するタンパク質の割合 (%) */
   proteinRatioPct: number | null;
   /** タンパク質摂取量 (g/kg BW) = avgProtein / avgWeight */
   proteinGPerKgBw: number | null;
-  /** 脂質カロリー比 (%) = avgFat × 9 / avgCalories × 100 */
+  /** PFCが揃った日の換算熱量に対する脂質の割合 (%) */
   fatCaloriesRatioPct: number | null;
 }
 
@@ -669,18 +671,13 @@ export function calcWeeklyReview(
   const avgFat = fieldAvg("fat");
   const avgCarbs = fieldAvg("carbs");
   const daysLogged = nutritionLogs.length;
-  const proteinRatioPct =
-    avgCalories !== null && avgCalories > 0 && avgProtein !== null
-      ? (avgProtein * 4) / avgCalories * 100
-      : null;
+  const { pfcDays, pfcRatio } = weeklyPfc(nutritionLogs);
+  const proteinRatioPct = pfcRatio?.proteinPct ?? null;
   const proteinGPerKgBw =
     avgProtein !== null && avgWeight !== null && avgWeight > 0
       ? avgProtein / avgWeight
       : null;
-  const fatCaloriesRatioPct =
-    avgCalories !== null && avgCalories > 0 && avgFat !== null
-      ? (avgFat * 9) / avgCalories * 100
-      : null;
+  const fatCaloriesRatioPct = pfcRatio?.fatPct ?? null;
 
   const nutrition: WeeklyNutrition = {
     avgCalories,
@@ -689,6 +686,7 @@ export function calcWeeklyReview(
     avgCarbs,
     daysLogged,
     mealDays,
+    pfcDays,
     proteinRatioPct,
     proteinGPerKgBw,
     fatCaloriesRatioPct,
