@@ -418,6 +418,26 @@ describe("DashboardPageの月別シーズン表示", () => {
     return within(screen.getByRole("tabpanel")).getAllByRole("table")[0]!;
   }
 
+  it("今月と翌月の予定があっても行動実績は今日までの3カ月を集計し、カレンダーには予定が残る", async () => {
+    jest.setSystemTime(new Date("2027-01-30T03:00:00Z"));
+    const sample = makeLogs()[0]!;
+    const actual = ["2026-11-01", "2026-12-01", "2027-01-30"].map(log_date => ({ ...sample, log_date }));
+    const future = ["2027-01-31", "2027-02-01"].map(log_date => ({
+      ...sample, log_date, is_travel_day: true,
+    }));
+    jest.mocked(fetchDashboardDailyLogs).mockResolvedValue({ kind: "ok", data: [...actual, ...future] });
+    await renderMonthly();
+    const behavior = within(screen.getByRole("columnheader", { name: "トレーニング" }).closest("table")!);
+    expect(behavior.getByText("2026-11")).toBeInTheDocument();
+    expect(behavior.getByText("2026-12")).toBeInTheDocument();
+    expect(behavior.getByText("2027-01").closest("tr")).toHaveTextContent("胸1");
+    expect(behavior.queryByText("2027-02")).toBeNull();
+    expect(behavior.queryByText("旅行")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "カレンダー" }));
+    fireEvent.click(screen.getByRole("button", { name: "2027年1月31日" }));
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("2,000 kcal ・ 予定");
+  });
+
   it("6月と7月は終了済みシーズンを表示し、月全体の数値と1か月1行を維持する", async () => {
     const table = await renderMonthly();
     expect(within(table).getAllByRole("row")).toHaveLength(4);

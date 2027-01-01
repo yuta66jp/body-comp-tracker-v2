@@ -139,6 +139,14 @@ describe("buildSeasonHistoryData", () => {
     expect(buildSeasonHistoryData([current], logs, [], "2026-05-02").records[0]!.latestWeight).toBe(69);
   });
 
+  it("未所属の日数は今日までの記録に限り、明日・翌月・翌年の予定を含めない", () => {
+    const logs = ["2026-11-29", "2026-11-30", "2026-12-01", "2027-01-01"].map(log_date => ({
+      log_date, season_id: null, weight: 72,
+    }));
+    expect(buildSeasonHistoryData([], logs, [], "2026-11-29").unassignedLogCount).toBe(1);
+    expect(buildSeasonHistoryData([], logs, [], "2026-11-30").unassignedLogCount).toBe(2);
+  });
+
   it("未来日のみの進行中に移行履歴を流用しない", () => {
     const result = buildSeasonHistoryData([activeBulk],
       [{ log_date: "2026-05-03", weight: 74, season_id: 2 }],
