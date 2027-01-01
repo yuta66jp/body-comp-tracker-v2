@@ -152,6 +152,24 @@ describe("SeasonLifecycleSection", () => {
     expect(screen.queryByRole("button", { name: "開始を確定" })).not.toBeInTheDocument();
   });
 
+  it("終了日当日の開始を確認前に止め、翌日からは開始できる", () => {
+    render(<SeasonLifecycleSection initialSeason={null} lastEndDate="2026-03-31" today="2026-04-01"
+      weightLogs={[{ log_date: "2026-03-31", weight: 77 }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "シーズンを開始" }));
+    fireEvent.change(screen.getByLabelText("新しいシーズン名"), { target: { value: "2026_Cut" } });
+    fireEvent.change(screen.getByLabelText("新しい目標日"), { target: { value: "2026-08-30" } });
+    fireEvent.change(screen.getByLabelText("新しい目標体重"), { target: { value: "68" } });
+    const start = screen.getByLabelText("新しい開始日");
+    expect(start).toHaveAttribute("min", "2026-04-01");
+    fireEvent.change(start, { target: { value: "2026-03-31" } });
+    fireEvent.click(screen.getByRole("button", { name: "内容を確認" }));
+    expect(screen.getByText(/開始日は2026-04-01以降/)).toBeInTheDocument();
+    expect(screen.queryByText("開始を確定")).toBeNull();
+    fireEvent.change(start, { target: { value: "2026-04-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "内容を確認" }));
+    expect(screen.getByText("開始を確定")).toBeInTheDocument();
+  });
+
   it("切り替え時に旧終了日が新開始日の前日であることを確認表示する", () => {
     render(
       <SeasonLifecycleSection

@@ -2,6 +2,7 @@
 
 import { SettingsReadError } from "./SettingsReadError";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   endSeason,
@@ -34,6 +35,7 @@ interface WeightLog {
 
 interface SeasonLifecycleSectionProps {
   initialSeason: Season | null;
+  lastEndDate?: string | null;
   weightLogs: WeightLog[];
   today: string;
   readError?: boolean;
@@ -69,6 +71,7 @@ function bulkLimitMessage(months: string[]): string {
 
 export function SeasonLifecycleSection({
   initialSeason,
+  lastEndDate,
   weightLogs,
   today,
   readError = false,
@@ -109,6 +112,8 @@ export function SeasonLifecycleSection({
       : latestWeightOnOrBefore(weightLogs, startInput.startDate),
     [weightLogs, startInput.phase, startInput.startDate]
   );
+  const previousEnd = initialSeason ? initialSeason.startDate : lastEndDate;
+  const earliestStart = previousEnd ? addDaysStr(previousEnd, 1) : null;
   const switchEndDate = initialSeason ? addDaysStr(startInput.startDate, -1) : null;
   const previewEndDate = mode === "switch" ? switchEndDate : endDate;
   const endWeight = useMemo(() => {
@@ -278,8 +283,8 @@ export function SeasonLifecycleSection({
       setFieldErrors(Object.fromEntries(parsed.errors.map((error) => [error.field, error.message])));
       return;
     }
-    if (initialSeason && startInput.startDate <= initialSeason.startDate) {
-      setFieldErrors({ startDate: "現在のシーズン開始日より後にしてください" });
+    if (earliestStart && startInput.startDate < earliestStart) {
+      setFieldErrors({ startDate: `現在の期間と重なります。開始日は${earliestStart}以降にしてください。` });
       return;
     }
     if (startWeight === null) {
@@ -425,7 +430,14 @@ export function SeasonLifecycleSection({
       ) : (
         <div className="mt-5">
           <p className="text-sm text-slate-600 dark:text-slate-300">進行中のシーズンはありません。</p>
-          <button type="button" disabled={logsError} onClick={() => changeMode("start")} className="mt-3 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
+          {earliestStart && (
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              前のシーズンは{lastEndDate}までです。最短の開始日は{earliestStart}です。
+              {earliestStart > today && "本日は開始できません。"}
+              終了日を訂正する場合は<Link className="text-blue-600 underline dark:text-blue-400" href="/history">シーズン比較</Link>で前のシーズンを選び、「シーズン情報を編集」を開いてください。
+            </p>
+          )}
+          <button type="button" disabled={logsError || !!(earliestStart && earliestStart > today)} onClick={() => changeMode("start")} className="mt-3 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
             シーズンを開始
           </button>
         </div>
@@ -445,7 +457,7 @@ export function SeasonLifecycleSection({
                 </select>
               </LifecycleField>
               <LifecycleField label="開始日" error={fieldErrors.startDate}>
-                <input aria-label="新しい開始日" type="date" max={today} className={inputClass} value={startInput.startDate} onChange={(event) => { setStartInput({ ...startInput, startDate: event.target.value }); setConfirming(false); }} />
+                <input aria-label="新しい開始日" type="date" min={earliestStart ?? undefined} max={today} className={inputClass} value={startInput.startDate} onChange={(event) => { setStartInput({ ...startInput, startDate: event.target.value }); setConfirming(false); }} />
               </LifecycleField>
               <LifecycleField label="目標日" error={fieldErrors.targetDate}>
                 <input aria-label="新しい目標日" type="date" className={inputClass} value={startInput.targetDate} onChange={(event) => setStartInput({ ...startInput, targetDate: event.target.value })} />
@@ -489,6 +501,7 @@ export function SeasonLifecycleSection({
           <h3 className="text-sm font-semibold">シーズンを終了</h3>
           {!confirming ? (
             <div className="mt-4 max-w-sm">
+              <p className="mb-3 text-sm">終了日はこのシーズンに含まれます。連続して切り替える場合は「次のシーズンを開始」を選ぶと、新しい開始日の前日で終了します。</p>
               <LifecycleField label="終了日" error={fieldErrors.endDate}>
                 <input aria-label="終了日" type="date" min={initialSeason.startDate} max={today} className={inputClass} value={endDate} onChange={(event) => setEndDate(event.target.value)} />
               </LifecycleField>

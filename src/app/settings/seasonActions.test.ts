@@ -115,6 +115,18 @@ describe("season lifecycle actions", () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["23P01", "validation", "前の終了日"],
+    ["23505", "conflict", "再読み込み"],
+  ])("保存時の重複と同時編集を区別する %s", async (code, reason, guidance) => {
+    mockRpc.mockResolvedValueOnce({ data: null, error: { code, message: "conflict" } });
+    const result = await startOrSwitchSeason({
+      expectedActiveSeasonId: null, expectedActiveSeasonUpdatedAt: null,
+      name: "Cut", phase: "Cut", startDate: "2026-04-01", targetDate: "2026-08-30", targetWeight: "68",
+    });
+    expect(result).toMatchObject({ ok: false, reason, error: expect.stringContaining(guidance) });
+  });
+
   it("開始体重なしを体重記録案内へ変換する", async () => {
     mockRpc.mockResolvedValue({
       data: null,
