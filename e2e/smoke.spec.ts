@@ -12,7 +12,7 @@
  */
 
 import { test, expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Response } from "@playwright/test";
 import { SMOKE_API, SMOKE_FOOD, smokeCredentials } from "./smokeEnv";
 
 const credentials = smokeCredentials(process.env);
@@ -55,8 +55,28 @@ async function login(page: Page): Promise<void> {
 }
 
 test("未認証時はログイン画面が表示される", async ({ page }) => {
-  await page.goto("/");
+  const initial = await page.goto("/");
   await expectLoginScreen(page);
+  if (!credentials) return;
+
+  async function checkPolicy(response: Response | null) {
+    if (!response) throw new Error("画面の応答がありません。");
+    const policy = response.headers()["content-security-policy"];
+    expect(policy?.split("; ").find(rule => rule.startsWith("connect-src"))).toBe(`connect-src 'self' ${SMOKE_API}`);
+    // 認証同期後に再描画される DOM ではなく、ヘッダーと同じ応答の HTML を照合する。
+    const html = await response.text();
+    const nonce = policy?.match(/'nonce-([^']+)'/)?.[1];
+    expect(nonce).toBeTruthy();
+    const scripts = html.split("</head>")[0]!.match(/<script\b[^>]*>/g) ?? [];
+    expect(scripts.some(tag => !tag.includes("src="))).toBe(true);
+    expect(scripts.every(tag => tag.includes(`nonce="${nonce}"`))).toBe(true);
+    return nonce;
+  }
+  const first = await checkPolicy(initial);
+  const refreshed = await page.reload();
+  await expectLoginScreen(page);
+  const second = await checkPolicy(refreshed);
+  expect(first === second).toBe(false);
 });
 
 for (const { path, navLabel } of MAIN_PAGES) {

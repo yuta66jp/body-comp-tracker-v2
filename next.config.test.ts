@@ -33,7 +33,7 @@ describe("next.config security headers", () => {
     expect(headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
     expect(headers.get("Permissions-Policy")).toContain("camera=()");
     expect(headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
-    expect(headers.get("Content-Security-Policy")).toContain("connect-src 'self' https://*.supabase.co wss://*.supabase.co");
+    expect(headers.get("Content-Security-Policy")).toContain("style-src 'self' 'unsafe-inline'");
   });
 
   it.each(["production", "development"] as const)("limits script-src in %s", async (mode) => {
@@ -70,13 +70,33 @@ describe("next.config security headers", () => {
     expect(headers.has("x-nonce")).toBe(false);
   });
 
+  const project = "https://sample-project.supabase.co";
   it.each([
-    { isolated: "true", vercel: undefined, expected: SMOKE_API },
-    { isolated: undefined, vercel: undefined, expected: "https://*.supabase.co wss://*.supabase.co" },
-    { isolated: "true", vercel: "1", expected: "https://*.supabase.co wss://*.supabase.co" },
-  ])("restricts connect-src to the matching environment %#", async ({ isolated, vercel, expected }) => {
+    { url: project, expected: project, mode: "production", vercel: "1" },
+    { url: project + "/", expected: project, mode: "development" },
+    { url: "https://Sample-Project.supabase.co:443/", expected: project },
+    { url: SMOKE_API, isolated: "true", expected: SMOKE_API },
+    { url: SMOKE_API, isolated: "true", ci: "false" },
+    { url: SMOKE_API, isolated: "true", vercel: "1" },
+    { url: SMOKE_API },
+    { url: project, isolated: "true" },
+    { url: undefined },
+    { url: "https://*.supabase.co" },
+    { url: "https://xn--a.supabase.co" },
+    { url: "http://sample-project.supabase.co" },
+    { url: "https://sample-project.supabase.co.example.test" },
+    { url: "https://user@sample-project.supabase.co" },
+    { url: project + ":8443" },
+    { url: project + "/path" },
+    { url: project + "?query" },
+    { url: project + "#fragment" },
+    { url: project + " https://other.example.test" },
+  ])("restricts connect-src to the matching environment %#", async ({
+    url, expected, isolated, vercel, mode = "production", ci = "true",
+  }) => {
     const env = jest.replaceProperty(process, "env", {
-      ...process.env, CI: "true", E2E_ISOLATED: isolated, VERCEL: vercel, NEXT_PUBLIC_SUPABASE_URL: SMOKE_API,
+      ...process.env, NODE_ENV: mode as NodeJS.ProcessEnv["NODE_ENV"], CI: ci,
+      E2E_ISOLATED: isolated, VERCEL: vercel, NEXT_PUBLIC_SUPABASE_URL: url,
     });
     try {
       await jest.isolateModulesAsync(async () => {
@@ -84,7 +104,8 @@ describe("next.config security headers", () => {
         const csp = securityHeaders.find(({ key }) => key === "Content-Security-Policy")?.value;
         const pageCsp = proxy(new NextRequest("https://example.test/")).headers.get("Content-Security-Policy");
         for (const policy of [csp, pageCsp]) {
-          expect(policy?.split("; ").find((rule) => rule.startsWith("connect-src"))).toBe(`connect-src 'self' ${expected}`);
+          const rules = policy?.split("; ").filter(rule => rule.startsWith("connect-src"));
+          expect(rules).toEqual([expected ? `connect-src 'self' ${expected}` : "connect-src 'self'"]);
         }
       });
     } finally {
