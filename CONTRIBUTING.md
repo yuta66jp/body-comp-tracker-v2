@@ -82,6 +82,15 @@ to verify both Jest projects and the existing coverage thresholds.
 - 更新 PR は対象ブランチ、配布元、リリースノート、直接・間接依存、ロックファイルの差分を確認する。通常のレビューと CI（Lint・型・テスト・ビルド・隔離 E2E）を通し、対象なら下記の依存監査も確認する。ML に関わる場合は架空データで互換性を確認する。
 - [Dependabot 起点のワークフロー](https://docs.github.com/en/code-security/dependabot/troubleshooting-dependabot/troubleshooting-dependabot-on-github-actions) には通常の Actions secrets が渡らない。検証できない場合はマージを保留し、権限を広げたり、本番の認証情報を渡したりしない。設定変更とは別に PR ごとにマージを判断し、反映後にアラートの解消を確認する。
 
+### GitHub Actions の参照更新（#1327）
+
+外部アクションは[公式の固定方法](https://docs.github.com/en/actions/reference/security/secure-use)に従い、`uses` に配布元の完全なコミット SHA を書き、行末のコメントに対応するリリース名を残す。実行するアクションと、それが導入するツールの版は別々に確認する。
+
+1. 月に一度と更新通知を受けたときに、担当者が `.github/workflows/` の参照と公式リポジトリのリリースを照合する。更新が必要なら対象と理由を Issue にまとめる。
+2. 配布元、リリース名、タグが指すコミット、前回からの差分を確認する。注釈付きタグはタグ自体の SHA ではなく参照先のコミットを使う。リリース名とタグ名が異なる場合は両方を確認する。
+3. 同じアクションの全参照とコメントを同じ PR で更新する。レビューでは実行条件・権限・認証情報の渡し方と、アクションの入力・実行環境の互換性を確認する。
+4. CI、隔離 E2E、対象の依存監査と ML ワークフローのテスト結果を確認する。動作確認のために実データを扱う定期処理を手動起動しない。
+
 ### 依存関係の点検（#807）
 
 GitHub Actions の **Dependency Audit** は、依存定義・CI / ML ワークフロー・監査処理を変更する `main` 向け PR、毎週月曜 07:17 JST、手動実行で動く。マージ時の二重実行は避ける。Dependabot の通知や CodeQL とは別に、ロックファイルとその時点で解決される Python の間接依存も確認する。
