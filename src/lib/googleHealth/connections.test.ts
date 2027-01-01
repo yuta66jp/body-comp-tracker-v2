@@ -13,6 +13,7 @@ jest.mock("./oauth", () => {
 });
 
 import {
+  deleteGoogleHealthConnection,
   markGoogleHealthConnectionSynced,
   resolveGoogleHealthStoredAccessToken,
   saveGoogleHealthOAuthConnection,
@@ -77,6 +78,16 @@ describe("Google Health connections", () => {
 
   afterEach(() => {
     process.env = originalEnv;
+  });
+
+  it("解除時は本人の連携情報だけを削除対象とし、保存済みの日次データには触れない", async () => {
+    const eq = jest.fn().mockResolvedValue({ error: null });
+    const from = jest.fn().mockReturnValue({ delete: () => ({ eq }) });
+    const schema = jest.fn().mockReturnValue({ from });
+    await deleteGoogleHealthConnection("user-id", { schema } as never);
+    expect(schema.mock.calls).toEqual([["private"]]);
+    expect(from.mock.calls).toEqual([["google_health_connections"]]);
+    expect(eq.mock.calls).toEqual([["user_id", "user-id"]]);
   });
 
   const newToken = {
