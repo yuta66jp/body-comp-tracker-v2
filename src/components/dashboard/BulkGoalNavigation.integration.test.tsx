@@ -186,6 +186,17 @@ describe("Cutの目標達成ナビの摂取量", () => {
     expect(screen.queryByText(/減量必要|推奨調整|調整後の試算|遅いため|停滞/)).toBeNull();
   });
 
+  it("減量目標より1 kg低い状態を遅れ・停滞や追加の調整として扱わない", () => {
+    const logs = makeLogs(0).map(log => ({ ...log, weight: 78 }));
+    const metrics = calcReadiness(logs, { contest_date: input.targetDate, goal_weight: 79 }, today);
+    expect(homeProgress(metrics, "Cut", 79)).toContain("目標を1.0 kg下回っています");
+    const { nav } = renderPanels({ logs, phase: "Cut", goal: 79 });
+    expect(nav.getByText(/目標を1.0 kg下回っています/)).toBeVisible();
+    expect(metricValue("目標との差")).toHaveTextContent("-1.0 kg");
+    expect(nav.queryByText("残り")).toBeNull();
+    expect(nav.queryByText(/遅れ気味|推奨調整|停滞中|調整後の試算/)).toBeNull();
+  });
+
   it("期限後に調整を提案しない", () => {
     renderCut(-1, 69.857, 2200);
     expect(screen.getByText("終了済")).toBeVisible();

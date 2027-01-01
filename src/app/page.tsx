@@ -196,6 +196,7 @@ export default async function DashboardPage() {
     slopePerDay30,
     goalWeight ?? null,
     today,
+    phase,
   );
   const daysNeeded =
     goalReachResult.status === "projected" && goalReachResult.date !== null

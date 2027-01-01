@@ -305,7 +305,7 @@ describe("calcGoalReachDate", () => {
 
   test("Bulk: gap < 0 なのに slope <= 0 → status=stalled", () => {
     // 体重が目標より下なのに減量中
-    const r = calcGoalReachDate(65.0, -0.05, 68.0, today);
+    const r = calcGoalReachDate(65.0, -0.05, 68.0, today, "Bulk");
     expect(r.status).toBe("stalled");
   });
 
@@ -335,7 +335,7 @@ describe("calcGoalReachDate", () => {
 
   test("Bulk: 目標より低く増量中 → status=projected", () => {
     // gap = 65 - 70 = -5, slope = +0.357 ≈ 5/14 → daysNeeded = 14
-    const r = calcGoalReachDate(65.0, 5 / 14, 70.0, today);
+    const r = calcGoalReachDate(65.0, 5 / 14, 70.0, today, "Bulk");
     expect(r.status).toBe("projected");
     expect(r.date).toBe("2026-03-29");
   });
@@ -534,9 +534,9 @@ describe("現在体重の基準日", () => {
   });
 });
 
-it.each([0.09, 0.10, 0.15, 0.20, -0.09, -0.10, -0.15, -0.20])(
-  "減量の到達予定とナビは丸め前の差 %f kg に同じ0.2kg未満の基準を使う", (gap) => {
-    const reached = Math.abs(gap) < 0.2;
+it.each([0.09, 0.10, 0.15, 0.20, 0.21, -0.09, -0.10, -0.15, -0.20, -0.21, -1])(
+  "減量の到達予定とナビは丸め前の差 %f kg に同じ減量方向の到達基準を使う", (gap) => {
+    const reached = gap < 0.2;
     expect(calcGoalStatus(0, -0.1, gap, 7) === "achieved").toBe(reached);
     expect(calcGoalReachDate(70 + gap, 0, 70, "2026-08-30").status === "achieved").toBe(reached);
   },

@@ -1,3 +1,4 @@
+import { isCutGoalAchieved } from "./calcReadiness";
 import type { Season, SeasonPhase } from "@/lib/domain/season";
 import type { CareerLog } from "@/lib/supabase/types";
 import type { SeasonHistoryDailyLog } from "@/lib/queries/dailyLogs";
@@ -48,7 +49,7 @@ function goalStatus(
 ): SeasonGoalStatus {
   if (targetWeight === null || actualWeight === null) return "unknown";
   return phase === "Cut"
-    ? actualWeight <= targetWeight + 0.05
+    ? isCutGoalAchieved(actualWeight - targetWeight)
       ? "achieved"
       : "not_achieved"
     : actualWeight >= targetWeight - 0.05

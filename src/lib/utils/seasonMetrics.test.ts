@@ -17,6 +17,11 @@ describe("seasonMetrics", () => {
     expect(formatMetric(metricDifference(a.change, b.change), true)).toBe("0.0");
   });
 
+  it.each([[79.1, "reached"], [79.2, "remaining"], [78.8, "exceeded"], [78, "exceeded"]] as const)(
+    "減量時は平均%s kgの目標帯と到達方向をホームに合わせる", (avg, status) => {
+      expect(seasonMetrics({ ...cut, targetWeight: 79 }, avg).goalStatus).toBe(status);
+    });
+
   it("増量では開始からの増加と目標までの残りを分ける", () => {
     const progress = seasonMetrics(bulk, 71.8);
     expect(progress.change).toBeCloseTo(1.8);
