@@ -230,6 +230,26 @@ it("重複・既存日・未来日を照合し、旧記録として集計され�
   expect(rows[1]?.calories).toBe(430);
 });
 
+it("新規日の末尾が登録条件を満たさない場合も最後の有効な同日行を1件だけ取り込む", async () => {
+  renderImport()([
+    "2026-04-01,70,1800,", "2026-04-01,71,2100,", "2026-04-01,,900,draft",
+    "2999-01-01,,410,draft", "2999-01-01,,,",
+  ], "log_date,weight,calories,nutrition_status");
+  expect(await screen.findByText(/旧記録として週集計に含まれる食事/)).toHaveTextContent("1件");
+  expect(screen.getByText(/同じ日付の行が 1 件重複/)).toBeVisible();
+  expect(screen.getByText(/2026-04-01 の新規登録には体重/)).toBeVisible();
+  expect(screen.getByText(/2999-01-01 の新規登録には食事予定/)).toBeVisible();
+  expect(screen.getByRole("cell", { name: "2100" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "予定" })).toBeVisible();
+  fireEvent.click(button(confirmName));
+  fireEvent.click(button("2件を取り込む"));
+  await screen.findByText("2 件をインポートしました");
+  expect(importDailyLogs).toHaveBeenCalledWith([
+    { log_date: "2026-04-01", weight: 71, calories: 2100, nutrition_status: null },
+    { log_date: "2999-01-01", calories: 410, nutrition_status: "draft" },
+  ]);
+});
+
 it("旧形式の復元前に週集計対象の件数を表示する", async () => {
   renderImport()(["2026-04-01,70,420", "2026-04-02,70,1800"], "log_date,weight,calories");
   expect(await screen.findByText(/旧記録として週集計に含まれる食事/)).toHaveTextContent("2件");

@@ -7,7 +7,7 @@
  * UI (ImportSection.tsx) から分離することでユニットテスト可能にする。
  */
 
-import type { ParsedRow } from "./csvParser";
+import { deduplicateByLogDate, type ParsedRow } from "./csvParser";
 import { isRecordedCalories } from "./nutritionRecord";
 
 export type ImportExistingDay = Pick<ParsedRow, "log_date" | "nutrition_status">;
@@ -16,20 +16,22 @@ export type ImportExistingDay = Pick<ParsedRow, "log_date" | "nutrition_status">
 export function reviewMealImport(rows: ParsedRow[], existing: ImportExistingDay[], today: string) {
   const statuses = new Map(existing.map(day => [day.log_date, day.nutrition_status]));
   const errors: string[] = [];
-  let legacyCount = 0;
-  const accepted = rows.filter(row => {
+  const valid = rows.filter(row => {
     const future = row.log_date > today;
     const hasMeal = isRecordedCalories(row.calories);
     if (!statuses.has(row.log_date) && (future ? !hasMeal : row.weight == null)) {
       errors.push(`${row.log_date} の新規登録には${future ? "食事予定" : "体重"}が必要です — スキップ`);
       return false;
     }
-    if (hasMeal && !future && row.nutrition_status == null && statuses.get(row.log_date) == null) {
-      legacyCount++;
-    }
     return true;
   });
-  return { accepted, errors, legacyCount };
+  // 新規日の登録条件を満たさない最終行で、同じ日の有効な行を失わないようにする。
+  const { deduped: accepted, duplicateCount } = deduplicateByLogDate(valid);
+  const legacyCount = accepted.filter(row =>
+    row.log_date <= today && isRecordedCalories(row.calories) &&
+    row.nutrition_status == null && statuses.get(row.log_date) == null
+  ).length;
+  return { accepted, errors, legacyCount, duplicateCount };
 }
 
 /** CSV インポートの事前集計結果 */
@@ -38,11 +40,7 @@ export interface ImportPreflightSummary {
   newCount: number;
   /** 既存データ更新予定件数（CSV 行のうち DB に既存の log_date） */
   updateCount: number;
-  /**
-   * スキップ予定件数。
-   * parseCSV の errors 件数（= 列数不足・日付フォーマット不正などパーサー段階で排除された行）。
-   * DB 側の重複や値の妥当性とは無関係。
-   */
+  /** CSV の形式・新規日の登録条件でスキップする行数。重複の除外件数は別に扱う。 */
   skipCount: number;
   /** CSV 内の log_date の最小値〜最大値。行順は問わず実際の min/max を使う */
   dateRange: { from: string; to: string } | null;
@@ -52,7 +50,7 @@ export interface ImportPreflightSummary {
  * CSV インポートの事前集計を計算する純粋関数。
  *
  * @param parsedRows      CSV パース成功行（log_date 必須、かつ deduplicateByLogDate で重複排除済みであること）
- * @param parseErrorCount CSV パースエラー行数（スキップ件数）
+ * @param parseErrorCount CSV 解析・照合でスキップする行数
  * @param existingDates   DB に存在する log_date の集合
  */
 export function computeImportPreflight(

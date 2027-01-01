@@ -4,7 +4,7 @@ import { useState, useRef } from "react";
 import { useSettingsRow } from "./settingsRow";
 import { Upload, FileText, CheckCircle2, AlertCircle, AlertTriangle, Loader2, X } from "lucide-react";
 import { fetchClientData } from "@/lib/clientData/fetchJson";
-import { parseCSV, deduplicateByLogDate } from "@/lib/utils/csvParser";
+import { parseCSV } from "@/lib/utils/csvParser";
 import type { ParsedRow, ParseResult } from "@/lib/utils/csvParser";
 import { computeImportPreflight, reviewMealImport, type ImportExistingDay } from "@/lib/utils/importPreflight";
 import { toJstDateStr } from "@/lib/utils/date";
@@ -93,14 +93,9 @@ export function ImportSection() {
       if (selection !== selectionRef.current) return;
       const text = ev.target?.result as string;
       const parseResult = parseCSV(text);
-      // 同一 CSV 内に同じ log_date が複数行ある場合、最後の行を採用して重複排除する。
-      // これにより preflight 件数・プレビュー key・実保存件数が一致する。
-      const { deduped, duplicateCount } = deduplicateByLogDate(parseResult.rows);
-      setCsvDuplicateCount(duplicateCount);
-      const deduped_result: ParseResult = { ...parseResult, rows: deduped };
-      setParsed(deduped_result);
-      if (deduped.length > 0) {
-        void runPreflight(selection, deduped, deduped_result.errors.length);
+      setParsed(parseResult);
+      if (parseResult.rows.length > 0) {
+        void runPreflight(selection, parseResult.rows, parseResult.errors.length);
       }
     };
     reader.readAsText(file, "utf-8");
@@ -132,10 +127,9 @@ export function ImportSection() {
       const data = await fetchClientData<ImportExistingDay[]>(`/api/client-data?${params}`);
       if (selection !== selectionRef.current) return;
       const existingDates = new Set(data.map(r => r.log_date));
-      const { accepted: rows, errors, legacyCount } = reviewMealImport(candidates, data, toJstDateStr());
-      if (errors.length) {
-        setParsed(current => current && { ...current, rows, errors: [...current.errors, ...errors] });
-      }
+      const { accepted: rows, errors, legacyCount, duplicateCount } = reviewMealImport(candidates, data, toJstDateStr());
+      setCsvDuplicateCount(duplicateCount);
+      setParsed(current => current && { ...current, rows, errors: [...current.errors, ...errors] });
       const updates = rows.filter(row => existingDates.has(row.log_date));
       const clearedFields = (Object.keys(fieldLabels) as (keyof typeof fieldLabels)[])
         .filter(key => updates.some(row => row[key] === null || (key.startsWith("is_") && row[key] === false)))
@@ -314,8 +308,8 @@ export function ImportSection() {
                 スキップされた行（{parsed.errors.length} 件）
               </p>
               <ul className="space-y-0.5 max-h-24 overflow-y-auto">
-                {parsed.errors.map((e) => (
-                  <li key={e} className="text-xs text-amber-600 dark:text-amber-400">{e}</li>
+                {parsed.errors.map((e, i) => (
+                  <li key={`${i}-${e}`} className="text-xs text-amber-600 dark:text-amber-400">{e}</li>
                 ))}
               </ul>
             </div>
@@ -327,7 +321,7 @@ export function ImportSection() {
               <p className="font-semibold mb-0.5">
                 同じ日付の行が {csvDuplicateCount} 件重複していました
               </p>
-              <p>各日付の最終値（最後に出現した行の値）を採用しました。件数はその後の数値に反映されています。</p>
+              <p>同じ日付では最後の有効な行だけを採用し、件数に反映しました。</p>
             </div>
           )}
 
@@ -337,7 +331,7 @@ export function ImportSection() {
           )}
 
           {/* プレビュー（最初の3行） */}
-          {parsed.rows.length > 0 && (
+          {preflight && parsed.rows.length > 0 && (
             <div role="region" tabIndex={0} aria-label="CSVの先頭3件までのプレビュー" className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-700">
               <table className="w-full min-w-[28rem] text-xs">
                 <thead className="bg-slate-50 border-b border-slate-100 dark:bg-slate-800 dark:border-slate-700">
