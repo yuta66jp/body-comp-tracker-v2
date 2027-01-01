@@ -104,7 +104,9 @@ describe("GoogleHealthSection", () => {
   });
 
   it("連携済みの場合は解除操作で未連携表示へ更新する", async () => {
-    const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true, json: async () => ({ ok: true, disconnected: true, revokeAttempted: true, revoked: true }),
+    });
     Object.defineProperty(global, "fetch", {
       value: fetchMock,
       writable: true,
@@ -132,10 +134,57 @@ describe("GoogleHealthSection", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith("/api/google-health/oauth/disconnect", { method: "POST" });
     });
-    expect(await screen.findByText("Google Health 連携を解除しました。")).toBeInTheDocument();
+    const message = await screen.findByRole("status");
+    expect(message).toHaveTextContent("同期を停止しました");
+    expect(message).toHaveTextContent("Google 側のアクセス権も解除しました");
+    expect(message).toHaveTextContent("保存済みの日次データは残ります");
+    expect(screen.queryByText(/リンク済みアプリ/)).toBeNull();
     expect(screen.getByText("未連携")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Google Health と接続" })).toBeInTheDocument();
   });
+
+  function confirmDisconnect() {
+    fireEvent.click(screen.getByRole("button", { name: "連携を解除" }));
+    fireEvent.click(screen.getByRole("button", { name: "解除を確定" }));
+  }
+
+  it.each([
+    [{ revokeAttempted: true, revoked: false }, "同期を停止しました"],
+    [{ revokeAttempted: false, revoked: false }, "同期を停止しました"],
+    [{ alreadyDisconnected: true, revoked: false }, "すでに連携が解除されています"],
+  ] as const)("Google 側の追加確認を案内する %j", async (result, expected) => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true, json: async () => ({ ok: true, disconnected: true, detail: "test-detail", ...result }),
+    });
+    render(<GoogleHealthSection initialStatus={makeStatus({ status: "connected" })} />);
+    fireEvent.click(screen.getByText("連携するデータと権限"));
+    confirmDisconnect();
+    const message = await screen.findByRole("status");
+    expect(message).toHaveTextContent(expected);
+    expect(message).toHaveTextContent("保存済みの日次データは残ります");
+    expect(message).not.toHaveTextContent("test-detail");
+    expect(screen.getByRole("link", { name: /リンク済みアプリ/ })).toHaveAttribute(
+      "href", "https://myaccount.google.com/linkedapps",
+    );
+    expect(screen.getByText("未連携")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Google Health と接続" })).toBeInTheDocument();
+  });
+
+  it.each([{ ok: false }, { ok: true, json: async () => ({ ok: true }) }])(
+    "停止を確認できない場合は再試行できる %#", async response => {
+      global.fetch = jest.fn().mockResolvedValueOnce(response).mockResolvedValueOnce({
+        ok: true, json: async () => ({ ok: true, disconnected: true, alreadyDisconnected: true }),
+      });
+      render(<GoogleHealthSection initialStatus={makeStatus({ status: "connected" })} />);
+      fireEvent.click(screen.getByText("連携するデータと権限"));
+      confirmDisconnect();
+      expect(await screen.findByRole("alert")).toHaveTextContent("もう一度");
+      expect(screen.queryByText("未連携")).toBeNull();
+      confirmDisconnect();
+      expect(await screen.findByRole("status")).toHaveTextContent("すでに連携が解除されています");
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
 
   it("連携済みの場合でも設定画面では同期ボタンを表示しない", () => {
     render(

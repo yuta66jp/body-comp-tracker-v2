@@ -33,21 +33,28 @@ export async function POST(request: NextRequest) {
 
   const client = createServiceRoleClient();
   const connection = await getGoogleHealthConnectionByUserId(user.id, client);
+  if (!connection) {
+    return NextResponse.json({
+      ok: true,
+      disconnected: true,
+      alreadyDisconnected: true,
+      revokeAttempted: false,
+      revoked: false,
+    });
+  }
+
   let revokeAttempted = false;
   let revoked = false;
-
-  if (connection) {
-    try {
-      const revokeToken = decryptGoogleHealthConnectionRevokeToken(connection);
-      if (revokeToken) {
-        revokeAttempted = true;
-        const revokeResult = await revokeGoogleHealthOAuthToken({ token: revokeToken });
-        revoked = revokeResult.ok;
-      }
-    } catch {
-      revokeAttempted = false;
-      revoked = false;
+  try {
+    const revokeToken = decryptGoogleHealthConnectionRevokeToken(connection);
+    if (revokeToken) {
+      revokeAttempted = true;
+      const revokeResult = await revokeGoogleHealthOAuthToken({ token: revokeToken });
+      revoked = revokeResult.ok;
     }
+  } catch {
+    // Google 側の結果を確認できなくてもアプリでの同期は停止する。
+    revoked = false;
   }
 
   await deleteGoogleHealthConnection(user.id, client);

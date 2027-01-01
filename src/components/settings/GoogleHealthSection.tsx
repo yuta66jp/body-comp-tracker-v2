@@ -18,6 +18,7 @@ type GoogleHealthSectionProps = {
 };
 
 type ActionPhase = "idle" | "refreshing" | "disconnecting";
+type DisconnectResult = "revoked" | "check_google" | "already_disconnected";
 
 const STATUS_LABELS: Record<GoogleHealthStatusSnapshot["status"], {
   label: string;
@@ -143,7 +144,7 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
   const [notice, setNotice] = useState(() => getOAuthNotice(params.getAll("google_health"), initialStatus.status));
   const [status, setStatus] = useState<GoogleHealthStatusSnapshot>(initialStatus);
   const [phase, setPhase] = useState<ActionPhase>("idle");
-  const [message, setMessage] = useState<string | null>(null);
+  const [disconnectResult, setDisconnectResult] = useState<DisconnectResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const isWorking = phase !== "idle";
@@ -171,7 +172,7 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
   async function refreshStatus() {
     setPhase("refreshing");
     setNotice(null);
-    setMessage(null);
+    setDisconnectResult(null);
     setErrorMessage(null);
 
     try {
@@ -189,7 +190,7 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
     setConfirming(false);
     setPhase("disconnecting");
     setNotice(null);
-    setMessage(null);
+    setDisconnectResult(null);
     setErrorMessage(null);
 
     try {
@@ -197,10 +198,15 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
       if (!response.ok) {
         throw new Error("disconnect_failed");
       }
+      const body = await response.json();
+      if (body?.ok !== true || body.disconnected !== true) {
+        throw new Error("disconnect_unconfirmed");
+      }
       setStatus((current) => buildDisconnectedStatus(current));
-      setMessage("Google Health 連携を解除しました。");
+      setDisconnectResult(body.alreadyDisconnected === true ? "already_disconnected"
+        : body.revokeAttempted === true && body.revoked === true ? "revoked" : "check_google");
     } catch {
-      setErrorMessage("Google Health 連携の解除に失敗しました。");
+      setErrorMessage("同期の停止を確認できませんでした。時間をおいて、もう一度「連携を解除」を押してください。");
     } finally {
       setPhase("idle");
     }
@@ -223,7 +229,22 @@ export function GoogleHealthSection({ initialStatus }: GoogleHealthSectionProps)
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-900">
       {notice && <p role="status" className="rounded-xl bg-blue-50 p-3 dark:bg-blue-950">{notice}</p>}
-      {message && <p role="status" className="text-emerald-700 dark:text-emerald-300">{message}</p>}
+      {disconnectResult && (
+        <p role="status" className="rounded-xl bg-blue-50 p-3 dark:bg-blue-950">
+          {disconnectResult === "already_disconnected"
+            ? "このアプリではすでに連携が解除されています。"
+            : "このアプリでの同期を停止しました。"}
+          保存済みの日次データは残ります。
+          {disconnectResult === "revoked" ? "Google 側のアクセス権も解除しました。" : (
+            <>
+              Google 側の解除は確認できていません。
+              <a className="font-semibold underline" href="https://myaccount.google.com/linkedapps"
+                target="_blank" rel="noopener noreferrer">Google アカウントのリンク済みアプリ</a>
+              を開き、このアプリにアクセス権が残っていれば削除してください。
+            </>
+          )}
+        </p>
+      )}
       {errorMessage && <p role="alert" className="text-rose-700 dark:text-rose-300">{errorMessage}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-semibold">接続状態</h3>

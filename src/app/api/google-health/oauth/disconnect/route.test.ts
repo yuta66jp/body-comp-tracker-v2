@@ -97,7 +97,30 @@ describe("POST /api/google-health/oauth/disconnect", () => {
     expect(JSON.stringify(body)).not.toContain("refresh-token");
   });
 
-  it("revoke が失敗しても connection は削除する", async () => {
+  it("解除済みの場合は再処理せず、Google の許可状態を断定しない", async () => {
+    mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
+    mockGetConnection.mockResolvedValue(null);
+    const response = await POST(makeRequest("http://localhost"));
+    expect(await response.json()).toEqual({
+      ok: true, disconnected: true, alreadyDisconnected: true, revokeAttempted: false, revoked: false,
+    });
+    expect(mockRevokeToken).not.toHaveBeenCalled();
+    expect(mockDeleteConnection).not.toHaveBeenCalled();
+  });
+
+  it.each([400, null])("Google の解除を確認できない場合も同期を停止する (%s)", async status => {
+    mockGetCurrentUser.mockResolvedValue({ id: "user-id" });
+    mockGetConnection.mockResolvedValue({});
+    mockDecryptRevokeToken.mockReturnValue("fixture");
+    mockRevokeToken.mockResolvedValue({ ok: false, status, detail: "test-detail" });
+    const response = await POST(makeRequest("http://localhost"));
+    expect(await response.json()).toEqual({
+      ok: true, disconnected: true, revokeAttempted: true, revoked: false,
+    });
+    expect(mockDeleteConnection).toHaveBeenCalledWith("user-id", { kind: "service-role-client" });
+  });
+
+  it("revoke に使えるトークンがなくても connection は削除する", async () => {
     mockGetCurrentUser.mockResolvedValue({ id: "user-id", email: "owner@example.com" });
     mockGetConnection.mockResolvedValue({ encrypted_access_token: null, encrypted_refresh_token: null });
     mockDecryptRevokeToken.mockReturnValue(null);
