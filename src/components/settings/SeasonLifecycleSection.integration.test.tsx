@@ -103,6 +103,34 @@ describe("SeasonLifecycleSection", () => {
     });
   });
 
+  it.each([
+    ["Cut", "81", "高く", null, "このまま開始する"],
+    ["Bulk", "79", "低く", activeSeason, "このまま切り替える"],
+  ] as const)("%sの逆方向目標は入力の見直しと続行を選べる", async (phase, target, direction, season, submit) => {
+    render(<SeasonLifecycleSection initialSeason={season}
+      weightLogs={[{ log_date: "2026-04-01", weight: 80 }]} today="2026-04-01" />);
+    if (season) fireEvent.click(screen.getByText("シーズン管理"));
+    fireEvent.click(screen.getByRole("button", { name: season ? "次のシーズンを開始" : "シーズンを開始" }));
+    fireEvent.change(screen.getByLabelText("新しいシーズン名"), { target: { value: "新シーズン" } });
+    fireEvent.change(screen.getByLabelText("新しいフェーズ"), { target: { value: phase } });
+    fireEvent.change(screen.getByLabelText("新しい目標日"), { target: { value: "2026-08-31" } });
+    const confirm = (value: string) => {
+      fireEvent.change(screen.getByLabelText("新しい目標体重"), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "内容を確認" }));
+    };
+    confirm(target);
+    expect(screen.getByRole("alert")).toHaveTextContent(`目標体重（${target} kg）が開始体重（80 kg）より${direction}`);
+    fireEvent.click(screen.getByRole("button", { name: "見直す" }));
+    expect(mockStart).not.toHaveBeenCalled();
+    confirm("80");
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    confirm(target);
+    fireEvent.click(screen.getByRole("button", { name: submit }));
+    await waitFor(() => expect(mockStart).toHaveBeenCalledTimes(1));
+    expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ phase, targetWeight: target }));
+  });
+
   it("前日の記録しかない場合はBulk開始へ進めず、Cutは直近値を使える", () => {
     render(<SeasonLifecycleSection initialSeason={null}
       weightLogs={[{ log_date: "2026-03-31", weight: 75.2 }]} today="2026-04-01" />);
