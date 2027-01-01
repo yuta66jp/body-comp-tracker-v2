@@ -26,7 +26,7 @@ import { calcWeightTrend } from "@/lib/utils/calcTrend";
 import { buildMonthlyGoalPlan } from "@/lib/utils/monthlyGoalPlan";
 import { buildMonthlyGoalSummaryRows, buildMonthlyGoalComparisonRows } from "@/lib/utils/monthlyGoalVisualization";
 import { calcMonthlyBehaviorStats } from "@/lib/utils/calcMonthlyBehaviorStats";
-import { isRecordedCalories } from "@/lib/utils/nutritionRecord";
+import { isRecordedCalories, weeklyNutrition } from "@/lib/utils/nutritionRecord";
 import { buildMonthlySeasonSummary, buildSeasonMap } from "@/lib/utils/monthlySeasonSummary";
 import { fetchDashboardDailyLogs, fetchDashboardPredictions } from "@/lib/queries/dailyLogs";
 import { fetchSeasons, selectActiveSeason } from "@/lib/queries/seasons";
