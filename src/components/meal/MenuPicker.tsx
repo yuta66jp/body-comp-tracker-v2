@@ -13,7 +13,7 @@ interface MenuPickerProps {
 }
 
 export function MenuPicker({ foods, onAddSet }: MenuPickerProps) {
-  const { data: menus = [], isLoading, error } = useMenuList();
+  const { data: menus = [], isLoading, isValidating, error } = useMenuList();
   const [query, setQuery] = useState("");
 
   const foodMap = useMemo(
@@ -42,8 +42,8 @@ export function MenuPicker({ foods, onAddSet }: MenuPickerProps) {
 
       {error ? (
         <p role="alert">セットメニューを取得できませんでした。</p>
-      ) : isLoading ? (
-        <p className="py-4 text-center text-sm text-gray-400 dark:text-slate-500">読み込み中...</p>
+      ) : isLoading || isValidating ? (
+        <p role="status" className="py-4 text-center text-sm text-gray-400 dark:text-slate-500">セットの内容を確認中...</p>
       ) : filtered.length === 0 ? (
         <p className="py-4 text-center text-sm text-gray-400 dark:text-slate-500">
           {menus.length === 0 ? "セットメニューが未登録です（食品DBから追加できます）" : "該当なし"}
