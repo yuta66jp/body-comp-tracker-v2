@@ -5,6 +5,7 @@ import { categoryFilter, categoryLabel, categoryOptions } from "@/lib/foodCatego
 import type { FoodMaster } from "@/lib/supabase/types";
 import { matchesName } from "./useCatalog";
 import { displayNutrient } from "./foodConversion";
+import { foodUnit } from "@/lib/foodNutrition";
 import { RegisterIngredient } from "./FoodsControls";
 
 export interface IngredientPickerHandle {
@@ -112,7 +113,7 @@ export function IngredientPicker({ label, foods, selected, query, onQuery, onSel
               key={food.name} onMouseDown={event => event.preventDefault()} onClick={() => select(food.name)}
               className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-2 px-3 py-1 text-left hover:bg-slate-100 aria-selected:bg-blue-50 dark:hover:bg-slate-700 dark:aria-selected:bg-blue-950">
               <span className="min-w-0 [overflow-wrap:anywhere]">{food.name}</span>
-              <span className="text-xs">{displayNutrient(food.calories)} kcal / 100g</span>
+              <span className="text-xs">{displayNutrient(food.calories)} kcal / 100{foodUnit(food)}</span>
             </button>
           ))}
         </div>

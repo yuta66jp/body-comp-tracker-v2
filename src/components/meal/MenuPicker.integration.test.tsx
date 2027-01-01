@@ -36,6 +36,15 @@ it.each([
   expect(onAddSet).not.toHaveBeenCalled();
 });
 
+it("マスタだけ単位が変わった場合は対象と修正方法を示して一括追加を止める", () => {
+  mockFoods.mockReturnValue({ data: [rice, { ...fish, unit: "mL" }] });
+  const { onAddSet } = open();
+  expect(screen.getByText(/単位が一致しません：魚/)).toBeVisible();
+  expect(screen.getByText(/食品DBでセットの材料と分量を修正/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "まとめて追加" }));
+  expect(onAddSet).not.toHaveBeenCalled();
+});
+
 it("全品が揃った場合は表示に使った食品と分量を追加する", () => {
   mockFoods.mockReturnValue({ data: [rice, fish] });
   const { onAddSet } = open();
@@ -57,6 +66,23 @@ it.each([
   expect(screen.getByText(message)).toBeVisible();
   expect(screen.queryByText(/見つからない食品/)).toBeNull();
   expect(screen.queryByText("まとめて追加")).toBeNull();
+});
+
+it("旧形式のgと明示したmLを混在でき、未知・異単位の同名材料を含むセットは全行保留する", () => {
+  const base = { id: "1", category: null, protein: 1, fat: 0, carbs: 0, created_at: null };
+  const drink = { ...base, name: "飲料", calories: 50, unit: "mL" as const };
+  const solid = { ...base, name: "食品", calories: 30 };
+  const foods = new Map([[drink.name, drink], [solid.name, solid]]);
+  const legacy = { name: solid.name, amount: 100 };
+  const liquid = { name: drink.name, amount: 150, unit: "mL" as const };
+  expect(resolveMenu([legacy, liquid, liquid], foods)).toMatchObject({
+    items: [{ food: solid, grams: 100 }, { food: drink, grams: 300 }],
+    totals: { calories: 180 },
+  });
+  for (const unit of ["L", "g", undefined, null]) {
+    const result = resolveMenu([legacy, liquid, { ...liquid, unit: unit as "g" }], foods);
+    expect(result).toMatchObject({ items: [], totals: null, mismatched: [drink.name] });
+  }
 });
 
 it("同名の分量は丸める前に合算し、0 kcalの食品は欠落として扱わない", () => {

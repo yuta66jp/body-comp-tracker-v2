@@ -51,7 +51,7 @@ export function MenuPicker({ foods, onAddSet }: MenuPickerProps) {
       ) : (
         <ul className="max-h-56 overflow-y-auto rounded-lg border border-gray-100 bg-white dark:border-slate-700 dark:bg-slate-900">
           {filtered.map((menu) => {
-            const { items, missing, totals } = resolveMenu(menu.recipe, foodMap);
+            const { items, missing, mismatched, totals } = resolveMenu(menu.recipe, foodMap);
             const canAdd = totals !== null;
             return (
               <li
@@ -63,8 +63,13 @@ export function MenuPicker({ foods, onAddSet }: MenuPickerProps) {
                   <p className="text-xs text-gray-400 dark:text-slate-500">
                     {canAdd
                       ? `${items.length} 品 | 計 ${totals.calories} kcal`
-                      : missing.length > 0 ? `追加できません。見つからない食品：${missing.join("、")}` : menu.recipe.length ? "材料の分量を確認してください" : "食品が未登録です"}
+                      : missing.length > 0 ? `追加できません。見つからない食品：${missing.join("、")}`
+                      : !mismatched.length && (menu.recipe.length ? "材料の分量を確認してください" : "食品が未登録です")}
                   </p>
+                  {mismatched.length > 0 && <p className="break-words text-xs text-amber-700 dark:text-amber-300">
+                    単位が一致しません：{mismatched.join("、")}
+                  </p>}
+                  {!canAdd && <p className="text-xs">食品DBでセットの材料と分量を修正してください。</p>}
                 </div>
                 <button
                   disabled={!canAdd}

@@ -5,7 +5,8 @@ import { AUTH_REQUIRED_MESSAGE, isAuthRequiredError } from "@/lib/auth/actionErr
 import { foodInputError, foodUnit } from "@/lib/foodNutrition";
 import { revalidateAfterFoodMutation } from "@/lib/cache/revalidate";
 import type { Database, Json } from "@/lib/supabase/types";
-import { MENU_AMOUNT_ERROR, validMenuAmounts } from "@/lib/schemas/menuAmount";
+import { MENU_AMOUNT_ERROR, menuUnit, validMenuAmounts } from "@/lib/schemas/menuAmount";
+import { VOLUME_ENABLED } from "@/lib/foodNutrition";
 import type { RecipeItem } from "@/lib/supabase/types";
 
 type FoodMasterInsert = Database["public"]["Tables"]["food_master"]["Insert"];
@@ -100,11 +101,20 @@ export async function deleteFood(name: string): Promise<FoodActionResult> {
 
 async function checkMenuFoods(supabase: Awaited<ReturnType<typeof createClient>>, userId: string, recipe: RecipeItem[]) {
   if (!recipe.length) return "1品以上追加してください";
+  if (!VOLUME_ENABLED && recipe.some(item => item.unit === "mL")) return "mLでの保存は現在利用できません。";
   const names = [...new Set(recipe.map(item => item.name))];
-  const { data, error } = await supabase.from("food_master").select("name").eq("user_id", userId).in("name", names);
+  const { data, error } = await supabase.from("food_master").select("*").eq("user_id", userId).in("name", names);
   if (error) return "食品の確認に失敗しました。再試行してください。";
-  if (names.some(name => !data?.some(row => row.name === name))) return "見つからない食品があります。材料を修正してください。";
+  for (const item of recipe) {
+    const food = data?.find(row => row.name === item.name);
+    if (!food) return `「${item.name}」が見つかりません。材料を修正してください。`;
+    if (menuUnit(food) !== menuUnit(item)) return `「${item.name}」の単位が異なります。再読込して材料を選び直してください。`;
+  }
   return null;
+}
+
+function storedMenu(recipe: RecipeItem[]): Json {
+  return recipe.map(({ name, amount, unit }) => ({ name, amount, unit: unit ?? "g" }));
 }
 
 /** menu_master への insert（新規作成） */
@@ -122,7 +132,7 @@ export async function insertMenu(payload: {
   const { error } = await supabase.from("menu_master").insert({
     user_id: auth.userId,
     name: payload.name,
-    recipe: payload.recipe as unknown as Json,
+    recipe: storedMenu(payload.recipe),
   });
   if (!error) revalidateAfterFoodMutation();
   return { error: error?.message ?? null };
@@ -142,7 +152,7 @@ export async function updateMenu(
   if (issue) return { error: issue };
   const { data, error } = await supabase
     .from("menu_master")
-    .update({ name: payload.name, recipe: payload.recipe as unknown as Json })
+    .update({ name: payload.name, recipe: storedMenu(payload.recipe) })
     .eq("user_id", auth.userId)
     .eq("name", originalName).select("name").maybeSingle();
   if (error || !data) return { error: error?.message ?? "変更対象のセットが見つかりません。" };
