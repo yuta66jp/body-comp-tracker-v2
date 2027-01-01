@@ -111,6 +111,9 @@ describe("週次のペースと所見", () => {
     expect(weekly).toHaveTextContent(label);
     expect(weekly).not.toHaveTextContent(/順調に減量中|横ばい傾向/);
     expect(weekly).toHaveTextContent("直近14日で体重測定14日");
+    const metrics = calcReadiness(makeLogs(gain), { contest_date: "2026-09-01", goal_weight: 68 }, today);
+    expect(homeProgress(metrics, "Cut", 68)).not.toContain("順調");
+    if (gain < 0) expect(homeProgress(metrics, "Cut", 68)).toContain("速すぎ");
   });
   it("シーズンを取得できないときは実測と判定待ちを示す", () => {
     const logs = makeLogs(0.7);

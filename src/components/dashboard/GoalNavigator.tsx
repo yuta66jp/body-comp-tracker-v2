@@ -63,7 +63,7 @@ const STATUS_CONFIG = {
     icon: CheckCircle2,
   },
   on_track: {
-    label: "順調",
+    label: "必要ペース以上",
     color: "text-emerald-600 dark:text-emerald-400",
     bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-700/50",
     icon: CheckCircle2,
