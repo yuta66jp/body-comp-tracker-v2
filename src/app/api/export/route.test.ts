@@ -93,39 +93,55 @@ function makeRequest(params: Record<string, string>): NextRequest {
 }
 
 describe("GET /api/export — バリデーション", () => {
+  it("予測の取得エラーを固定の応答にする", async () => {
+    const query = makeChainableQuery({ data: null, error: { message: "internal-detail" } });
+    mockCreateClient.mockResolvedValueOnce({ from: () => query });
+    const response = await GET(makeRequest({ table: "predictions" }));
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "データを取得できませんでした。時間をおいて再試行してください。" });
+    expect(response.headers.has("Content-Disposition")).toBe(false);
+  });
+
+  it("例外時も CSV を返さず再試行を案内する", async () => {
+    mockCreateClient.mockRejectedValueOnce(new Error("internal-detail"));
+    const response = await GET(makeRequest({ table: "daily_logs" }));
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "データを取得できませんでした。時間をおいて再試行してください。" });
+  });
+
   it("未知の table は 400 を返す", async () => {
     const res = await GET(makeRequest({ table: "unknown_table" }));
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error).toBe("Invalid table");
+    expect(body.error).toBe("対象のデータや日付を確認してください。");
   });
 
   it("table=settings は許可外なので 400 を返す", async () => {
     const res = await GET(makeRequest({ table: "settings" }));
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error).toBe("Invalid table");
+    expect(body.error).toBe("対象のデータや日付を確認してください。");
   });
 
   it("start が不正フォーマットのとき 400 を返す", async () => {
     const res = await GET(makeRequest({ table: "daily_logs", start: "2026/03/01" }));
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error).toBe("Invalid start date");
+    expect(body.error).toBe("対象のデータや日付を確認してください。");
   });
 
   it("end が不正フォーマットのとき 400 を返す", async () => {
     const res = await GET(makeRequest({ table: "daily_logs", end: "not-a-date" }));
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error).toBe("Invalid end date");
+    expect(body.error).toBe("対象のデータや日付を確認してください。");
   });
 
   it("start が存在しない日付のとき 400 を返す", async () => {
     const res = await GET(makeRequest({ table: "daily_logs", start: "2026-02-29" }));
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error).toBe("Invalid start date");
+    expect(body.error).toBe("対象のデータや日付を確認してください。");
   });
 
   it("start 未指定（空文字）はバリデーションをスキップする（isValidDateParam の空文字テストで担保）", () => {
@@ -237,7 +253,7 @@ describe("GET /api/export — daily_logs + Google Health CSV", () => {
     });
     const res = await GET(makeRequest({ table: "daily_logs", start: "2026-04-01", end: "2026-04-30" }));
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: "offline" });
+    expect(await res.json()).toEqual({ error: "データを取得できませんでした。時間をおいて再試行してください。" });
     expect(partial.gte).toHaveBeenCalledTimes(2);
     expect(partial.lte).toHaveBeenCalledTimes(2);
   });
@@ -373,6 +389,6 @@ describe("GET /api/export — 食品CSV", () => {
     mockCreateClient.mockReturnValue({ from: () => query });
     const res = await GET(makeRequest({ table: "food_master" }));
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: "offline" });
+    expect(await res.json()).toEqual({ error: "データを取得できませんでした。時間をおいて再試行してください。" });
   });
 });

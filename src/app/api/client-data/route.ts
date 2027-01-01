@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { dataError } from "../dataError";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { readLatestPredictions } from "@/lib/queries/dailyLogs";
 import { fetchAllPages } from "@/lib/queries/fetchAllPages";
@@ -21,26 +22,33 @@ function isResource(value: string): value is ClientDataResource {
 }
 
 export async function GET(request: NextRequest) {
+  try {
+    return await readClientData(request);
+  } catch {
+    return dataError(500);
+  }
+}
+
+async function readClientData(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return dataError(401);
   }
 
   const resource = request.nextUrl.searchParams.get("resource") ?? "";
   if (!isResource(resource)) {
-    return NextResponse.json({ error: "Invalid resource" }, { status: 400 });
+    return dataError(400);
   }
 
   // 単位未対応のタブでmLをgとして扱わない。旧データだけなら従来の取得を許可する。
   const legacy = request.nextUrl.searchParams.get("units") !== "1";
-  const reload = () => NextResponse.json({ error: "単位に対応した画面を再読み込みしてください。" }, { status: 409 });
 
   if (resource === "recipe_master") {
     const result = await fetchRecipes();
-    if (legacy && result.kind === "ok" && result.data.some(row => row.ingredients.some(item => item.unit === "mL"))) return reload();
+    if (legacy && result.kind === "ok" && result.data.some(row => row.ingredients.some(item => item.unit === "mL"))) return dataError(409);
     return result.kind === "ok"
       ? NextResponse.json({ data: result.data })
-      : NextResponse.json({ error: result.message }, { status: 500 });
+      : dataError(500);
   }
 
   const supabase = await createClient();
@@ -49,14 +57,14 @@ export async function GET(request: NextRequest) {
     const date = request.nextUrl.searchParams.get("date") ?? "";
     if (date) {
       if (!isValidDateParam(date)) {
-        return NextResponse.json({ error: "Invalid date" }, { status: 400 });
+        return dataError(400);
       }
       const { data, error } = await supabase
         .from("daily_logs")
         .select("*")
         .eq("log_date", date)
         .limit(1);
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (error) return dataError(500);
       return NextResponse.json({ data: data?.[0] ?? null });
     }
 
@@ -65,7 +73,7 @@ export async function GET(request: NextRequest) {
       .select("*")
       .order("log_date", { ascending: false })
       .limit(200);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return dataError(500);
     return NextResponse.json({ data: data ?? [] });
   }
 
@@ -74,8 +82,8 @@ export async function GET(request: NextRequest) {
       .from("food_master")
       .select("*")
       .order("name", { ascending: true });
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    if (legacy && data?.some(food => food.unit === "mL")) return reload();
+    if (error) return dataError(500);
+    if (legacy && data?.some(food => food.unit === "mL")) return dataError(409);
     return NextResponse.json({ data: data ?? [] });
   }
 
@@ -84,23 +92,23 @@ export async function GET(request: NextRequest) {
       .from("menu_master")
       .select("name, recipe")
       .order("name", { ascending: true });
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return dataError(500);
     if (legacy && data?.some(row => Array.isArray(row.recipe) && row.recipe.some(item =>
       item && typeof item === "object" && "unit" in item && item.unit === "mL"
-    ))) return reload();
+    ))) return dataError(409);
     return NextResponse.json({ data: data ?? [] });
   }
 
   if (resource === "predictions") {
     const { data, error } = await readLatestPredictions(supabase);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return dataError(500);
     return NextResponse.json({ data: data ?? [] });
   }
 
   const start = request.nextUrl.searchParams.get("start") ?? "";
   const end = request.nextUrl.searchParams.get("end") ?? "";
   if (!isValidDateParam(start) || !isValidDateParam(end)) {
-    return NextResponse.json({ error: "Invalid date range" }, { status: 400 });
+    return dataError(400);
   }
 
   const { data, error } = await fetchAllPages((from, to) =>
@@ -112,6 +120,6 @@ export async function GET(request: NextRequest) {
       .order("log_date", { ascending: true })
       .range(from, to)
   );
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return dataError(500);
   return NextResponse.json({ data: data ?? [] });
 }

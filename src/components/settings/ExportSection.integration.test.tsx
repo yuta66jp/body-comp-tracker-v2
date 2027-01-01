@@ -1,9 +1,28 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ExportSection } from "./ExportSection";
 
-afterEach(() => jest.restoreAllMocks());
+const fetchMock = jest.fn();
+function csv(filename: string) {
+  return {
+    ok: true,
+    headers: new Headers({ "Content-Disposition": `attachment; filename="${filename}"`, "Content-Type": "text/csv; charset=utf-8" }),
+    blob: async () => new Blob(["csv"]),
+  };
+}
 
-it("空欄と逆転では取得せず、同日の両端を指定して1回だけ取得する", () => {
+beforeEach(() => {
+  global.fetch = fetchMock.mockReset();
+  URL.createObjectURL = jest.fn(() => "blob:csv");
+  URL.revokeObjectURL = jest.fn();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  Reflect.deleteProperty(global, "fetch");
+});
+
+it("空欄と逆転では取得せず、同日の両端を指定して1回だけ取得する", async () => {
+  fetchMock.mockResolvedValueOnce(csv("bodymake_log_2026-04-02_2026-04-02.csv"));
   const click = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   render(<ExportSection />);
   const start = screen.getByLabelText("開始日");
@@ -20,11 +39,15 @@ it("空欄と逆転では取得せず、同日の両端を指定して1回だけ
   fireEvent.click(screen.getByText("書き出し内容を確認"));
   expect(click).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("CSVを書き出す"));
-  expect(click).toHaveBeenCalledTimes(1);
-  expect(click.mock.instances[0]).toHaveAttribute("href", "/api/export?table=daily_logs&start=2026-04-02&end=2026-04-02");
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledWith("/api/export?table=daily_logs&start=2026-04-02&end=2026-04-02");
+  expect(click.mock.instances[0]).toHaveAttribute("href", "blob:csv");
+  expect(click.mock.instances[0]).toHaveAttribute("download", "bodymake_log_2026-04-02_2026-04-02.csv");
 });
 
-it.each(["food_master", "predictions"])("対象を%sに変えたら期間を送らず確認もやり直す", table => {
+it.each(["food_master", "predictions"])("対象を%sに変えたら期間を送らず確認もやり直す", async table => {
+  fetchMock.mockResolvedValueOnce(csv(table + ".csv"));
   const click = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   render(<ExportSection />);
   fireEvent.click(screen.getByText("書き出し内容を確認"));
@@ -34,5 +57,26 @@ it.each(["food_master", "predictions"])("対象を%sに変えたら期間を送�
   fireEvent.click(screen.getByText("書き出し内容を確認"));
   expect(screen.getByRole("status")).toHaveTextContent("全件");
   fireEvent.click(screen.getByText("CSVを書き出す"));
-  expect(click.mock.instances[0]).toHaveAttribute("href", "/api/export?table=" + table);
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  expect(fetchMock).toHaveBeenCalledWith("/api/export?table=" + table);
+  expect(click.mock.instances[0]).toHaveAttribute("download", table + ".csv");
+});
+
+it.each([
+  [400, "日付を確認"],
+  [401, "ログインし直してください"],
+  [500, "再試行"],
+] as const)("失敗時 (%s) は案内を出し再試行できる", async (status, guidance) => {
+  const click = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  fetchMock.mockResolvedValueOnce({ ok: false, status, json: async () => ({ error: "internal-detail" }) })
+    .mockResolvedValueOnce(csv("bodymake_log_all_all.csv"));
+  render(<ExportSection />);
+  fireEvent.click(screen.getByText("書き出し内容を確認"));
+  fireEvent.click(screen.getByText("CSVを書き出す"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(guidance);
+  expect(screen.queryByText(/internal-detail/)).toBeNull();
+  expect(click).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("CSVを書き出す"));
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole("alert")).toBeNull();
 });

@@ -37,7 +37,15 @@ describe("GET /api/client-data", () => {
     const response = await GET(makeRequest({ resource: "daily_logs" }));
 
     expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "ログインし直してください" });
     expect(mockCreateClient).not.toHaveBeenCalled();
+  });
+
+  it("例外が起きた場合も固定のメッセージだけを返す", async () => {
+    mockGetCurrentUser.mockRejectedValueOnce(new Error("internal-detail"));
+    const response = await GET(makeRequest({ resource: "food_master" }));
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "データを取得できませんでした。時間をおいて再試行してください。" });
   });
 
   it("rejects unknown resources", async () => {
@@ -64,7 +72,7 @@ describe("GET /api/client-data", () => {
     (fetchRecipes as jest.Mock).mockResolvedValue(result);
     const response = await GET(makeRequest({ resource: "recipe_master" }));
     expect(response.status).toBe(status);
-    expect(await response.json()).toEqual(status === 200 ? { data: [TEST_RECIPE] } : { error: "取得失敗" });
+    expect(await response.json()).toEqual(status === 200 ? { data: [TEST_RECIPE] } : { error: "データを取得できませんでした。時間をおいて再試行してください。" });
   });
 
   it.each(["food_master", "menu_master", "recipe_master"])("旧画面にはmLを含む%sを渡さない", async resource => {
@@ -155,7 +163,9 @@ describe("GET /api/client-data", () => {
     expect(await (await request()).json()).toEqual({ data: [...first.data, ...last.data] });
     expect(query.select).toHaveBeenCalledWith("log_date,nutrition_status", { count: "exact" });
     expect(query.order).toHaveBeenCalledWith("log_date", { ascending: true });
-    expect((await request()).status).toBe(500);
+    const failure = await request();
+    expect(failure.status).toBe(500);
+    expect(await failure.json()).toEqual({ error: "データを取得できませんでした。時間をおいて再試行してください。" });
   });
 
   it("validates date range for daily_log_dates", async () => {
