@@ -5,11 +5,11 @@ function connectionOrigin(): string | null {
   if (process.env.CI === "true" && process.env.E2E_ISOLATED === "true" && !process.env.VERCEL) {
     return url === SMOKE_API ? SMOKE_API : null;
   }
-  // ブラウザから使うのは認証とデータ取得の HTTPS 通信のみ。
-  if (!url || !/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.supabase\.co(?::443)?\/?$/i.test(url)) {
+  // プロジェクト識別子は ASCII とし、国際化ドメインの解釈を実行環境に依存させない。
+  if (!url || !/^https:\/\/(?!xn--)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.supabase\.co(?::443)?\/?$/i.test(url)) {
     return null;
   }
-  return URL.canParse(url) ? new URL(url).origin : null;
+  return new URL(url).origin;
 }
 
 export function contentSecurityPolicy(nonce?: string): string {
