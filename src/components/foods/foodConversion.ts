@@ -1,14 +1,16 @@
 import { NUTRIENT_KEYS, type RecipeNutrition } from "@/lib/recipes";
+import type { FoodUnit } from "@/lib/foodNutrition";
 import { parseStrictNumber } from "@/lib/utils/parseNumber";
 
 const labels = { calories: "kcal", protein: "P (g)", fat: "F (g)", carbs: "C (g)" };
 
-export function convertFood(input: Record<keyof RecipeNutrition, string>, weight?: string) {
-  const grams = weight === undefined ? 100 : parseStrictNumber(weight);
-  if (!grams || grams <= 0) {
-    return { field: "weight", error: "内容量は0より大きいグラム数を入力してください。" } as const;
+export function convertFood(input: Record<keyof RecipeNutrition, string>, weight?: string, unit: FoodUnit = "g") {
+  const amount = weight === undefined ? 100 : parseStrictNumber(weight);
+  if (!amount || amount <= 0) {
+    return { field: "weight", error: "表示量は0より大きい数値を入力してください。" } as const;
   }
   const values: RecipeNutrition = { calories: 0, protein: 0, fat: 0, carbs: 0 };
+  const label = weight === undefined ? undefined : { amount, unit, ...values };
   for (const field of NUTRIENT_KEYS) {
     const value = parseStrictNumber(input[field], { min: 0 });
     if (value === null) {
@@ -16,10 +18,11 @@ export function convertFood(input: Record<keyof RecipeNutrition, string>, weight
         : labels[field] + " には 0 以上の数値を入力してください";
       return { field, error };
     }
-    values[field] = grams === 100 ? value : value * 100 / grams;
+    if (label) label[field] = value;
+    values[field] = amount === 100 ? value : value * 100 / amount;
     if (!Number.isFinite(values[field])) return { field, error: labels[field] + " を換算できません。" };
   }
-  return { values };
+  return { values, label };
 }
 
 export function displayNutrient(value: number | null | undefined) {

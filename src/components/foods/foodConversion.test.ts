@@ -20,3 +20,13 @@ it("0と空欄を区別し、小数の内容量も表示から再計算しない
   expect(displayNutrient(0.001)).toBe("<0.01");
   expect(displayNutrient(null)).toBe("—");
 });
+
+it("容量入力で元の表示量と100mLあたりの未丸めの値を区別する", () => {
+  const raw = { calories: "95", protein: "7.2", fat: "2.9", carbs: "9.9" };
+  expect(convertFood(raw, "200", "mL")).toEqual({
+    label: { amount: 200, unit: "mL", calories: 95, protein: 7.2, fat: 2.9, carbs: 9.9 },
+    values: { calories: 47.5, protein: 3.6, fat: 1.45, carbs: 4.95 },
+  });
+  expect(convertFood(raw, "155", "mL").values?.fat).toBe(290 / 155);
+  expect(convertFood(raw, undefined, "mL").label).toBeUndefined();
+});

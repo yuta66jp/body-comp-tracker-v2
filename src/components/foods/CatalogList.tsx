@@ -6,10 +6,11 @@ import { FoodCategoryMark } from "@/lib/foodCategories";
 import { columns, type useCatalog } from "./useCatalog";
 import { displayNutrient } from "./foodConversion";
 import { FoodsDialog } from "./FoodsDialog";
+import { foodUnit, type FoodUnit } from "@/lib/foodNutrition";
 import type { RecipeNutrition } from "@/lib/recipes";
 
 type Kind = "単品" | "料理" | "セット";
-type Data = { name: string; category?: string | null; is_archived?: boolean };
+type Data = { name: string; category?: string | null; unit?: FoodUnit; is_archived?: boolean };
 type Totals = { [K in keyof RecipeNutrition]: number | null } | null;
 const colors = {
   calories: "font-semibold", protein: "text-blue-700 dark:text-blue-300",
@@ -115,7 +116,8 @@ export function CatalogList<T extends Data>({ kind, catalog, empty, values, desc
     const mark = <Mark kind={kind} category={item.category ?? ""} />;
     const name = <button ref={catalog.highlight === item.name ? savedRow : undefined} type="button" aria-label={item.name + "の詳細"} onClick={() => setSelected(item)}
       className="min-w-0 text-left font-medium focus:bg-blue-100 dark:focus:bg-blue-950 [overflow-wrap:anywhere] hover:text-blue-700 hover:underline dark:hover:text-blue-300">{item.name}</button>;
-    const tag = item.is_archived ? <span className="text-xs text-slate-500 dark:text-slate-300">非表示</span>
+    const tag = kind === "単品" ? <span className="whitespace-nowrap rounded bg-slate-100 px-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">100{foodUnit(item)}</span>
+      : item.is_archived ? <span className="text-xs text-slate-500 dark:text-slate-300">非表示</span>
       : !totals && <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">要修正</span>;
     const menu = <RowActions name={item.name}>{actions(item, true)}</RowActions>;
     if (catalog.wide) return (
@@ -168,7 +170,7 @@ export function CatalogList<T extends Data>({ kind, catalog, empty, values, desc
       </div>
       {selected && <FoodsDialog title={selected.name} onClose={close}>
         <div className="space-y-4 [overflow-wrap:anywhere]">
-          <p>{description(selected)} ・ {kind === "単品" ? "100gあたり" : kind === "料理" ? "1食あたり" : "1セット合計"}</p>
+          <p>{description(selected)} ・ {kind === "単品" ? "100" + foodUnit(selected) + "あたり" : kind === "料理" ? "1食あたり" : "1セット合計"}</p>
           <p className="flex flex-wrap gap-3 font-semibold">
             <span>{displayNutrient(totals?.calories)} kcal</span>
             {pfc.map(([key, label]) => <span key={key} className={colors[key]}>{label} {displayNutrient(totals?.[key])}g</span>)}
