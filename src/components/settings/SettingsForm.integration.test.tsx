@@ -215,6 +215,39 @@ describe("SettingsForm — PFC kcal 整合性警告", () => {
     expect(screen.getByText(/PFCの熱量が101 kcal/)).toBeInTheDocument();
   });
 
+  it("旧目標の反映を取り消せて、保存失敗後も再試行でき、成功後はカロリーのみを更新する", async () => {
+    mockSaveSettings.mockResolvedValueOnce({ ok: false, error: "保存できません" }).mockResolvedValue({ ok: true });
+    const old = { key: "goal_calories", value_num: 2150, value_str: null, updated_at: null };
+    render(<SettingsForm group="macro" initialSettings={[old, ...makeMacroSettings(150, 60, 265, 2200).slice(0, 3)]} />);
+    const input = screen.getByPlaceholderText("2000");
+    fireEvent.click(screen.getByRole("button", { name: "旧目標を入力欄に反映" }));
+    expect(input).toHaveValue(2150);
+    fireEvent.click(screen.getByRole("button", { name: "取り消す" }));
+    expect(input).toHaveValue(null);
+    expect(mockSaveSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("旧目標を入力欄に反映"));
+    fireEvent.click(screen.getByRole("button", { name: "摂取目標を保存" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("保存できません");
+    expect(screen.getByText(/栄養ページのみ/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "摂取目標を保存" }));
+    await screen.findByText("摂取目標を保存しました");
+    expect(mockSaveSettings).toHaveBeenLastCalledWith({ group: "macro", values: { target_calories_kcal: "2150" } });
+    expect(screen.queryByText(/栄養ページのみ/)).toBeNull();
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "摂取目標を保存" }));
+    await screen.findByText(/栄養ページのみ/);
+    expect(input).toHaveValue(null);
+  });
+
+  it("反映中に新しい現行目標を取得したらそちらを優先して保存対象から外す", () => {
+    const old = { key: "goal_calories", value_num: 2150, value_str: null, updated_at: null };
+    const { rerender } = render(<SettingsForm initialSettings={[old]} />);
+    fireEvent.click(screen.getByText("旧目標を入力欄に反映"));
+    rerender(<SettingsForm initialSettings={[old, ...makeMacroSettings(150, 60, 265, 2200)]} />);
+    expect(screen.getByPlaceholderText("2000")).toHaveValue(2200);
+    expect(screen.queryByText("摂取目標を保存")).toBeNull();
+  });
+
   it("旧目標のみなら栄養での利用を説明し、新しい入力欄には転記しない", () => {
     const old = { key: "goal_calories", value_num: 2150, value_str: null, updated_at: null };
     const { rerender } = render(<SettingsForm initialSettings={[old]} />);

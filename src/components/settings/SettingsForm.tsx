@@ -129,10 +129,16 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
   const [source, setSource] = useState(signature);
   const [saved, setSaved] = useState<Record<string, string>>(incoming);
   const [values, setValues] = useState(saved);
+  const [copiedLegacy, setCopiedLegacy] = useState(false);
   if (source !== signature) {
     // 再取得で更新するのはまだ編集していない欄だけ。取り消し先には最新値を使う。
     const next = { ...incoming };
     for (const key of keys) {
+      // 再取得時に現行目標が設定済みなら、旧値の転記で上書きしない。
+      if (copiedLegacy && key === "target_calories_kcal" && incoming[key]) {
+        setCopiedLegacy(false);
+        continue;
+      }
       if ((values[key] ?? "") !== (saved[key] ?? "")) next[key] = values[key] ?? "";
     }
     setValues(next);
@@ -151,7 +157,8 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
   const gap = pfc === null ? 0 : Math.abs(calories - pfc);
 
   const summary = profile ? undefined : saved.target_calories_kcal
-    ? Number(saved.target_calories_kcal).toLocaleString("ja-JP") + " kcal / 日" : "カロリー未設定";
+    ? Number(saved.target_calories_kcal).toLocaleString("ja-JP") + " kcal / 日"
+    : legacy != null ? "栄養のみ旧目標 " + legacy.toLocaleString("ja-JP") + " kcal" : "カロリー未設定";
   useSettingsRow(group, changed.length ? "未保存の変更あり" : summary);
 
   useEffect(() => {
@@ -180,6 +187,7 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
         setStatus("error");
         return;
       }
+      setCopiedLegacy(false);
       setSaved(values);
       setStatus("saved");
     } catch {
@@ -192,6 +200,7 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
     return (
       <FieldItem key={key} id={"setting-" + key} meta={fields[key]!} value={values[key] ?? ""} error={errors[key]}
         onChange={val => {
+          if (key === "target_calories_kcal") setCopiedLegacy(false);
           setValues(prev => ({ ...prev, [key]: val }));
           setErrors(prev => ({ ...prev, [key]: "" }));
           setStatus("idle");
@@ -224,7 +233,21 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
             <>
               {field("target_calories_kcal")}
               {legacy != null && !saved.target_calories_kcal && (
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">栄養ページは旧目標の{legacy.toLocaleString("ja-JP")} kcalを使用中です。</p>
+                <div className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                  <p>旧目標の{legacy.toLocaleString("ja-JP")} kcalは栄養ページのみで使用中です。</p>
+                  {!values.target_calories_kcal && (
+                    <button type="button" className="min-h-11 font-semibold text-blue-700 dark:text-blue-300"
+                      onClick={() => {
+                        setValues(prev => ({ ...prev, target_calories_kcal: String(legacy) }));
+                        setCopiedLegacy(true);
+                        setStatus("idle");
+                        setErrors(prev => ({ ...prev, target_calories_kcal: "" }));
+                      }}>
+                      旧目標を入力欄に反映
+                    </button>
+                  )}
+                  {copiedLegacy && <p role="status">入力欄に反映しました。「摂取目標を保存」でホームにも適用されます。</p>}
+                </div>
               )}
               {legacy != null && saved.target_calories_kcal && values.target_calories_kcal === "" && (
                 <p className="mt-2 text-sm">保存後、栄養ページでは旧目標の{legacy.toLocaleString("ja-JP")} kcalが使われます。</p>
@@ -251,7 +274,7 @@ function SettingFields({ initialSettings, group }: SettingsFormProps & { group: 
         {changed.length > 0 && (
           <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
             <button type="button" disabled={pending} className="min-h-11 rounded-xl border px-3 text-sm"
-              onClick={() => { setValues(saved); setStatus("idle"); setErrors({}); }}>
+              onClick={() => { setValues(saved); setCopiedLegacy(false); setStatus("idle"); setErrors({}); }}>
               取り消す
             </button>
             <button type="button" disabled={pending} onClick={handleSave}

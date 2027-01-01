@@ -2,6 +2,7 @@
 // 設定ページ (settings/page.tsx) と同じ revalidate = 0 とすることで判定一致を保証する。
 export const revalidate = 0;
 
+import Link from "next/link";
 import { tdeeAsOf, invalidTdeeNotice } from "@/lib/utils/calcTdee";
 import { homeBalanceNote } from "@/lib/utils/tdeeStatus";
 import { StatusNotice } from "@/components/ui/StatusNotice";
@@ -376,6 +377,12 @@ export default async function DashboardPage() {
             <StatusNotice status="error">
               設定データの取得中にエラーが発生しました。一部の表示がデフォルト値になります。
             </StatusNotice>
+          )}
+          {settings.goalCalories === null && settings.legacyGoalCalories != null && (
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              旧目標の{settings.legacyGoalCalories.toLocaleString("ja-JP")} kcalは栄養ページのみで使用中です。
+              <Link className="underline" href="/settings#settings-macro">摂取目標の設定で引き継ぐ</Link>
+            </p>
           )}
           {activeSeasonResult.kind === "error" && (
             <StatusNotice status="error">
