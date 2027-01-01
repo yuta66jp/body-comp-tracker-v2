@@ -16,7 +16,7 @@ import { makeTooltipFormatter } from "@/lib/utils/rechartsFormatter";
 import { toJstDateStr, addDaysStr, dateRangeStr } from "@/lib/utils/date";
 import type { MonthlyGoalEntry } from "@/lib/utils/monthlyGoalPlan";
 import { buildMonthlyGoalDateMap } from "@/lib/utils/monthlyGoalVisualization";
-import { buildForecastMap, calcEwLinearForecast, buildYAxisConfig, weightZoomAxis } from "@/lib/utils/forecastUtils";
+import { buildForecastMap, dailyTrend, buildYAxisConfig, weightZoomAxis } from "@/lib/utils/forecastUtils";
 import type { RangeTab } from "@/lib/utils/forecastUtils";
 import { useIsDark } from "@/lib/hooks/useIsDark";
 import { buildTooltipStyle } from "@/lib/utils/rechartsFormatter";
@@ -83,8 +83,7 @@ export function ForecastChart({
 
   // EW Linear Trend: SMA7 ベース指数加重線形回帰の短期補助線 (最終実測日翌日〜30日先)
   // 体重未入力日の移動平均を追加の観測として数えない。
-  const observedSma7 = sma7.filter(({ date }) => actualMap.has(date));
-  const ewForecastPoints = calcEwLinearForecast(observedSma7, latestLogDate, 30);
+  const { points: ewForecastPoints, note: trendNote } = dailyTrend(actualMap, sma7Map, latestLogDate, today);
   const ewTrendMap = new Map(ewForecastPoints.map((p) => [p.date, p.value]));
 
   // タブごとの表示範囲
@@ -355,6 +354,9 @@ export function ForecastChart({
             <li className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-violet-500" />月次目標</li>
           )}
         </ul>
+      )}
+      {predictions.length > 0 && showFutureSeries && trendNote && (
+        <p className="mt-2 text-center text-xs text-slate-600 dark:text-slate-300">{trendNote}</p>
       )}
       {predictions.length > 0 && showFutureSeries && (
         <details className="mt-2 text-xs text-slate-600 sm:hidden dark:text-slate-300">
