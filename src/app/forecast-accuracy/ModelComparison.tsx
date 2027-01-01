@@ -9,22 +9,29 @@ const columns = "grid-cols-[minmax(0,1fr)_auto_1rem] md:grid-cols-[2.4fr_1fr_1fr
 const value = (v: number | null, sign = false) => v == null ? "—" : kg(v, sign) + " kg";
 type Report = ReturnType<typeof comparisonFor>;
 
-export function ModelComparison({ rows, h, season, stage, setStage, report }: {
+export function ModelComparison({ rows, h, season, stage, setStage, report, seasonError }: {
   rows: Week[]; h: Horizon; season: number | null; stage: Stage; setStage: (s: Stage) => void; report: Report;
+  seasonError?: boolean;
 }) {
   const { items, common, minimum } = report;
   const active = weeklyDefinition.primary[h];
   const used = items.find(i => i.id === active && i.model.version === weeklyDefinition.version);
   const baseline = items.find(i => i.model.role === "baseline");
   const spaced = h === 30 ? comparisonFor(rows, h, season, stage, true) : null;
+  if (seasonError && (stage !== "all" || season != null)) {
+    return <p className={muted}>再読み込みしてから比較してください。
+      {stage !== "all" && <button type="button" className={optionClass} onClick={() => setStage("all")}>すべての時期に戻す</button>}
+    </p>;
+  }
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="grid w-full grid-cols-3 rounded-xl bg-slate-100 p-1 dark:bg-slate-800 sm:w-auto" role="group" aria-label="比較する時期">
         {(["all", "normal", "transition"] as const).map((s, i) => <button key={s} className={optionClass}
-          type="button" aria-pressed={stage === s} onClick={() => setStage(s)}>{["すべて", "通常期", "移行期"][i]}</button>)}
+          type="button" disabled={seasonError && s !== "all"} aria-pressed={stage === s} onClick={() => setStage(s)}>{["すべて", "通常期", "移行期"][i]}</button>)}
       </div>
       <p className={muted}>共通の評価週　<strong>{common.length}週</strong>{common[0] && "　直近 " + range(common[0])}</p>
     </div>
+    {report.unresolved > 0 && <p className={muted}>全代表週のうち所属・時期が未確定の週が{report.unresolved}週あります。未確定の条件で絞り込むと対象外になります。</p>}
     <section className={panel}>
       <h2 className="mb-3 flex items-center gap-2 font-bold"><Scale size={20} className="text-blue-600" />同じ週での比較</h2>
       {!used && <p className="mb-2 font-semibold text-blue-700 dark:text-blue-400">使用中　{modelName(active)}</p>}

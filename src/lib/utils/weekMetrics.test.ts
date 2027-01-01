@@ -1,6 +1,7 @@
 import type { Week, WeekModel } from "@/lib/queries/weeklyForecasts";
 import { comparisonFor, reviewAgainst } from "./weekComparison";
-import { performanceFor, stageOf, weekStatus, kg } from "./weekMetrics";
+import { performanceFor, stageOf, weekStatus, kg, unscoredPhase } from "./weekMetrics";
+import type { Season } from "@/lib/domain/season";
 import { addDaysStr } from "./date";
 import { targetWeek, type Horizon } from "./weeklyForecast";
 
@@ -21,6 +22,54 @@ function sample(offset: number, diff: number, h: Horizon = 7): Week {
   };
 }
 const example = () => [-.3, .6, .2, -.1].map((d, i) => sample(i * 7, d));
+
+const season = { id: 1, name: "前季", phase: "Bulk", startDate: "2029-12-01", endDate: null } as Season;
+
+function attempt(offset: number, h: Horizon, status: "held" | "failed") {
+  const w = sample(offset, 0, h);
+  w.mode = "attempt";
+  w.score = null;
+  w.primary.status = status;
+  w.targetPhase = unscoredPhase(w, [season], w.week_end);
+  return w;
+}
+
+test.each(["held", "failed"] as const)("未採点の%sも対象週の提供率に残し、誤差は採点済みだけ", status => {
+  for (const h of [7, 14, 30] as const) {
+    const missing = attempt(7, h, status);
+    missing.models.np!.status = "ineligible";
+    const rows = [sample(0, 0.5, h), missing, { ...missing }];
+    for (const seasonId of [null, 1]) {
+      for (const stage of ["all", "normal"] as const) {
+        const report = comparisonFor(rows, h, seasonId, stage);
+        expect(report.items[0]).toMatchObject({ offered: 1, opportunities: 2, coverage: 0.5,
+          individual: { count: 1, mae: 0.5, bias: 0.5 }, common: { count: 1 } });
+        expect(report.items.find(m => m.id === "np")?.opportunities).toBe(1);
+      }
+    }
+    expect(missing.score).toBeNull();
+  }
+  const spaced = comparisonFor([sample(0, 0.5, 30), attempt(30, 30, status)], 30, 1, "normal", true);
+  expect(spaced.items[0]).toMatchObject({ offered: 1, opportunities: 2, coverage: 0.5, individual: { count: 1 } });
+});
+
+test("対象週初日の所属、移行期、未到来、未所属を予測起点と区別する", () => {
+  const seasons = [{ ...season, endDate: "2030-01-07" },
+    { ...season, id: 2, name: "次季", startDate: "2030-01-08" }];
+  const w = attempt(0, 7, "held");
+  w.targetPhase = unscoredPhase(w, seasons, w.week_end);
+  expect(w.targetPhase).toMatchObject({ season_id: 1, crosses: true, transition: true });
+  expect(comparisonFor([w], 7, 1, "transition").items[0]?.opportunities).toBe(1);
+  const next = attempt(0, 14, "held");
+  expect(unscoredPhase(next, seasons, next.week_end)).toMatchObject({ season_id: 2, crosses: true, transition: true });
+  expect(unscoredPhase(next, seasons, next.origin)).toEqual({ unknown: true });
+  next.targetPhase = unscoredPhase(next, [], next.week_end);
+  expect(comparisonFor([next], 14, null, "normal")).toMatchObject({ unresolved: 1, items: [] });
+  expect(comparisonFor([next], 14, null, "all").items[0]?.opportunities).toBe(1);
+  const later = attempt(21, 7, "held");
+  later.targetPhase = unscoredPhase(later, seasons, later.week_end);
+  expect(stageOf(later)).toBe("normal");
+});
 
 test("例B、未確定、同日の訂正、対象外の起点・シーズン", () => {
   const rows = example();

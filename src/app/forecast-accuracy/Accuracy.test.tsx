@@ -1,10 +1,36 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Accuracy } from "./Accuracy";
+import type { Week } from "@/lib/queries/weeklyForecasts";
 
 jest.mock("@/components/charts/ForecastAccuracyRefreshButton", () => ({ ForecastAccuracyRefreshButton: () => <button>再読み込み</button> }));
 
 const past = { daily: null, sma7: null, failures: [] };
+
+it("通常期・シーズンで絞っても保留を含む提供率と未確定の週数が分かる", () => {
+  const primary = { role: "primary", version: "weekly-v1", config: {}, status: "ready", value: 70 };
+  const held = { ...primary, status: "held", reason: "too_few" };
+  const phase = { season_id: 2, name: "対象の減量期" };
+  const base = { context: {}, horizon: 7, primaryId: "theta_k", representative: true };
+  const weeks = [
+    { ...base, id: "c", origin: "2030-01-20", week_start: "2030-01-21", week_end: "2030-01-27",
+      mode: "attempt", primary: held, models: { theta_k: held }, score: null },
+    { ...base, id: "b", origin: "2030-01-13", week_start: "2030-01-14", week_end: "2030-01-20",
+      mode: "attempt", primary: held, models: { theta_k: held }, targetPhase: phase, score: null },
+    { ...base, id: "a", origin: "2030-01-06", week_start: "2030-01-07", week_end: "2030-01-13",
+      mode: "served", primary, models: { theta_k: primary },
+      score: { phase, status: "scored", actual: 70.5, valid_days: 7, events: [], missing: [] } },
+  ] as unknown as Week[];
+  render(<Accuracy past={past} weekly={{ kind: "ok", data: { weeks, scoreError: false } }} />);
+  fireEvent.click(screen.getByRole("tab", { name: "モデル比較" }));
+  expect(screen.getByText(/所属・時期が未確定の週が1週/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText("シーズン"), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "通常期" }));
+  expect(screen.getByText("50%")).toBeVisible();
+  fireEvent.click(screen.getByText("使用中"));
+  expect(screen.getByText(/提供率.*50%（1\/2回）/)).toBeVisible();
+  expect(screen.getByText(/個別の平均のずれ.*0.50 kg（1週）/)).toBeVisible();
+});
 it("実績と比較で期間を共有し、過去検証の選択と分離する", () => {
   render(<Accuracy past={past} weekly={{ kind: "ok", data: { weeks: [], scoreError: false } }} />);
   expect(screen.getByRole("tab", { name: "予測の実績" })).toHaveAttribute("aria-selected", "true");

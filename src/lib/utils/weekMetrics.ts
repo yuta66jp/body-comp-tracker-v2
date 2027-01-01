@@ -1,12 +1,41 @@
 import type { Week, WeekModel } from "@/lib/queries/weeklyForecasts";
 import type { Horizon } from "./weeklyForecast";
 import { targetWeek } from "./weeklyForecast";
+import { resolveSeasonForDate, type Season } from "@/lib/domain/season";
+import { dateRangeStr, daysBetween } from "./date";
 
 export type Stage = "all" | "normal" | "transition";
 export type Evaluated = { week: Week; prediction: number; actual: number; error: number };
 
+/** weekly_score.actual_phase と同じく、対象週初日の所属と起点以降の切替を確認する。 */
+export function unscoredPhase(w: Week, seasons: Season[], today: string): NonNullable<Week["targetPhase"]> {
+  const known = w.week_end < today ? w.week_end : today;
+  const phase: NonNullable<Week["targetPhase"]> = { unknown: known < w.week_end };
+  for (const date of dateRangeStr(w.origin, known)) {
+    const match = resolveSeasonForDate(seasons, date);
+    if (match.kind !== "matched") {
+      phase.unknown = true;
+      continue;
+    }
+    const season = match.season;
+    if (date === w.week_start) {
+      phase.season_id = season.id;
+      phase.name = season.name;
+      phase.phase = season.phase;
+    }
+    if (!seasons.some(s => s.endDate && s.endDate < season.startDate)) continue;
+    if (date > w.origin && date === season.startDate) phase.crosses = true;
+    if (date >= w.week_start && (daysBetween(season.startDate, date) ?? 14) < 14) phase.transition = true;
+  }
+  return phase;
+}
+
+export function targetPhaseOf(w: Week) {
+  return w.score?.phase ?? w.targetPhase;
+}
+
 export function stageOf(w: Week) {
-  const phase = w.score?.phase;
+  const phase = targetPhaseOf(w);
   if (phase?.transition || phase?.crosses) return "transition";
   if (!phase?.season_id || phase.unknown) return "unknown";
   return "normal";
@@ -33,7 +62,7 @@ export function accuracy(values: Evaluated[]) {
 }
 
 export function historyFor(rows: Week[], h: Horizon, seasonId: number | null) {
-  return rows.filter(w => w.horizon === h && (seasonId == null || w.score?.phase.season_id === seasonId));
+  return rows.filter(w => w.horizon === h && (seasonId == null || targetPhaseOf(w)?.season_id === seasonId));
 }
 
 export function representatives(rows: Week[], h: Horizon, seasonId: number | null) {

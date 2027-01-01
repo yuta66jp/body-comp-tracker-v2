@@ -1,6 +1,6 @@
 import type { Week, WeekModel } from "@/lib/queries/weeklyForecasts";
 import { daysBetween } from "./date";
-import { accuracy, evaluate, historyFor, representatives, stageOf, type Evaluated, type Stage } from "./weekMetrics";
+import { accuracy, evaluate, historyFor, representatives, stageOf, targetPhaseOf, type Evaluated, type Stage } from "./weekMetrics";
 import { weeklyDefinition, type Horizon } from "./weeklyForecast";
 
 type Stats = ReturnType<typeof accuracy> & { p90: number | null };
@@ -32,12 +32,15 @@ function modelRows(weeks: Week[], h: Horizon) {
 
 export function comparisonFor(rows: Week[], h: Horizon, season: number | null, stage: Stage, spaced = false) {
   const selected = (w: Week) => stage === "all" || stageOf(w) === stage;
-  const ordered = historyFor(rows, h, season).filter(selected).sort((a, b) => a.origin.localeCompare(b.origin));
+  const reps = representatives(rows, h, null);
+  const unresolved = reps.filter(w => !targetPhaseOf(w)?.season_id || stageOf(w) === "unknown").length;
+  const ordered = h === 30 && spaced
+    ? historyFor(rows, h, season).filter(selected).sort((a, b) => a.origin.localeCompare(b.origin)) : [];
   // The sensitivity check takes exact 30-day offsets, independent of weekday.
   const first = ordered[0]?.origin;
   const weeks = h === 30 && spaced && first
     ? ordered.filter(w => (daysBetween(first, w.origin) ?? -1) % 30 === 0)
-    : representatives(rows, h, season).filter(selected);
+    : historyFor(reps, h, season).filter(selected);
   const groups = modelRows(weeks, h).map(([key, { id, model, entries }]) => {
     const individual = new Map<Week, Evaluated>();
     let opportunities = 0, offered = 0;
@@ -58,7 +61,7 @@ export function comparisonFor(rows: Week[], h: Horizon, season: number | null, s
     coverage: g.opportunities ? g.offered / g.opportunities : null,
   }));
   const minimum = common.length ? Math.min(...items.flatMap(r => r.common.mae ?? [])) : null;
-  return { items, minimum, common, reviewDue: common.length >= 12 };
+  return { items, minimum, common, unresolved, reviewDue: common.length >= 12 };
 }
 
 export function reviewAgainst(row: Comparison, used?: Comparison, baseline?: Comparison) {
