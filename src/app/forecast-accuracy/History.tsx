@@ -4,11 +4,28 @@ import { useEffect, useState } from "react";
 import { ChevronDown, History as HistoryIcon } from "lucide-react";
 import type { Week } from "@/lib/queries/weeklyForecasts";
 import { evaluate, kg, stageOf, targetPhaseOf, weekStatus } from "@/lib/utils/weekMetrics";
+import { toJstDateStr } from "@/lib/utils/date";
 import { muted, panel, range, modelName, recipe, reasonText } from "./presentation";
 
 const filters = ["すべて", "評価済み", "結果待ち", "記録不足", "提供保留", "算出失敗"];
 const exception = new Map([["gap", "測定の間隔"], ["jump", "急な変化"]]);
 const columns = "grid grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-x-1 md:grid-cols-[1.5fr_1fr_1fr_1fr_1.25rem]";
+
+function ScoreProgress({ score }: { score: NonNullable<Week["score"]> }) {
+  // 同一入力の再実行では履歴が増えない。閲覧日ではなく、集計した時点を基準にする。
+  const time = Date.parse(score.scored_at);
+  const day = Number.isFinite(time) ? toJstDateStr(new Date(time)) : null;
+  const past = day ? score.missing.filter(date => date < day) : [];
+  const future = day ? score.missing.filter(date => date > day) : [];
+  const label = score.status === "pending" ? "集計中" : score.status === "insufficient" ? "記録不足"
+    : score.rescored ? "再採点あり" : "初回採点";
+  return <>
+    <p>実測 {score.valid_days}/7日　{label}{day && `（${day} 時点）`}</p>
+    {past.length > 0 && <p>未記録　{past.join("、")}</p>}
+    {day && score.missing.includes(day) && <p>当日未入力　{day}</p>}
+    {future.length > 0 && <p>未到来　{future.join("、")}</p>}
+  </>;
+}
 
 export function History({ weeks, choose, focusId, scoreError }: {
   weeks: Week[]; choose: (id: string) => void; focusId?: string; scoreError?: boolean;
@@ -77,8 +94,7 @@ export function History({ weeks, choose, focusId, scoreError }: {
             {phase?.crosses && "・切替をまたぐ"}{phase?.transition && "・切替直後"}</p>
           {w.mode !== "served" && <p>{reasonText(w)}</p>}
           {score && <>
-            <p>実測 {score.valid_days}/7日　{score.revision > 1 ? "再採点あり" : "初回集計"}</p>
-            {score.missing.length > 0 && <p>未記録　{score.missing.join("、")}</p>}
+            <ScoreProgress score={score} />
             <p>イベント　{score.events.map(t => t === "cheat" ? "チート" : "旅行").join("・") || "なし"}</p>
           </>}
         </div>

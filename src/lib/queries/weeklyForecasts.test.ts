@@ -51,6 +51,22 @@ test("複数ページを取り切り、採点取得の失敗を空履歴と区�
   expect(JSON.stringify(failed)).not.toContain("private");
 });
 
+test("進捗を7回更新した初回確定と、その後の再採点を区別する", async () => {
+  const pending = { ...score, revision: 7, status: "pending", actual: null };
+  const first = { ...score, revision: 8 };
+  const next = { ...score, revision: 10 };
+  expect(selectWeeks([{ ...row, forecast_week_scores: [pending, first] }])[0]?.score?.rescored).toBe(false);
+  expect(selectWeeks([{ ...row, forecast_week_scores: [pending, first, next] }])[0]?.score?.rescored).toBe(true);
+  const page = (latest: typeof score) => ({
+    data: [{ ...row, forecast_week_scores: [latest], first_scored: [{ revision: 8 }] }], count: 1,
+  });
+  mockDb(page(first), page(next));
+  expect(await fetchWeekHistory()).toMatchObject({ data: { weeks: [{ score: { revision: 8, rescored: false } }] } });
+  const result = await fetchWeekHistory();
+  expect(result).toMatchObject({ data: { weeks: [{ score: { revision: 10, rescored: true } }] } });
+  expect(JSON.stringify(result)).not.toContain("first_scored");
+});
+
 test("未採点の試行の所属だけ補い、シーズン取得失敗を識別する", async () => {
   const pending = { ...row, mode: "attempt", origin: "2024-01-07", week_start: "2024-01-08", week_end: "2024-01-14",
     models: { theta_k: { ...ready, status: "failed", reason: "test" } } };

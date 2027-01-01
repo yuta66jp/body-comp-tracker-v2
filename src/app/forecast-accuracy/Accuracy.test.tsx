@@ -1,11 +1,36 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Accuracy } from "./Accuracy";
+import { History } from "./History";
 import type { Week } from "@/lib/queries/weeklyForecasts";
 
 jest.mock("@/components/charts/ForecastAccuracyRefreshButton", () => ({ ForecastAccuracyRefreshButton: () => <button>再読み込み</button> }));
 
 const past = { daily: null, sma7: null, failures: [] };
+
+it("採点日時の日本時間で未到来と欠測を分け、初回確定に再採点を表示しない", () => {
+  const week = {
+    id: "a", origin: "2027-01-03", week_start: "2027-01-04", week_end: "2027-01-10",
+    primary: { config: {}, value: 70, status: "ready" }, primaryId: "theta_k", mode: "served", context: {},
+  };
+  const missing = Array.from({ length: 6 }, (_, i) => "2027-01-" + String(i + 5).padStart(2, "0"));
+  const base = { missing, events: [], valid_days: 1, revision: 4, status: "pending", scored_at: "2027-01-03T20:00:00Z" };
+  const history = (score: object) => <History weeks={[{ ...week, score } as Week]} choose={jest.fn()} focusId="a" />;
+  const view = render(history(base));
+  expect(screen.getByText(/実測 1\/7日.*集計中.*2027-01-04/)).toBeVisible();
+  expect(screen.getByText(/未到来.*2027-01-05.*2027-01-10/)).toBeVisible();
+  expect(screen.queryByText(/未記録/)).toBeNull();
+  view.rerender(history({ ...base, scored_at: "2027-01-06T03:00:00Z" }));
+  expect(screen.getByText(/未記録.*2027-01-05/)).not.toHaveTextContent("2027-01-06");
+  expect(screen.getByText(/当日未入力.*2027-01-06/)).toBeVisible();
+  expect(screen.getByText(/未到来.*2027-01-07/)).toBeVisible();
+  const scored = { ...base, status: "scored", scored_at: "2027-01-11", revision: 8, missing: [], valid_days: 7, actual: 70 };
+  view.rerender(history(scored));
+  expect(screen.getByText(/初回採点/)).toBeVisible();
+  expect(screen.queryByText(/再採点/)).toBeNull();
+  view.rerender(history({ ...scored, revision: 9, rescored: true }));
+  expect(screen.getByText(/再採点あり/)).toBeVisible();
+});
 
 it("通常期・シーズンで絞っても保留を含む提供率と未確定の週数が分かる", () => {
   const primary = { role: "primary", version: "weekly-v1", config: {}, status: "ready", value: 70 };
