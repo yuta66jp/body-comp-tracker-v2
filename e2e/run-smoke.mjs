@@ -147,12 +147,11 @@ try {
               for (const result of test.results) {
                 const line = result.error?.location?.line;
                 if (Number.isInteger(line)) console.error(`${spec.file}:${line} check failed`);
+                // 注釈の自由記述は出力せず、既知のフラグと件数だけを通す。
                 const counts = result.annotations?.find(a => a.type === "monthly-goal-counts")?.description;
-                if (typeof counts === "string" && /^(?:-1|\d+) [01](?: \d+){25}$/.test(counts)) {
-                  console.error("Monthly goal: received sameMonth table/visible row/visible badge/visible input/visible", counts);
+                if (typeof counts === "string" && /^[01] [01] [01](?: \d{1,4}){8}$/.test(counts)) {
+                  console.error("Monthly goal: editing sameMonth panelVisible table/visible row/visible badge/visible input/visible", counts);
                 }
-                const net = result.annotations?.find(a => a.type === "monthly-goal-network")?.description;
-                if (typeof net === "string" && /^\d+(?: \d+){5}$/.test(net)) console.error("Monthly goal: network", net);
               }
             }
           }

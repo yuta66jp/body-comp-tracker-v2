@@ -9,8 +9,8 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const menu = (page: Page, id: string) => page.locator("#menu-" + id);
 const goal = (page: Page) => page.getByRole("region", { name: "月別目標" });
 
-// 元の検査と独立に、同じ描画時点の DOM を集計する。テキストや入力値は戻さない。
-async function recordMonthlyGoalCounts(page: Page, label: string, error: unknown) {
+// ロール検索から外れた非表示要素も含めて、失敗直後の件数と表示数だけを採取する。
+async function recordMonthlyGoalCounts(page: Page, label: string, editing: boolean) {
   const counts = await page.evaluate(month => {
     const tables = [...document.querySelectorAll('section[aria-label="月別目標"] table')];
     const rows = tables.flatMap(table => [...table.querySelectorAll("tbody tr")])
@@ -19,30 +19,39 @@ async function recordMonthlyGoalCounts(page: Page, label: string, error: unknown
       .filter(span => span.textContent?.trim() === "今月");
     const inputs = rows.flatMap(row => [...row.querySelectorAll('input[type="number"]')]);
     const panel = document.getElementById("panel-season");
-    const controls = [...document.querySelectorAll("button")].filter(el => el.textContent?.includes("手動設定をすべて解除"));
-    const parents: Element[] = [];
-    for (let el: Element | null = tables[0] ?? null; el; el = el.parentElement) parents.push(el);
-    const blocked = parents.find(el => getComputedStyle(el).display === "none");
-    const visible = (el: Element | null) => Number(!!el?.checkVisibility({ visibilityProperty: true }));
-    return [tables, rows, badges, inputs].flatMap(items => [
-      items.length, items.filter(el => el.checkVisibility({ visibilityProperty: true })).length,
-    ]).concat([
-      Number(location.pathname === "/settings"), Number(location.hash === "#settings-season"), visible(document.querySelector("#menu-season")),
-      Number(document.querySelector("#menu-season")?.getAttribute("aria-current") === "page"), visible(panel),
-      visible(controls[0] ?? null), parents.indexOf(blocked!) + 1, Number(blocked?.classList.contains("hidden") ?? false),
-      Number(blocked?.matches("main") ?? false), Number(blocked?.matches("fieldset") ?? false), Number(blocked === panel),
-      Number(blocked instanceof HTMLElement && blocked.style.display === "none"),
-      document.querySelectorAll("main").length, [...document.querySelectorAll("main")].filter(visible).length,
-      Number(!!tables[0]?.closest("[hidden]")), Number(document.hidden), Number(innerWidth >= 768),
-    ]);
+    const visible = (el: Element) => el.checkVisibility({ visibilityProperty: true });
+    const pairs = [tables, rows, badges, inputs].flatMap(items => [items.length, items.filter(visible).length]);
+    return [Number(!!panel && visible(panel)), ...pairs];
   }, label);
   const [year, month] = toJstDateStr().split("-").map(Number);
-  const actual = (error as { matcherResult?: { actual?: unknown } })?.matcherResult?.actual;
-  const received = typeof actual === "number" && Number.isSafeInteger(actual) ? actual : -1;
   test.info().annotations.push({
     type: "monthly-goal-counts",
-    description: [received, Number(label === `${year}年${month}月`), ...counts].join(" "),
+    description: [Number(editing), Number(label === `${year}年${month}月`), ...counts].join(" "),
   });
+}
+
+async function checkCurrentMonth(page: Page, label: string, editing: boolean) {
+  const table = goal(page).getByRole("table");
+  const row = table.getByRole("row").filter({ has: page.getByText(label, { exact: true }) });
+  const input = row.getByRole("spinbutton");
+  try {
+    await expect(table).toBeVisible();
+    await expect(row).toHaveCount(1);
+    await expect(row.getByText(label, { exact: true })).toBeVisible();
+    await expect(input).toHaveCount(editing ? 1 : 0);
+    if (editing) {
+      await expect(input).toHaveAccessibleName(`${label} 目標体重`);
+      await expect(input).toBeVisible();
+      await expect(input).toBeEditable();
+    }
+    await expect(table.getByText("今月", { exact: true })).toHaveCount(1);
+    await expect(row.getByText("今月", { exact: true })).toBeVisible();
+    return input;
+  } catch (error) {
+    // 診断時にページが閉じても元の検査の失敗を報告する。
+    await recordMonthlyGoalCounts(page, label, editing).catch(() => {});
+    throw error;
+  }
 }
 
 async function fits(page: Page, panel: Locator) {
@@ -175,87 +184,27 @@ test("月別のTab移動・個別解除・全解除・下書きの復帰と目�
   const before = await read();
   expect(before.monthly_plan_overrides).toEqual([]);
   await page.setViewportSize({ width: 1024, height: 768 });
-  const net = [0, 0, 0, 0, 0, 0];
-  page.on("request", req => {
-    if (req.method() === "PATCH") net[0]!++;
-    if (req.headers().rsc) net[1]!++;
-  });
-  page.on("requestfinished", req => {
-    if (req.method() === "PATCH") net[2]!++;
-    if (req.headers().rsc) net[3]!++;
-  });
-  page.on("pageerror", () => net[4]!++);
-  page.on("framenavigated", () => net[5]!++);
-  // #1314 の切り分け専用。各試行で設定ページを開き直し、最初の失敗で終了する。
-  for (let i = 0; i < 12; i++) {
-    await page.goto("/settings#settings-season");
-    await expect(page.locator("#detail-season")).toBeFocused();
-    const [year, month] = toJstDateStr().split("-").map(Number);
-    const label = `${year}年${month}月`;
-    const table = goal(page).getByRole("table");
-    const currentRow = table.getByRole("row").filter({ hasText: label });
-    await expect(table).toBeVisible();
-    await expect(currentRow).toHaveCount(1);
-    await expect(currentRow.getByText("今月", { exact: true })).toBeVisible();
-    const edit = button(page, "月別目標を編集");
-    await edit.focus();
-    await expect(edit).toBeFocused();
-    await edit.press("Enter");
-    await expect(edit).toBeHidden();
-    await expect(button(page, "手動設定をすべて解除")).toBeVisible();
-    try {
-      await expect(table.getByText("今月", { exact: true })).toHaveCount(1);
-    } catch (error) {
-      test.info().annotations.push({type:"monthly-goal-network",description:net.join(" ")});
-      await recordMonthlyGoalCounts(page, label, error).catch(() => {});
-      throw error;
-    }
-    await expect(currentRow).toHaveCount(1);
-    await expect(currentRow.getByText("今月", { exact: true })).toBeVisible();
-    await expect(currentRow.getByText(label, { exact: true })).toBeVisible();
-    const currentMonth = currentRow.getByRole("spinbutton");
-    await expect(currentMonth).toHaveCount(1);
-    await expect(currentMonth).toHaveAccessibleName(`${label} 目標体重`);
-    await expect(currentMonth).toBeVisible();
-    await expect(currentMonth).toBeEditable();
-    const release = goal(page).getByRole("button", { name: /手動設定を解除$/ });
-    await currentMonth.focus();
-    await expect(currentMonth).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(release).toHaveCount(0);
-    await expect(button(page, "月別目標を保存")).toBeHidden();
-    await page.goto("/");
-  }
-  await page.goto("/settings#settings-season");
+  // 初回の認証同期に続く設定画面の再取得を待つ。ナビの先読みは対象外。
+  const [refresh] = await Promise.all([
+    page.waitForResponse(response => {
+      const headers = response.request().headers();
+      return new URL(response.url()).pathname === "/settings" && headers.rsc === "1" && !headers["next-router-prefetch"];
+    }),
+    page.goto("/settings#settings-season"),
+  ]);
+  expect(refresh.ok()).toBe(true);
+  expect(await refresh.finished()).toBeNull();
   await expect(page.locator("#detail-season")).toBeFocused();
   const [year, month] = toJstDateStr().split("-").map(Number);
   const label = `${year}年${month}月`;
-  const table = goal(page).getByRole("table");
-  const currentRow = table.getByRole("row").filter({ hasText: label });
-  await expect(table).toBeVisible();
-  await expect(currentRow).toHaveCount(1);
-  await expect(currentRow.getByText("今月", { exact: true })).toBeVisible();
+  await checkCurrentMonth(page, label, false);
   const edit = button(page, "月別目標を編集");
   await edit.focus();
   await expect(edit).toBeFocused();
   await edit.press("Enter");
   await expect(edit).toBeHidden();
   await expect(button(page, "手動設定をすべて解除")).toBeVisible();
-  try {
-    await expect(table.getByText("今月", { exact: true })).toHaveCount(1);
-  } catch (error) {
-    test.info().annotations.push({type:"monthly-goal-network",description:net.join(" ")});
-    await recordMonthlyGoalCounts(page, label, error).catch(() => {});
-    throw error;
-  }
-  await expect(currentRow).toHaveCount(1);
-  await expect(currentRow.getByText("今月", { exact: true })).toBeVisible();
-  await expect(currentRow.getByText(label, { exact: true })).toBeVisible();
-  const currentMonth = currentRow.getByRole("spinbutton");
-  await expect(currentMonth).toHaveCount(1);
-  await expect(currentMonth).toHaveAccessibleName(`${label} 目標体重`);
-  await expect(currentMonth).toBeVisible();
-  await expect(currentMonth).toBeEditable();
+  const currentMonth = await checkCurrentMonth(page, label, true);
   const release = goal(page).getByRole("button", { name: /手動設定を解除$/ });
   await currentMonth.focus();
   await expect(currentMonth).toBeFocused();
