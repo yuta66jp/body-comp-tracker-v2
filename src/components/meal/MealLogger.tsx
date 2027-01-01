@@ -12,6 +12,7 @@ import { MealBalancePanel } from "./MealBalancePanel";
 import { afterMeal, MealPreview, type MealMode } from "./MealPreview";
 import { saveDailyLog, type SaveDailyLogInput } from "@/app/actions/saveDailyLog";
 import { FoodPicker } from "./FoodPicker";
+import { emptyTempFood, TempFoodForm } from "./TempFoodForm";
 import { Cart, addRecipeToCart, calcCartTotals, isValidRecipeCartItem, validGrams } from "./Cart";
 import type { CartItem, TempFoodItem } from "./Cart";
 import type { Recipe } from "@/lib/recipes";
@@ -164,6 +165,8 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
   const [noteInput, setNote] = useState<string | null>("");
   const [noteTouched, setNoteTouched] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [tempDraft, setTempDraft] = useState(emptyTempFood);
+  const hasTempDraft = Object.values(tempDraft).some(value => value.trim() !== "");
   const [mealMode, setMealMode] = useState<MealMode>("append");
   const [conflict, setConflict] = useState(false);
   const [retry, setRetry] = useState<{ input: SaveDailyLogInput; version: number } | null>(null);
@@ -188,12 +191,12 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
     if (!notice) return;
     const success = notice.type === "success";
     const hide = setTimeout(() => setNotice(null), success ? 2000 : 5000);
-    const close = success && onSaveSuccess ? setTimeout(onSaveSuccess, 800) : undefined;
+    const close = success && !hasTempDraft && onSaveSuccess ? setTimeout(onSaveSuccess, 800) : undefined;
     return () => {
       clearTimeout(hide);
       clearTimeout(close);
     };
-  }, [notice, onSaveSuccess]);
+  }, [notice, hasTempDraft, onSaveSuccess]);
 
   // had_bowel_movement: null=未記録（未選択）, true=便通あり, false=便通なし
   // hadBowelMovementTouched=true のとき: null→null 送信（明示クリア=未記録），true/false→値送信
@@ -267,7 +270,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
 
   // 保存可否とは分け、入力途中やエラー時も保護する。初期値に戻した変更は除く。
   const hasUnsavedChanges =
-    !!retry || statusChanged || clearingNutrition || cartItems.length > 0 ||
+    !!retry || hasTempDraft || statusChanged || clearingNutrition || cartItems.length > 0 ||
     (weightTouched && weightValue !== (hydratedLog?.weight ?? null)) ||
     (noteTouched && (note ?? "") !== (hydratedLog?.note ?? "")) ||
     (hadBowelMovementTouched && hadBowelMovement !== (hydratedLog?.had_bowel_movement ?? null)) ||
@@ -307,6 +310,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
     markEdited();
     dateVersion.current++;
     setDate(newDate);
+    setTempDraft(emptyTempFood);
     resetEdits();
   }
 
@@ -374,6 +378,7 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
 
   function addTempFood(food: TempFoodItem) {
     markEdited();
+    setTempDraft(emptyTempFood);
     if (!hasCart) setConfirmChoice(null);
     setClearingNutrition(false);
     setCartItems((prev) => [...prev, { kind: "temp" as const, food }]);
@@ -703,7 +708,14 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
 
         {foodPickerOpen && (
           <div id="meal-food-picker" className="flex min-w-0 flex-col gap-3">
-            <FoodPicker onAdd={addFood} onAddSet={addFromMenu} onAddTemp={addTempFood} onAddRecipe={addRecipe} />
+            <FoodPicker
+              onAdd={addFood} onAddSet={addFromMenu} onAddRecipe={addRecipe}
+              tempForm={
+                <TempFoodForm key={date} form={tempDraft}
+                  onChange={draft => { markEdited(); setTempDraft(draft); }}
+                  onAdd={addTempFood} />
+              }
+            />
             {cartItems.length > 0 && (
               <div>
                 <p className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">今回の食事 <span className="text-xs text-slate-500">{cartItems.length}品</span></p>
@@ -953,6 +965,9 @@ export function MealLogger({ ref, legacyNutrition, goals, initialDate, foodEntry
       </div>
       <div className="flex max-h-[60%] shrink-0 flex-col gap-1 border-t border-slate-200 bg-white px-4 py-2 shadow-[0_-4px_16px_rgba(15,23,42,.04)] sm:px-5 dark:border-slate-700 dark:bg-slate-900">
         {saveDetails}
+        {hasTempDraft && (
+          <p className="text-xs text-amber-800 dark:text-amber-200">カートに未追加の一時食品は保存されません。</p>
+        )}
         {/* 保存ボタン */}
         <div className="flex shrink-0 items-center justify-end">
           <button

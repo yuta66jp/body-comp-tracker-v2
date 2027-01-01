@@ -1,25 +1,24 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, type ReactNode } from "react";
 import { Search, Plus, Check } from "lucide-react";
 import { useFoodList } from "@/lib/hooks/useFoodList";
 import { MenuPicker } from "./MenuPicker";
-import { TempFoodForm } from "./TempFoodForm";
 import { RecipePicker } from "./RecipePicker";
 import type { Recipe } from "@/lib/recipes";
 import type { FoodMaster } from "@/lib/supabase/types";
-import type { CartItem, TempFoodItem } from "./Cart";
+import type { CartItem } from "./Cart";
 
 interface FoodPickerProps {
   onAdd: (food: FoodMaster) => void;
   onAddSet: (items: CartItem[]) => void;
-  onAddTemp: (food: TempFoodItem) => void;
+  tempForm: ReactNode;
   onAddRecipe: (recipe: Recipe) => void;
 }
 
 type Tab = "single" | "recipe" | "set" | "temp";
 
-export function FoodPicker({ onAdd, onAddSet, onAddTemp, onAddRecipe }: FoodPickerProps) {
+export function FoodPicker({ onAdd, onAddSet, tempForm, onAddRecipe }: FoodPickerProps) {
   const { data: foods = [], isLoading, isValidating, error: foodError } = useFoodList();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("single");
@@ -106,7 +105,7 @@ export function FoodPicker({ onAdd, onAddSet, onAddTemp, onAddRecipe }: FoodPick
         </div>
       ) : tab === "temp" ? (
         <div role="tabpanel" id="foodpicker-panel-temp" aria-labelledby="foodpicker-tab-temp">
-          <TempFoodForm onAdd={onAddTemp} />
+          {tempForm}
         </div>
       ) : (
         <div role="tabpanel" id="foodpicker-panel-single" aria-labelledby="foodpicker-tab-single">
