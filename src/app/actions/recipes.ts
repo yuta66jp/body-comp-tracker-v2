@@ -3,9 +3,9 @@
 import { createClient, requireCurrentUser } from "@/lib/supabase/server";
 import { AUTH_REQUIRED_MESSAGE, isAuthRequiredError } from "@/lib/auth/actionErrors";
 import { revalidateAfterFoodMutation } from "@/lib/cache/revalidate";
-import { calcRecipeNutrition, ingredientFromFood, isRecipeIngredient, NUTRIENT_KEYS, parseRecipe, sameIngredientNutrition } from "@/lib/recipes";
+import { calcRecipeNutrition, ingredientFromFood, isRecipeIngredient, NUTRIENT_KEYS, parseRecipe, sameIngredientNutrition, storedIngredient } from "@/lib/recipes";
 import type { Recipe, RecipeSaveInput } from "@/lib/recipes";
-import type { Json } from "@/lib/supabase/types";
+import { VOLUME_ENABLED } from "@/lib/foodNutrition";
 
 type RecipeActionResult = { ok: true; data: Recipe } | { ok: false; error: string };
 const CONFLICT_MESSAGE = "料理が別の画面で更新されています。一覧を更新してから編集し直してください。";
@@ -25,6 +25,9 @@ export async function saveRecipe(input: RecipeSaveInput): Promise<RecipeActionRe
       || !input.ingredients.every(isRecipeIngredient)
       || new Set(input.ingredients.map((item) => item.name)).size !== input.ingredients.length) {
       return { ok: false, error: "材料と使用量を確認してください" };
+    }
+    if (!VOLUME_ENABLED && input.ingredients.some(item => item.unit === "mL")) {
+      return { ok: false, error: "mLでの保存は現在利用できません。" };
     }
     const totals = calcRecipeNutrition(input.ingredients);
     if (!NUTRIENT_KEYS.every((key) => Number.isFinite(totals[key]))) return { ok: false, error: "使用量が大きすぎます" };
@@ -59,7 +62,7 @@ export async function saveRecipe(input: RecipeSaveInput): Promise<RecipeActionRe
     const payload = {
       name: input.name.trim(),
       note: input.note.trim(),
-      ingredients: input.ingredients.map(({ name, grams, calories, protein, fat, carbs }) => ({ name, grams, calories, protein, fat, carbs })) as unknown as Json,
+      ingredients: input.ingredients.map(storedIngredient),
     };
     const result = input.id
       ? await supabase.from("recipe_master").update(payload).eq("user_id", user.id).eq("id", input.id).eq("updated_at", source!.updated_at).select("*").maybeSingle()

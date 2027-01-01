@@ -13,6 +13,15 @@ INSERT INTO public.recipe_master(id, name, ingredients)
 VALUES ('78800000-0000-0000-0000-000000000003', 'recipe788-test-dish',
   '[{"name":"recipe788-test-food","grams":150.5,"calories":100,"protein":20,"fat":1,"carbs":0}]');
 
+-- 保存した旧材料には手を加えず、明示した使用量の材料と共存させる。
+INSERT INTO public.recipe_master(name, ingredients)
+VALUES ('recipe1291-mixed',
+  '[{"name":"solid","grams":45.5,"calories":120,"protein":10,"fat":3,"carbs":1},
+    {"name":"drink","amount":300,"unit":"mL","calories":47.5,"protein":3.6,"fat":1.45,"carbs":4.95},
+    {"name":"spice","amount":1.5,"unit":"g","calories":20,"protein":0,"fat":0,"carbs":0}]');
+INSERT INTO public.recipe_master(name, ingredients)
+SELECT 'recipe1291-copy', ingredients FROM public.recipe_master WHERE name = 'recipe1291-mixed';
+
 DO $$
 DECLARE
   invalid JSONB;
@@ -20,6 +29,10 @@ DECLARE
 BEGIN
   IF (SELECT user_id FROM recipe_master WHERE name = 'recipe788-test-dish') <> auth.uid() THEN
     RAISE EXCEPTION 'recipe owner must default to auth.uid';
+  END IF;
+  IF (SELECT ingredients->1 FROM recipe_master WHERE name = 'recipe1291-copy') IS DISTINCT FROM
+    '{"name":"drink","amount":300,"unit":"mL","calories":47.5,"protein":3.6,"fat":1.45,"carbs":4.95}'::jsonb THEN
+    RAISE EXCEPTION 'mixed-unit recipe must retain amount, unit and nutrient snapshot after copying';
   END IF;
   SELECT updated_at INTO before_version FROM recipe_master WHERE name = 'recipe788-test-dish';
   UPDATE recipe_master SET is_archived = TRUE WHERE name = 'recipe788-test-dish';
@@ -40,6 +53,16 @@ BEGIN
   END;
   FOR invalid IN SELECT value FROM jsonb_array_elements('[
     [], null, {},
+    [{"name":"a","amount":50,"calories":1,"protein":0,"fat":0,"carbs":0}],
+    [{"name":"a","unit":null,"amount":50,"calories":1,"protein":0,"fat":0,"carbs":0}],
+    [{"name":"a","unit":"L","amount":50,"calories":1,"protein":0,"fat":0,"carbs":0}],
+    [{"name":"a","unit":"mL","amount":0,"calories":1,"protein":0,"fat":0,"carbs":0}],
+    [{"name":"a","unit":"mL","amount":"1","calories":1,"protein":0,"fat":0,"carbs":0}],
+    [{"name":"a","unit":"mL","amount":-1,"calories":1,"protein":0,"fat":0,"carbs":0}],
+    [{"name":"a","unit":"mL","amount":1e308,"calories":1000,"protein":0,"fat":0,"carbs":0}],
+    [{"name":"a","unit":"mL","grams":5,"calories":1,"protein":0,"fat":0,"carbs":0}],
+    [{"name":"a","unit":"mL","grams":50,"amount":50,"calories":1,"protein":0,"fat":0,"carbs":0}],
+    [{"name":"a","unit":"mL","amount":1,"calories":1,"protein":0,"fat":0,"carbs":0},{"name":"a","grams":1,"calories":1,"protein":0,"fat":0,"carbs":0}],
     [{"name":"a","grams":0,"calories":0,"protein":0,"fat":0,"carbs":0}],
     [{"name":"a","grams":-1,"calories":1,"protein":0,"fat":0,"carbs":0}],
     [{"name":"a","grams":1,"calories":null,"protein":0,"fat":0,"carbs":0}],
