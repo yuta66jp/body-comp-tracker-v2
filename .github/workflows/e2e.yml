@@ -42,3 +42,20 @@ jobs:
           E2E_WRITE_TESTS: "true"
           E2E_RECIPE_TESTS: "true"
         run: node e2e/run-smoke.mjs
+
+  isolated-tests-required:
+    needs: e2e-smoke
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Verify isolated SQL and E2E results
+        shell: bash
+        env:
+          RESULT: ${{ needs.e2e-smoke.result }}
+        run: |
+          if [[ "$RESULT" != success ]]; then
+            echo "::error::Isolated tests incomplete or failed"
+            exit 1
+          fi

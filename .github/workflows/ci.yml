@@ -57,3 +57,6 @@ jobs:
       - name: Test
         working-directory: ml-pipeline
         run: pytest test_predict.py test_enrich.py test_backtest.py test_ml_workflows.py test_import_history.py -v
+
+      - name: Test required checks
+        run: python -m pytest .github/scripts/test_required_checks.py

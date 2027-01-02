@@ -3,14 +3,6 @@ name: Dependency Audit
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "package.json"
-      - "package-lock.json"
-      - "ml-pipeline/requirements*.txt"
-      - ".github/workflows/ci.yml"
-      - ".github/workflows/ml-*.yml"
-      - ".github/workflows/dependency-audit.yml"
-      - ".github/scripts/*dependency_audit.py"
   schedule:
     - cron: "17 22 * * 0" # 月曜 07:17 JST
   workflow_dispatch:
@@ -19,7 +11,46 @@ permissions:
   contents: read
 
 jobs:
+  audit-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      required: ${{ steps.scope.outputs.required }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        name: Determine audit scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          required=true
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+              # PR の分岐点から比較し、移動は移動元・移動先の両方を対象にする。
+              paths=(package.json package-lock.json 'ml-pipeline/requirements*.txt' .github/workflows/ .github/scripts/)
+              result=0
+              git diff --quiet --no-renames "$BASE_SHA...$HEAD_SHA" -- "${paths[@]}" 2>/dev/null || result=$?
+              case "$result" in
+                0) required=false ;;
+                1) required=true ;;
+                *) echo "::error::Could not determine audit scope" ; exit 1 ;;
+              esac
+              ;;
+            schedule|workflow_dispatch) ;;
+            *) exit 1 ;;
+          esac
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+
   audit-tests:
+    needs: audit-scope
+    if: needs.audit-scope.outputs.required == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -32,6 +63,8 @@ jobs:
       - run: python -m unittest discover -s .github/scripts -p test_dependency_audit.py
 
   audit:
+    needs: audit-scope
+    if: needs.audit-scope.outputs.required == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -61,3 +94,24 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: python .github/scripts/dependency_audit.py "$TARGET"
+
+  dependency-audit-required:
+    needs: [audit-scope, audit-tests, audit]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Verify required audit results
+        shell: bash
+        env:
+          SCOPE: ${{ needs.audit-scope.result }}
+          REQUIRED: ${{ needs.audit-scope.outputs.required }}
+          TESTS: ${{ needs.audit-tests.result }}
+          AUDIT: ${{ needs.audit.result }}
+        run: |
+          case "$SCOPE:$REQUIRED:$TESTS:$AUDIT" in
+            success:true:success:success) echo "Required dependency checks passed" ;;
+            success:false:skipped:skipped) echo "Audit not required: no dependency or CI changes" ;;
+            *) echo "::error::Dependency checks incomplete or failed" ; exit 1 ;;
+          esac
