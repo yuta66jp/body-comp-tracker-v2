@@ -142,7 +142,7 @@ export function SeasonMonthlyGoalPlanSection({
         </p>
       ) : (
         <>
-          <fieldset disabled={resetConfirming} className="mt-4 min-w-0">
+          <fieldset disabled={resetConfirming} className="@container mt-4 min-w-0">
             <MonthlyGoalPlanSection
               savedOverrides={initialOverrides}
               editing={editing}

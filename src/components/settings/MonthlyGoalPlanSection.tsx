@@ -360,7 +360,7 @@ function PlanContent({
             className="ml-auto min-h-11 rounded-xl border px-4 text-sm font-semibold text-blue-700 dark:text-blue-300">編集</button>
         )}
       </div>
-      <div className="@container min-w-0">
+      <div className="min-w-0">
         <table className="block w-full text-sm tabular-nums @min-[31rem]:table">
           <thead className="sr-only @min-[31rem]:not-sr-only @min-[31rem]:table-header-group">
             <tr className="bg-slate-50 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
