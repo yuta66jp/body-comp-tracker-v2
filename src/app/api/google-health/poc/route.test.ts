@@ -33,7 +33,9 @@ describe("GET /api/google-health/poc", () => {
     delete process.env.VERCEL_ENV;
     delete process.env.VERCEL_TARGET_ENV;
     mockGetUser.mockReset().mockResolvedValue({ data: { user: { email: "Owner@example.invalid" } } });
-    (createClient as jest.Mock).mockReset().mockReturnValue({ auth: { getUser: mockGetUser } });
+    (createClient as jest.Mock).mockReset().mockReturnValue({
+      auth: { getUser: mockGetUser }, rpc: async () => ({ data: "ready" }),
+    });
     fetchSpy = jest.spyOn(global, "fetch").mockImplementation(async () => Response.json({ dataPoints: [] }));
   });
 
@@ -73,6 +75,14 @@ describe("GET /api/google-health/poc", () => {
   ])("ローカル以外のホストは拒否する %#", async (request) => {
     expect((await GET(request)).status).toBe(403);
     expect(createClient).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("追加認証前は外部通信しない", async () => {
+    (createClient as jest.Mock).mockReturnValueOnce({
+      auth: { getUser: mockGetUser }, rpc: async () => ({ data: "verify" }),
+    });
+    expect((await GET(makeRequest())).ok).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

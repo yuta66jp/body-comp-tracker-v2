@@ -10,6 +10,7 @@ import { DELETE, PATCH, POST } from "./route";
 const mockCreateClient = createClient as jest.Mock;
 const mockGetUser = jest.fn();
 const mockRefreshSession = jest.fn();
+const mockState = jest.fn();
 
 function makePostRequest(body: unknown): NextRequest {
   return new NextRequest("http://localhost/api/auth/session", {
@@ -29,7 +30,9 @@ describe("POST /api/auth/session", () => {
   beforeEach(() => {
     process.env.ALLOWED_AUTH_EMAIL = "owner@example.com";
     mockGetUser.mockReset();
+    mockState.mockReset().mockResolvedValue({ data: "ready", error: null });
     mockCreateClient.mockReturnValue({
+      rpc: mockState,
       auth: {
         getUser: mockGetUser,
         refreshSession: mockRefreshSession,
@@ -70,6 +73,17 @@ describe("POST /api/auth/session", () => {
     expect(response.cookies.get(AUTH_LOGOUT_COOKIE)?.maxAge).toBe(0);
   });
 
+  it.each(["verify", "blocked", "recovery", "unknown", null])("never sets cookies for %s", async state => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: "user-id", email: "owner@example.com" } } });
+    mockState.mockResolvedValue({ data: state, error: state === null ? {} : null });
+    const response = await POST(makePostRequest({
+      accessToken: "partial", expiresAt: 123, refreshToken: "partial-refresh",
+    }));
+    expect(response.ok).toBe(false);
+    expect(setCookie(response)).not.toContain("partial");
+    expect(response.cookies.has(AUTH_LOGOUT_COOKIE)).toBe(false);
+  });
+
   it("clears the cookie when the payload is invalid", async () => {
     const response = await POST(makePostRequest({ accessToken: "access-token" }));
 
@@ -100,7 +114,10 @@ describe("PATCH /api/auth/session", () => {
 
   beforeEach(() => {
     process.env.ALLOWED_AUTH_EMAIL = "owner@example.com";
+    mockGetUser.mockReset().mockResolvedValue({ data: { user: { id: "user-id", email: "owner@example.com" } } });
+    mockState.mockReset().mockResolvedValue({ data: "ready", error: null });
     mockCreateClient.mockReturnValue({
+      rpc: mockState,
       auth: {
         getUser: mockGetUser,
         refreshSession: mockRefreshSession,
@@ -202,6 +219,18 @@ describe("PATCH /api/auth/session", () => {
     expect(setCookie(response)).toContain("Max-Age=3600");
 
     nowSpy.mockRestore();
+  });
+
+  it("rejects a refresh that no longer satisfies MFA without replacing newer cookies", async () => {
+    mockState.mockResolvedValue({ data: "verify" });
+    mockRefreshSession.mockResolvedValue({
+      data: { user: { id: "user-id", email: "owner@example.com" }, session: { access_token: "partial" } },
+    });
+    const response = await PATCH(new NextRequest("http://localhost/api/auth/session", {
+      method: "PATCH", headers: { cookie: `${AUTH_REFRESH_TOKEN_COOKIE}=old-refresh-token` },
+    }));
+    expect(response.status).toBe(401);
+    expect(setCookie(response)).toBe("");
   });
 
   it("does not clear cookies when refresh fails", async () => {

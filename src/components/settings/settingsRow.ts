@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect } from "react";
 
-export type SettingPage = "season" | "macro" | "profile" | "health" | "theme" | "data";
+export type SettingPage = "season" | "macro" | "profile" | "health" | "security" | "theme" | "data";
 export const RowContext = createContext<((id: SettingPage, text?: string) => void) | null>(null);
 
 export function useSettingsRow(id: SettingPage, text?: string) {

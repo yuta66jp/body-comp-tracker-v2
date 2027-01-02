@@ -24,23 +24,9 @@ function clearSupabaseBrowserStorage(): void {
   }
 }
 
-export async function syncAuthCookie(session: Session | null): Promise<boolean> {
-  if (typeof window === "undefined") return true;
-
+export async function submitLogin(session: Session) {
   try {
     clearSupabaseBrowserStorage();
-
-    if (!session) {
-      const response = await requestSessionChange({ method: "DELETE" });
-      if (!response.ok || !(await response.json()).ok) return false;
-      try {
-        window.localStorage.setItem(LOGOUT_EVENT_KEY, String(Date.now()));
-      } catch {
-        // Other tabs will re-evaluate the server cookies on their next refresh.
-      }
-      return true;
-    }
-
     const response = await requestSessionChange({
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -50,7 +36,31 @@ export async function syncAuthCookie(session: Session | null): Promise<boolean> 
         refreshToken: session.refresh_token,
       }),
     });
-    return response.ok;
+    if (response.ok) return "ready";
+    if (response.status === 403) {
+      const { step } = await response.json();
+      if (step === "verify" || step === "recovery" || step === "blocked") return step as "verify" | "recovery" | "blocked";
+    }
+  } catch {
+    // Never include the request, token or provider response in diagnostics.
+  }
+  return "failed";
+}
+
+export async function syncAuthCookie(session: Session | null): Promise<boolean> {
+  if (typeof window === "undefined") return true;
+  if (session) return await submitLogin(session) === "ready";
+
+  try {
+    clearSupabaseBrowserStorage();
+    const response = await requestSessionChange({ method: "DELETE" });
+    if (!response.ok || !(await response.json()).ok) return false;
+    try {
+      window.localStorage.setItem(LOGOUT_EVENT_KEY, String(Date.now()));
+    } catch {
+      // Other tabs will re-evaluate the server cookies on their next refresh.
+    }
+    return true;
   } catch {
     return false;
   }

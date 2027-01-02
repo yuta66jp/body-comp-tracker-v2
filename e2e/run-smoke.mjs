@@ -51,7 +51,7 @@ async function seed({ API_URL, ANON_KEY, SERVICE_ROLE_KEY }, password) {
     });
     if (ingredient.error) throw new Error("料理用の食品を登録できませんでした。");
   }
-  return data.user.id;
+  return { userId: data.user.id, admin };
 }
 
 // Next.js が作業中の .env.local 等を読み込まない、専用の checkout で実行する。
@@ -83,6 +83,9 @@ major_version = 17
 enabled = false
 [auth]
 enable_signup = false
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
 `);
 
 const cli = (...args) => run("supabase", [...args, "--workdir", workdir]);
@@ -108,7 +111,7 @@ try {
     }
     console.log(`SQL tests: ${sqlFiles.length} passed`);
   }
-  const userId = await seed(status, password);
+  const { userId, admin } = await seed(status, password);
 
   const env = {
     PATH: process.env.PATH,
@@ -195,6 +198,17 @@ try {
       { input: readFileSync("e2e/export-fixture.sql") });
     checkGroup(["e2e/export.spec.ts"], 1);
     console.log("Export tests: 1 passed, 0 skipped");
+
+    // Last group only. The browser never receives the administrative client.
+    checkGroup(["e2e/mfa.spec.ts"], 1, { E2E_MFA_PROJECT: projectId, E2E_MFA_STAGE: "enroll" });
+    const factors = await admin.auth.admin.mfa.listFactors({ userId });
+    if (factors.error || factors.data.factors.length !== 2) throw new Error("Unexpected test factor count");
+    for (const factor of factors.data.factors) {
+      const result = await admin.auth.admin.mfa.deleteFactor({ userId, id: factor.id });
+      if (result.error) throw new Error("Unable to simulate loss of test devices");
+    }
+    checkGroup(["e2e/mfa.spec.ts"], 1, { E2E_MFA_PROJECT: projectId, E2E_MFA_STAGE: "recover" });
+    console.log("Authenticator tests: 2 passed, 0 skipped");
   }
 } finally {
   // 毎回生成した専用 project_id の一時環境に限定する。
