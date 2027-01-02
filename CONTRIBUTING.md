@@ -19,7 +19,23 @@ All of the following must pass before merging:
 Jest は `node` 環境（unit tests）と `jsdom` 環境（UI integration tests）の 2 プロジェクト構成。
 保存導線・fallback 導線の自動検証が含まれる。
 
-CI runs these automatically on every push and pull request (`lint-typecheck-build` job and `python-test` job).
+CI runs these checks on pushes to `main` or `dev` and on pull requests targeting `main`.
+
+### マージ条件の確認と復旧（#1329）
+
+`main` 向け PR は最新の `main` を取り込み、GitHub Actions が報告する次の 4 件を確認する。
+
+| 必須チェック | 確認すること |
+|---|---|
+| `lint-typecheck-build` | Lint、型、Jest、ビルドの成功 |
+| `python-test` | Python テストとマージ判定のテストの成功 |
+| `dependency-audit-required` | 依存監査の成功、または対象外の理由 |
+| `isolated-tests-required` | 隔離環境の SQL と E2E の成功 |
+
+1. 適用前に設定を非公開で控え、変更する判定が PR の最新コミットで完了することを確認する。承認後、対象ブランチの必須チェックだけを変更し、発行元・最新化の要件・他の保護設定を照合する。
+2. 対象 PR のブランチで `gh pr checks --required` を実行し、最新コミットの結果を確認する。処理中はマージを保留し、完了後に上記 4 件が揃って成功したことを確認する。依存定義や CI の変更では監査の内訳、文書のみの変更では対象外の理由も確認する。
+3. 失敗・中断・結果の欠落時はマージせず、該当する実行の原因を確認する。一時障害は復旧後に失敗した処理と最終判定を再実行し、コードに原因がある場合は修正後の最新コミットで再確認する。
+4. 必須チェックの名前や発行元などの設定に誤りがあり、正しい判定を受け取れず、修正や再実行でも復旧できない場合に限り、承認を得て変更した必須チェックだけを元に戻す。既存の必須チェックを維持し、復旧中も必要な検証が完了したことを手動で確認する。原因を解消し、代表的な PR で再検証してから再適用する。
 
 ### Running the full check locally
 
