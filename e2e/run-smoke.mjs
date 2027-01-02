@@ -31,7 +31,13 @@ async function seed({ API_URL, ANON_KEY, SERVICE_ROLE_KEY }, password) {
   }
   const admin = createClient(API_URL, SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
-    global: { fetch: (input, init) => fetch(input, { ...init, redirect: "error" }) },
+    // The synchronous build and browser groups can outlive the local gateway's
+    // idle timeout. Do not reuse a seed connection for the recovery exercise.
+    global: { fetch: (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set("Connection", "close");
+      return fetch(input, { ...init, headers, redirect: "error" });
+    } },
   });
   const { data, error } = await admin.auth.admin.createUser({
     email: SMOKE_EMAIL, password, email_confirm: true,
