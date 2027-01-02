@@ -93,7 +93,16 @@ to verify both Jest projects and the existing coverage thresholds.
 
 ### 依存関係の点検（#807）
 
-GitHub Actions の **Dependency Audit** は、依存定義・CI / ML ワークフロー・監査処理を変更する `main` 向け PR、毎週月曜 07:17 JST、手動実行で動く。マージ時の二重実行は避ける。Dependabot の通知や CodeQL とは別に、ロックファイルとその時点で解決される Python の間接依存も確認する。
+GitHub Actions の **Dependency Audit** は、すべての `main` 向け PR で監査の要否を判定する。毎週月曜 07:17 JST と手動実行では毎回監査し、マージ時の二重実行は避ける。ロックファイルとその時点で解決される Python の間接依存も確認する。
+
+| 変更内容 | 依存監査 | 隔離 SQL・E2E |
+|---|---|---|
+| ルートの `package.json`・`package-lock.json`、`ml-pipeline/requirements*.txt`、`.github/workflows/`・`.github/scripts/` 配下のいずれか | 判定テストと下記の全 4 区分 | 全件 |
+| その他のみ（アプリ、SQL、文書など） | 対象外の理由を最終判定に表示 | 全件 |
+
+PR の分岐点からの差分を使い、削除や移動元も含める。差分が取得できない場合はマージを保留する。`dependency-audit-required` は必要な監査がすべて成功した場合、または対象外と確定して監査と判定テストの両方が省略された場合に成功する。`isolated-tests-required` は隔離テストの成功を確認する。
+
+Python テスト環境で `python -m pytest .github/scripts/test_required_checks.py` を実行すると、一時リポジトリと架空のジョブ結果で両方の判定を確認できる。対象・対象外、失敗、中断、結果の欠落を含む全ケースの成功を確認する。
 
 再現には Ubuntu、Node.js 24、Python 3.11 を使う。リポジトリのルートで、監査専用の仮想環境にのみ `python -m pip install pip-audit==2.10.1` を実行し、`python -m pip_audit --version` で版を確認する。アプリの環境変数・本番の認証情報は不要。
 
