@@ -108,7 +108,7 @@ openssl rand -hex 32
 
 - local と production は原則として別の値にする。
 - production の `GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY` は保存済み token の復号に必要なため、安易に変更しない。
-- `GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY` を変更すると、既存の encrypted token は復号できなくなる。key rotation は現時点では未実装。
+- 鍵を変更すると保存済みのトークンを復号できなくなる。[暗号鍵の交換・復旧手順](google-health-key-rotation.md)に従い、先に連携を解除して、交換後に本人が再認可する。
 - `GOOGLE_HEALTH_OAUTH_STATE_SECRET` の変更は、進行中の OAuth state cookie を無効化する。通常は環境ごとに固定する。
 
 ## Supabase
