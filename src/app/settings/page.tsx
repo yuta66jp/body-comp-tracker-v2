@@ -6,6 +6,7 @@ import { ImportSection } from "@/components/settings/ImportSection";
 import { SettingsData } from "@/components/settings/SettingsData";
 import { DataQualityPanel, reviewDates } from "@/components/settings/DataQualityPanel";
 import { ThemeSection } from "@/components/settings/ThemeSection";
+import { SecuritySection } from "@/components/settings/SecuritySection";
 import { GoogleHealthSection } from "@/components/settings/GoogleHealthSection";
 import { SeasonSettingsSections } from "@/components/settings/SeasonSettingsSections";
 import { calcDataQuality } from "@/lib/utils/calcDataQuality";
@@ -36,6 +37,9 @@ async function fetchGoogleHealthStatusForSettings(userId: string | null) {
 export default async function SettingsPage() {
   const today = toJstDateStr();
   const user = await getCurrentUser();
+  const devices = (user?.factors ?? [])
+    .filter(f => f.factor_type === "totp" && f.status === "verified")
+    .map(f => ({ id: f.id, name: f.friendly_name || "認証端末" }));
 
   const [settingsRowsResult, logsResult, seasonsResult, googleHealthStatus] = await Promise.all([
     fetchSettingsRows(),
@@ -79,6 +83,7 @@ export default async function SettingsPage() {
           profile: formError ? "再読み込みが必要です" : "理論TDEEの計算に使用",
           health: googleHealthStatus.status === "connected" ? "連携中" : "連携状態を確認",
           theme: "このブラウザの配色",
+          security: devices.length ? `二段階認証・${devices.length}件登録済み` : "二段階認証・未設定",
           data: logsError ? "記録を再読み込み" : "書き出し・取り込み",
         }}
         panels={{
@@ -88,6 +93,7 @@ export default async function SettingsPage() {
           profile: form("profile"),
           health: <GoogleHealthSection initialStatus={googleHealthStatus} />,
           theme: <ThemeSection />,
+          security: user?.email && <SecuritySection email={user.email} devices={devices} />,
           data: <SettingsData summary={summary} output={<ExportSection />} input={<ImportSection />}
             quality={logsError ? (
               <SettingsReadError>記録を取得できませんでした。記録の状況は確認できません。</SettingsReadError>

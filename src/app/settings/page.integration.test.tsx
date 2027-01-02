@@ -175,10 +175,10 @@ describe("SettingsPageの通常設定の読み込み", () => {
     expect(screen.getByPlaceholderText("2000")).toHaveValue(2200);
   });
 
-  it("6つの入口から詳細を切り替えても入力と未保存表示が残る", async () => {
+  it("7つの入口から詳細を切り替えても入力と未保存表示が残る", async () => {
     render(await SettingsPage());
     const nav = within(screen.getByRole("navigation", { name: "設定項目" }));
-    expect(nav.getAllByRole("button")).toHaveLength(6);
+    expect(nav.getAllByRole("button")).toHaveLength(7);
     const profile = nav.getByRole("button", { name: /身体情報/ });
     fireEvent.click(profile);
     fireEvent.change(screen.getByPlaceholderText("170"), { target: { value: "180" } });

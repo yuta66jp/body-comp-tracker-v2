@@ -1,4 +1,4 @@
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { checkAccess, requestClient } from "@/lib/auth/access";
 import { NextRequest, NextResponse } from "next/server";
 import {
   AUTH_ACCESS_TOKEN_COOKIE,
@@ -6,7 +6,6 @@ import {
   AUTH_REFRESH_TOKEN_COOKIE,
   isAllowedUser,
 } from "@/lib/auth/session";
-import type { Database } from "@/lib/supabase/types";
 
 interface SessionCookiePayload {
   accessToken?: unknown;
@@ -22,14 +21,6 @@ const cookieOptions = {
   sameSite: "lax",
   secure: process.env.NODE_ENV === "production",
 } as const;
-
-function createAuthClient() {
-  return createSupabaseClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false } },
-  );
-}
 
 function clearAuthCookie(response: NextResponse): NextResponse {
   response.cookies.set(AUTH_ACCESS_TOKEN_COOKIE, "", { ...cookieOptions, maxAge: 0 });
@@ -71,14 +62,12 @@ export async function POST(request: NextRequest) {
     return clearAuthCookie(NextResponse.json({ error: "invalid_session" }, { status: 400 }));
   }
 
-  const supabase = createAuthClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser(accessToken);
-
-  if (error || !isAllowedUser(user)) {
+  const access = await checkAccess(accessToken);
+  if (!access) {
     return clearAuthCookie(NextResponse.json({ error: "auth_required" }, { status: 401 }));
+  }
+  if (!access.user) {
+    return NextResponse.json({ step: access.state }, { status: 403 });
   }
 
   const response = setAuthCookie(NextResponse.json({ ok: true }), accessToken, expiresAt, refreshToken);
@@ -98,7 +87,7 @@ async function revokeCurrentSession(request: NextRequest): Promise<boolean> {
     return request.cookies.get(AUTH_LOGOUT_COOKIE)?.value !== "unconfirmed";
   }
 
-  const { auth } = createAuthClient();
+  const { auth } = requestClient();
   if (accessToken) {
     const { error } = await auth.admin.signOut(accessToken, "local");
     if (!error || sessionEnded(error)) return true;
@@ -133,7 +122,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "auth_required" }, { status: 401 });
   }
 
-  const supabase = createAuthClient();
+  const supabase = requestClient();
 
   const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
   if (error || !data.session || !isAllowedUser(data.user)) {
@@ -143,6 +132,10 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "auth_required" }, { status: 401 });
   }
 
+  const access = await checkAccess(data.session.access_token);
+  if (!access?.user || access.user.id !== data.user.id) {
+    return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  }
   return setAuthCookie(
     NextResponse.json({ ok: true }),
     data.session.access_token,

@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, ChevronLeft, ChevronRight, Database, Flag, HeartPulse, Monitor, Utensils } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, Database, Flag, HeartPulse, Monitor, ShieldCheck, Utensils } from "lucide-react";
 import { RowContext, type SettingPage } from "./settingsRow";
 
 const groups = [
   { title: "目標とプロフィール", items: ["season", "macro", "profile"] },
-  { title: "アプリとデータ", items: ["health", "theme", "data"] },
+  { title: "アプリとデータ", items: ["health", "security", "theme", "data"] },
 ] as const;
 
 const rows = {
@@ -14,6 +14,7 @@ const rows = {
   macro: ["摂取目標", Utensils, "bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300"],
   profile: ["身体情報・活動量", Activity, "bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-300"],
   health: ["Google Health", HeartPulse, "bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300"],
+  security: ["セキュリティ", ShieldCheck, "bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300"],
   theme: ["表示テーマ", Monitor, "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"],
   data: ["記録の確認とCSV", Database, "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"],
 } as const;
@@ -124,7 +125,7 @@ export function SettingsMenu({ panels, summaries }: MenuProps) {
           {groups.flatMap(group => group.items.map(id => (
             <div key={id} id={"panel-" + id} className={(selected ?? "season") === id ? "min-w-0 space-y-4" : "hidden"}>
               <h2 id={"detail-" + id} tabIndex={-1} className="scroll-mt-24 text-xl font-bold tracking-tight outline-none">{rows[id][0]}</h2>
-              {panels[id]}
+              {(id !== "security" || selected === id) && panels[id]}
             </div>
           )))}
         </div>

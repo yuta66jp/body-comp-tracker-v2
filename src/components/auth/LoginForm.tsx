@@ -3,7 +3,8 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { syncAuthCookie } from "@/lib/auth/browserSession";
+import { submitLogin } from "@/lib/auth/browserSession";
+import { AuthenticatorFlow, type Device } from "./AuthenticatorFlow";
 
 export function LoginForm({ logoutUnconfirmed = false }: { logoutUnconfirmed?: boolean }) {
   const router = useRouter();
@@ -11,6 +12,11 @@ export function LoginForm({ logoutUnconfirmed = false }: { logoutUnconfirmed?: b
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [challenge, setChallenge] = useState<{
+    client: ReturnType<typeof createClient>;
+    devices: Device[];
+    action: "login" | "recovery";
+  } | null>(null);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -30,14 +36,33 @@ export function LoginForm({ logoutUnconfirmed = false }: { logoutUnconfirmed?: b
       return;
     }
 
-    const synced = await syncAuthCookie(data.session);
-    if (!synced) {
-      setError("ログインが許可されていないか、セッションの保存に失敗しました。");
-      setSubmitting(false);
+    setPassword("");
+    const step = await submitLogin(data.session);
+    if (step === "ready") {
+      router.refresh();
       return;
     }
+    if (step === "verify" || step === "recovery") {
+      const factors = await supabase.auth.mfa.listFactors();
+      const devices = factors.data?.totp.map(f => ({ id: f.id, name: f.friendly_name || "認証端末" }));
+      if (devices && (devices.length > 0 || step === "recovery")) {
+        setChallenge({ client: supabase, devices, action: step === "verify" ? "login" : "recovery" });
+        setSubmitting(false);
+        return;
+      }
+    }
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+    setError(step === "blocked" ? "ログインは停止中です。管理者による本人確認と復旧が必要です。"
+      : "ログインが許可されていないか、セッションの保存に失敗しました。");
+    setSubmitting(false);
+  }
 
-    router.refresh();
+  if (challenge) {
+    return (
+      <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-6 py-12">
+        <AuthenticatorFlow {...challenge} onCancel={() => setChallenge(null)} />
+      </div>
+    );
   }
 
   return (
@@ -87,7 +112,7 @@ export function LoginForm({ logoutUnconfirmed = false }: { logoutUnconfirmed?: b
         </label>
 
         {error && (
-          <div className="rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-700/50 dark:bg-rose-900/30 dark:text-rose-300">
+          <div role="alert" className="rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-700/50 dark:bg-rose-900/30 dark:text-rose-300">
             {error}
           </div>
         )}

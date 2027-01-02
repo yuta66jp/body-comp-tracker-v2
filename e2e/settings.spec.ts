@@ -72,12 +72,12 @@ async function reachable(control: Locator) {
 
 test.describe("一覧と詳細", () => {
   test.use({ hasTouch: true, colorScheme: "light" });
-  test("6項目、履歴、月別の可読幅とテーマを画面サイズを変えながら確認する", async ({ page, baseURL }) => {
+  test("7項目、履歴、月別の可読幅とテーマを画面サイズを変えながら確認する", async ({ page, baseURL }) => {
     await loginForWrite(page, baseURL, "E2E_WRITE_TESTS");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/settings");
     const list = page.getByRole("navigation", { name: "設定項目" });
-    await expect(list.getByRole("button")).toHaveCount(6);
+    await expect(list.getByRole("button")).toHaveCount(7);
     for (const entry of await list.getByRole("button").all()) {
       await expect(entry).toBeInViewport({ ratio: 1 });
     }

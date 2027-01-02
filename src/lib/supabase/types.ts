@@ -771,6 +771,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      app_auth_state: { Args: never; Returns: string }
       weekly_forecast_mode: { Args: never; Returns: string }
       append_forecast_weeks: { Args: { batch: Json }; Returns: undefined }
       end_active_season: {
