@@ -73,9 +73,12 @@ describe("next.config security headers", () => {
   const project = "https://sample-project.supabase.co";
   it.each([
     { url: project, expected: project, mode: "production", vercel: "1" },
+    { url: ` \t${project}/\r\n`, expected: project, vercel: "1" },
+    { url: `${project}\n`, expected: project },
     { url: project + "/", expected: project, mode: "development" },
     { url: "https://Sample-Project.supabase.co:443/", expected: project },
     { url: SMOKE_API, isolated: "true", expected: SMOKE_API },
+    { url: SMOKE_API + " ", isolated: "true" },
     { url: SMOKE_API, isolated: "true", ci: "false" },
     { url: SMOKE_API, isolated: "true", vercel: "1" },
     { url: SMOKE_API },
@@ -83,6 +86,9 @@ describe("next.config security headers", () => {
     { url: undefined },
     { url: "https://*.supabase.co" },
     { url: "https://xn--a.supabase.co" },
+    { url: "  \n" },
+    { url: "https://sample-\nproject.supabase.co" },
+    { url: `${project}\nhttps://other.example.test` },
     { url: "http://sample-project.supabase.co" },
     { url: "https://sample-project.supabase.co.example.test" },
     { url: "https://user@sample-project.supabase.co" },
